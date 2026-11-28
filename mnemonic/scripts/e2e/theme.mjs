@@ -71,6 +71,9 @@ export async function verifyIdleThemeContrast(cdp, expectedMode) {
       '.stat-value',
       '.mode-pill.active',
       '.mode-pill:not(.active)',
+      '.speed-pill.active .speed-pill-hint',
+      '.speed-pill:not(.active) .speed-pill-hint',
+      'button.practice-toggle',
       '.game-actions button:first-child',
       '#daily-challenge-button',
     ];
@@ -78,7 +81,7 @@ export async function verifyIdleThemeContrast(cdp, expectedMode) {
       colorScheme: getComputedStyle(document.documentElement).colorScheme,
       themeMeta: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
       bodyBg: getComputedStyle(document.body).backgroundColor,
-      progressiveBorder: getComputedStyle(document.querySelector('button.progressive-toggle')).borderTopColor,
+      practiceBorder: getComputedStyle(document.querySelector('button.practice-toggle')).borderTopColor,
       textProbes: selectors.map((sel) => {
         const el = document.querySelector(sel);
         return el
@@ -99,11 +102,11 @@ export async function verifyIdleThemeContrast(cdp, expectedMode) {
     assert.ok(cr >= 4.5, `${expectedMode} text contrast for ${probe.sel} was ${cr}:1 (< 4.5:1)`);
   }
 
-  const toggleBorderCr = contrastRatio(snapshot.progressiveBorder, snapshot.bodyBg);
-  ratios['.progressive-toggle:border'] = toggleBorderCr;
+  const toggleBorderCr = contrastRatio(snapshot.practiceBorder, snapshot.bodyBg);
+  ratios['.practice-toggle:border'] = toggleBorderCr;
   assert.ok(
     toggleBorderCr >= 3.0,
-    `${expectedMode} .progressive-toggle border contrast was ${toggleBorderCr}:1 (< 3.0:1)`
+    `${expectedMode} .practice-toggle border contrast was ${toggleBorderCr}:1 (< 3.0:1)`
   );
 
   return ratios;

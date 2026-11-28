@@ -1,22 +1,21 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, untracked} from "@angular/core";
-import {GAME_MODES, GameMode} from "../../models/game-mode.model";
-import {SPEED_PRESETS, SpeedPreset} from "../../models/speed-preset.model";
-import {DailyChallengeService} from "../../services/daily-challenge.service";
-import {GameService} from "../../services/game.service";
-import {SoundService} from "../../services/sound.service";
-import {StatsService} from "../../services/stats.service";
-import {GridComponent} from "../grid/grid";
+import {ChangeDetectionStrategy, Component, DestroyRef, effect, inject, untracked} from '@angular/core';
+import {DailyChallengeService} from '../../services/daily-challenge.service';
+import {GameService} from '../../services/game.service';
+import {SoundService} from '../../services/sound.service';
+import {StatsService} from '../../services/stats.service';
+import {GridComponent} from '../grid/grid';
 
-import {MatDialog, MatDialogModule} from "@angular/material/dialog";
-import {MatButtonModule} from "@angular/material/button";
-import {GameOverDialogComponent} from "../game-over-dialog/game-over-dialog";
-import {IconComponent} from "../icon/icon";
+import {MatDialog, MatDialogModule} from '@angular/material/dialog';
+import {MatButtonModule} from '@angular/material/button';
+import {GameOverDialogComponent} from '../game-over-dialog/game-over-dialog';
+import {IconComponent} from '../icon/icon';
+import {SetupPanelComponent} from '../setup-panel/setup-panel';
 
 const ROUND_CLEARED_MS = 800;
 
 @Component({
-  selector: "app-game",
-  imports: [GridComponent, IconComponent, MatDialogModule, MatButtonModule],
+  selector: 'app-game',
+  imports: [GridComponent, IconComponent, SetupPanelComponent, MatDialogModule, MatButtonModule],
   templateUrl: './game.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./game.scss']
@@ -25,14 +24,6 @@ export class GameComponent {
   gameService = inject(GameService);
   statsService = inject(StatsService);
   dailyService = inject(DailyChallengeService);
-  readonly modes = GAME_MODES;
-  readonly speedPresets = SPEED_PRESETS;
-  readonly activeModeIndex = computed(() =>
-    Math.max(0, this.modes.findIndex(m => m.id === this.gameService.mode()))
-  );
-  readonly activeSpeedIndex = computed(() =>
-    Math.max(0, this.speedPresets.findIndex(p => p.id === this.gameService.speedPreset()))
-  );
   readonly #soundService = inject(SoundService);
   dialog = inject(MatDialog);
   readonly #destroyRef = inject(DestroyRef);
@@ -50,11 +41,11 @@ export class GameComponent {
       const token = ++this.#playbackToken;
 
       untracked(() => {
-        if (gameState === "sequence") {
+        if (gameState === 'sequence') {
           void this.displaySequence(token);
-        } else if (gameState === "round-cleared") {
+        } else if (gameState === 'round-cleared') {
           void this.handleRoundCleared(token);
-        } else if (gameState === "over") {
+        } else if (gameState === 'over') {
           const dialogRef = this.dialog.open(GameOverDialogComponent, {
             disableClose: true, // Prevent closing by clicking outside or Escape key
             panelClass: 'app-dialog-panel',
@@ -76,28 +67,12 @@ export class GameComponent {
     });
   }
 
-  selectMode(mode: GameMode): void {
-    this.gameService.setMode(mode);
+  practiceSameLevel(): void {
+    this.gameService.practiceSameLevel();
   }
 
-  selectSpeedPreset(preset: SpeedPreset): void {
-    this.gameService.setSpeedPreset(preset);
-  }
-
-  toggleProgressiveSpeed(): void {
-    this.gameService.setProgressiveSpeed(!this.gameService.progressiveSpeed());
-  }
-
-  startGame(): void {
-    this.gameService.startGame();
-  }
-
-  startDailyChallenge(): void {
-    this.gameService.startDailyChallenge();
-  }
-
-  retryLevel(): void {
-    this.gameService.retryLastLevel();
+  endPractice(): void {
+    this.gameService.endPractice();
   }
 
   async displaySequence(token = ++this.#playbackToken): Promise<void> {

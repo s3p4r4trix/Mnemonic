@@ -12,17 +12,17 @@ import {IconComponent} from "../icon/icon";
       class="tile"
       [attr.data-tile-id]="tile().id"
       [class.interactive]="gameService.gameState() === 'input'"
-      [class.lit]="tile().lit && gameService.gameState() !== 'over'"
-      [class.selected-by-player]="tile().selectedByPlayer && gameService.gameState() !== 'over'"
+      [class.lit]="tile().lit && !gameService.isReviewState()"
+      [class.selected-by-player]="tile().selectedByPlayer && !gameService.isReviewState()"
       [class.round-cleared]="gameService.gameState() === 'round-cleared' && tile().selectedByPlayer"
-      [class.correct-clicked]="gameService.gameState() === 'over' && tile().isCorrectAndClicked"
-      [class.correct-not-clicked]="gameService.gameState() === 'over' && tile().isCorrectAndNotClicked"
-      [class.incorrect-clicked]="gameService.gameState() === 'over' && tile().isIncorrectAndClicked"
+      [class.correct-clicked]="gameService.isReviewState() && tile().isCorrectAndClicked"
+      [class.correct-not-clicked]="gameService.isReviewState() && tile().isCorrectAndNotClicked"
+      [class.incorrect-clicked]="gameService.isReviewState() && tile().isIncorrectAndClicked"
       [attr.aria-pressed]="tile().selectedByPlayer"
       [attr.aria-disabled]="gameService.gameState() !== 'input'"
       [attr.aria-label]="ariaLabel()"
       (click)="onTileClick()">
-      @if (gameService.gameState() === 'over') {
+      @if (gameService.isReviewState()) {
         @if (tile().isCorrectAndClicked) {
           <span class="tile-order" aria-hidden="true">{{ tile().sequenceOrder }}</span>
           <span class="tile-badge tile-badge-hit" aria-hidden="true">
@@ -50,7 +50,7 @@ export class TileComponent {
   readonly ariaLabel = computed(() => {
     const t = this.tile();
     const base = `Tile ${t.id + 1}`;
-    if (this.gameService.gameState() === "over") {
+    if (this.gameService.isReviewState()) {
       if (t.isCorrectAndClicked) return `${base}, correct, sequence step ${t.sequenceOrder}`;
       if (t.isCorrectAndNotClicked) return `${base}, missed target, sequence step ${t.sequenceOrder}`;
       if (t.isIncorrectAndClicked) return `${base}, incorrect selection`;

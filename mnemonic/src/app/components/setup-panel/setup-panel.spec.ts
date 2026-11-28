@@ -1,0 +1,139 @@
+import {provideZonelessChangeDetection} from '@angular/core';
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {
+  MAX_PRACTICE_LEVEL,
+  MIN_PRACTICE_LEVEL,
+  PRACTICE_LEVEL_STORAGE_KEY,
+} from '../../models/practice.model';
+import {DAILY_STORAGE_KEY_V1} from '../../services/daily-challenge.service';
+import {GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
+import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2} from '../../services/stats.service';
+import {SetupPanelComponent} from './setup-panel';
+
+describe('SetupPanelComponent', () => {
+  let fixture: ComponentFixture<SetupPanelComponent>;
+  let gameService: GameService;
+
+  beforeEach(async () => {
+    localStorage.removeItem(STATS_STORAGE_KEY);
+    localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
+
+    await TestBed.configureTestingModule({
+      imports: [SetupPanelComponent],
+      providers: [provideZonelessChangeDetection()],
+    }).compileComponents();
+
+    gameService = TestBed.inject(GameService);
+    fixture = TestBed.createComponent(SetupPanelComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    localStorage.removeItem(STATS_STORAGE_KEY);
+    localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
+  });
+
+  it('toggles Practice sandbox controls with flask icon and updates primary CTA', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const practiceBtn = host.querySelector('#practice-toggle-button') as HTMLButtonElement;
+    const primaryBtn = host.querySelector('#start-primary-button') as HTMLButtonElement;
+
+    expect(practiceBtn.getAttribute('aria-checked')).toBe('false');
+    expect(practiceBtn.querySelector('app-icon[data-icon="flask"] svg')).not.toBeNull();
+    expect(host.querySelector('.practice-controls')).toBeNull();
+    expect(primaryBtn.textContent?.trim()).toBe('Start Game');
+
+    practiceBtn.click();
+    fixture.detectChanges();
+
+    expect(practiceBtn.getAttribute('aria-checked')).toBe('true');
+    expect(host.classList.contains('is-practice-open')).toBeTrue();
+    expect(host.querySelector('.practice-controls')).not.toBeNull();
+    expect(primaryBtn.textContent?.trim()).toBe('Start Practice');
+    expect(host.querySelector('.stepper-readout')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Level 3 4×4 · 5 tiles'
+    );
+  });
+
+  it('renders mode-aware millisecond hints on speed preset pills', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const readHints = () =>
+      Array.from(host.querySelectorAll('.speed-pill-hint')).map(el => el.textContent?.trim());
+
+    expect(readHints()).toEqual(['950 ms', '700 ms', '450 ms']);
+
+    // Switch to Flash (spatial-flash) mode -> hints show full-flash durations
+    const modePills = host.querySelectorAll<HTMLButtonElement>('.mode-selector .mode-pill');
+    modePills[3].click();
+    fixture.detectChanges();
+    expect(readHints()).toEqual(['1300 ms', '1000 ms', '650 ms']);
+
+    // Switch back to Reverse (sequential) -> hints restore per-tile durations
+    modePills[1].click();
+    fixture.detectChanges();
+    expect(readHints()).toEqual(['950 ms', '700 ms', '450 ms']);
+  });
+
+  it('steps practice level within bounds, disables limit buttons, and preserves config on mode change', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    (host.querySelector('#practice-toggle-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const downBtn = host.querySelector('#practice-level-down') as HTMLButtonElement;
+    const upBtn = host.querySelector('#practice-level-up') as HTMLButtonElement;
+
+    downBtn.click();
+    downBtn.click();
+    fixture.detectChanges();
+
+    expect(gameService.practiceLevel()).toBe(MIN_PRACTICE_LEVEL);
+    expect(downBtn.disabled).toBeTrue();
+    expect(host.querySelector('.stepper-readout')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Level 1 3×3 · 3 tiles'
+    );
+    expect(localStorage.getItem(PRACTICE_LEVEL_STORAGE_KEY)).toBe('1');
+
+    upBtn.click();
+    fixture.detectChanges();
+    expect(gameService.practiceLevel()).toBe(2);
+    expect(downBtn.disabled).toBeFalse();
+
+    const modePills = host.querySelectorAll<HTMLButtonElement>('.mode-selector .mode-pill');
+    modePills[1].click();
+    fixture.detectChanges();
+    expect(gameService.mode()).toBe('reverse');
+    expect(gameService.practiceEnabled()).toBeTrue();
+    expect(gameService.practiceLevel()).toBe(2);
+
+    gameService.setPracticeLevel(MAX_PRACTICE_LEVEL);
+    fixture.detectChanges();
+    expect(upBtn.disabled).toBeTrue();
+    expect(host.querySelector('.stepper-readout')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Level 30 8×8 · 32 tiles'
+    );
+  });
+
+  it('invokes startPractice when Practice is enabled and startGame when disabled', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const startGameSpy = spyOn(gameService, 'startGame').and.callThrough();
+    const startPracticeSpy = spyOn(gameService, 'startPractice').and.callThrough();
+
+    (host.querySelector('#start-primary-button') as HTMLButtonElement).click();
+    expect(startGameSpy).toHaveBeenCalledTimes(1);
+    expect(startPracticeSpy).not.toHaveBeenCalled();
+
+    gameService.gameState.set('idle');
+    (host.querySelector('#practice-toggle-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    (host.querySelector('#start-primary-button') as HTMLButtonElement).click();
+    expect(startPracticeSpy).toHaveBeenCalledTimes(1);
+  });
+});

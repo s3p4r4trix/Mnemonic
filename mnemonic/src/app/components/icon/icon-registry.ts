@@ -62,7 +62,24 @@ export const ICON_PATHS = {
     'M12 15v5',
     'M8 20h8',
   ],
-  bolt: ['M13 2L3 14h9l-1 8l10-12h-9l1-8Z'],
+  flask: [
+    'M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2',
+    'M8.5 2h7',
+    'M7 16h10',
+  ],
+  sliders: [
+    'M4 21v-7',
+    'M4 10V3',
+    'M12 21v-9',
+    'M12 8V3',
+    'M20 21v-5',
+    'M20 12V3',
+    'M1 14h6',
+    'M9 8h6',
+    'M17 16h6',
+  ],
+  minus: ['M5 12h14'],
+  plus: ['M12 5v14', 'M5 12h14'],
   x: ['M18 6L6 18', 'M6 6l12 12'],
 } as const satisfies Record<string, readonly string[]>;
 

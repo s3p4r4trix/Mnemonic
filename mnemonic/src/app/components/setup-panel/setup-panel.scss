@@ -1,0 +1,254 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+}
+
+.mode-picker,
+.speed-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+}
+
+.mode-description,
+.practice-toggle,
+.mode-pill,
+.stepper-meta {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.mode-selector,
+.speed-selector {
+  position: relative;
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container);
+  border: 1px solid var(--game-card-border);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc((100% - 8px - (var(--cols, 4) - 1) * 6px) / var(--cols, 4));
+    border-radius: 8px;
+    background: var(--mat-sys-primary);
+    transform: translateX(calc(var(--active-index, 0) * (100% + 6px)));
+    transition: transform var(--motion-dur-fast) var(--motion-ease-out);
+    pointer-events: none;
+  }
+}
+
+.speed-selector {
+  --cols: 3;
+}
+
+.setup-toggles,
+.game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+}
+
+.practice-toggle,
+.mode-pill,
+.stepper-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  background: transparent;
+  transition: background-color var(--motion-dur-quick) var(--motion-ease-out), color var(--motion-dur-fast) var(--motion-ease-out);
+
+  &:hover:not(:disabled):not(.active) {
+    background: var(--mat-sys-surface-container-highest);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.practice-toggle {
+  gap: 6px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+
+  app-icon {
+    --icon-size: 16px;
+  }
+
+  &.active {
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+    border-color: transparent;
+    font-weight: 600;
+  }
+}
+
+.mode-pill {
+  border: none;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font-size: 0.85rem;
+
+  &.active {
+    color: var(--mat-sys-on-primary);
+    font-weight: 600;
+
+    &:hover {
+      background: transparent;
+    }
+  }
+}
+
+.speed-pill {
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 6px;
+  line-height: 1.15;
+}
+
+.speed-pill-label {
+  font-size: 0.84rem;
+}
+
+.speed-pill-hint {
+  font-size: 0.68rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container);
+  border: 1px solid var(--game-card-border);
+  animation: panel-reveal var(--motion-dur-quick) var(--motion-ease-out);
+}
+
+.stepper-btn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--mat-sys-outline);
+  background: var(--game-card-bg);
+  color: var(--mat-sys-on-surface);
+
+  app-icon {
+    --icon-size: 18px;
+  }
+
+  &:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+}
+
+.stepper-readout {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper-level {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.stepper-meta {
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.mode-description {
+  margin: 0;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+@keyframes panel-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 380px) {
+  :host {
+    gap: 10px;
+  }
+
+  .mode-picker,
+  .speed-picker {
+    gap: 6px;
+  }
+
+  .practice-toggle {
+    padding: 6px 12px;
+  }
+
+  .game-actions {
+    gap: 8px;
+    --mat-button-filled-horizontal-padding: 16px;
+    --mat-button-tonal-horizontal-padding: 16px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  :host(.is-practice-open) {
+    gap: 6px;
+
+    .mode-description {
+      display: none;
+    }
+
+    .speed-picker {
+      gap: 6px;
+    }
+  }
+
+  .stepper-readout {
+    flex-direction: row;
+    gap: 8px;
+    align-items: baseline;
+  }
+}

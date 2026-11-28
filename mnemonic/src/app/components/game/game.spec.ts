@@ -1,6 +1,7 @@
 import { provideZonelessChangeDetection } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { MatDialog } from "@angular/material/dialog";
+import { PRACTICE_LEVEL_STORAGE_KEY } from "../../models/practice.model";
 import { GameComponent } from "./game";
 import {
   DAILY_STORAGE_KEY_V1,
@@ -8,7 +9,6 @@ import {
 } from "../../services/daily-challenge.service";
 import {
   GameService,
-  PROGRESSIVE_SPEED_STORAGE_KEY,
   SPEED_PRESET_STORAGE_KEY,
 } from "../../services/game.service";
 import { SoundService } from "../../services/sound.service";
@@ -26,7 +26,7 @@ describe("GameComponent", () => {
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(PROGRESSIVE_SPEED_STORAGE_KEY);
+    localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
     jasmine.clock().install();
     await TestBed.configureTestingModule({
       imports: [GameComponent],
@@ -49,7 +49,7 @@ describe("GameComponent", () => {
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(PROGRESSIVE_SPEED_STORAGE_KEY);
+    localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
 
   it("should render Level, Score, Best, and Tiles progress in the HUD", () => {
@@ -132,22 +132,18 @@ describe("GameComponent", () => {
     expect(gameService.gameState()).toBe("sequence");
   });
 
-  it("should allow selecting a speed preset and progressive toggle, and play sequence using preset timings", async () => {
+  it("should allow selecting a speed preset with ms hint and play sequence using preset timings", async () => {
     const host = fixture.nativeElement as HTMLElement;
     const speedBtn = host.querySelector('[aria-label="Speed preset"] button:nth-child(3)') as HTMLButtonElement | null;
-    const progressiveBtn = host.querySelector("button.progressive-toggle") as HTMLButtonElement | null;
 
-    expect(speedBtn?.textContent?.trim()).toBe("Speed");
-    expect(progressiveBtn?.getAttribute("aria-checked")).toBe("false");
+    expect(speedBtn?.querySelector(".speed-pill-label")?.textContent?.trim()).toBe("Speed");
+    expect(speedBtn?.querySelector(".speed-pill-hint")?.textContent?.trim()).toBe("450 ms");
 
     speedBtn?.click();
-    progressiveBtn?.click();
     fixture.detectChanges();
 
     expect(gameService.speedPreset()).toBe("speed");
-    expect(gameService.progressiveSpeed()).toBeTrue();
     expect(speedBtn?.getAttribute("aria-checked")).toBe("true");
-    expect(progressiveBtn?.getAttribute("aria-checked")).toBe("true");
 
     // Start game on level 1 in Speed preset: 3 * (450 + 180) + 650 = 2540 ms
     gameService.startGame();
@@ -223,7 +219,7 @@ describe("GameComponent", () => {
     );
     expect(startBtn?.querySelector('app-icon[data-icon="play"] svg')).not.toBeNull();
     expect(host.querySelector('#daily-challenge-button app-icon[data-icon="calendar"] svg')).not.toBeNull();
-    expect(host.querySelector('.progressive-toggle app-icon[data-icon="bolt"] svg')).not.toBeNull();
+    expect(host.querySelector('#practice-toggle-button app-icon[data-icon="flask"] svg')).not.toBeNull();
 
     gameService.startGame();
     const seq = gameService.getSequence();
@@ -269,5 +265,90 @@ describe("GameComponent", () => {
 
     expect(modeSelector.style.getPropertyValue("--active-index")).toBe("2");
     expect(speedSelector.style.getPropertyValue("--active-index")).toBe("2");
+  });
+
+  it("should show Practice HUD, stop on both win and miss without opening GameOverDialog, repeat same level, and cancel playback on End Practice", async () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const dialogSpy = spyOn(fixture.componentInstance.dialog, "open").and.callThrough();
+
+    (host.querySelector("#practice-toggle-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    // Default Practice Level 3 -> 4x4, 5 tiles
+    const idleStats = Array.from(host.querySelectorAll(".stat-item")).map(item => [
+      item.querySelector(".stat-label")?.textContent?.trim(),
+      item.querySelector(".stat-value")?.textContent?.trim(),
+    ]);
+    expect(idleStats).toEqual([
+      ["Level", "3"],
+      ["Grid", "4×4"],
+      ["Score", "0"],
+      ["Tiles", "0 / 5"],
+    ]);
+
+    // Step down to Level 1 (3x3, 3 tiles) and switch to Reverse mode
+    (host.querySelector("#practice-level-down") as HTMLButtonElement).click();
+    (host.querySelector("#practice-level-down") as HTMLButtonElement).click();
+    host.querySelectorAll<HTMLButtonElement>(".mode-selector .mode-pill")[1].click();
+    fixture.detectChanges();
+
+    (host.querySelector("#start-primary-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(gameService.isPractice()).toBeTrue();
+    expect(host.querySelector(".practice-badge")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Practice · Unranked"
+    );
+    expect(host.querySelector("#end-practice-button")).not.toBeNull();
+
+    // Win in Reverse mode -> enters practice-review without opening GameOverDialog
+    const seq1 = [...gameService.getSequence()];
+    gameService.gameState.set("input");
+    [...seq1].reverse().forEach(id => gameService.handlePlayerTileClick(id));
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("practice-review");
+    expect(dialogSpy).not.toHaveBeenCalled();
+    expect(host.querySelector(".round-cleared-banner")?.textContent?.trim()).toBe("Level 1 Cleared!");
+    expect(host.querySelectorAll("button.tile.correct-clicked").length).toBe(3);
+    expect(host.querySelector("#practice-same-level-button")).not.toBeNull();
+    expect(host.querySelector("#practice-change-setup-button")).not.toBeNull();
+
+    // Practice Same Level -> starts new sequence on same Level 1, then miss
+    (host.querySelector("#practice-same-level-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("sequence");
+    expect(gameService.currentLevel()).toBe(1);
+
+    const seq2 = [...gameService.getSequence()];
+    const wrong = gameService.tiles().find(t => !seq2.includes(t.id))!;
+    gameService.gameState.set("input");
+    seq2.slice(0, seq2.length - 1).forEach(id => gameService.handlePlayerTileClick(id));
+    gameService.handlePlayerTileClick(wrong.id);
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("practice-review");
+    expect(dialogSpy).not.toHaveBeenCalled();
+    expect(host.querySelector(".message")?.textContent?.trim()).toContain("Level 1 missed");
+    expect(host.querySelectorAll("button.tile.incorrect-clicked").length).toBe(1);
+    expect(host.querySelectorAll("button.tile.correct-not-clicked").length).toBe(1);
+
+    // Change Level / Mode returns to idle with Practice controls open
+    (host.querySelector("#practice-change-setup-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("idle");
+    expect(gameService.practiceEnabled()).toBeTrue();
+    expect(host.querySelector(".practice-controls")).not.toBeNull();
+
+    // End Practice mid-playback cancels timers cleanly
+    (host.querySelector("#start-primary-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    jasmine.clock().tick(200);
+    (host.querySelector("#end-practice-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    jasmine.clock().tick(10000);
+    await Promise.resolve();
+    expect(gameService.gameState()).toBe("idle");
+    expect(gameService.isPractice()).toBeFalse();
   });
 });

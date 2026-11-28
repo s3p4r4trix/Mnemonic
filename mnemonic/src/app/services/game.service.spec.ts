@@ -1,8 +1,13 @@
 import { provideZonelessChangeDetection } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import {
+  DEFAULT_PRACTICE_LEVEL,
+  MAX_PRACTICE_LEVEL,
+  MIN_PRACTICE_LEVEL,
+  PRACTICE_LEVEL_STORAGE_KEY,
+} from "../models/practice.model";
+import {
   GameService,
-  PROGRESSIVE_SPEED_STORAGE_KEY,
   SPEED_PRESET_STORAGE_KEY,
   streakMultiplier,
 } from "./game.service";
@@ -23,7 +28,7 @@ describe("GameService", () => {
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(PROGRESSIVE_SPEED_STORAGE_KEY);
+    localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
@@ -45,7 +50,7 @@ describe("GameService", () => {
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(PROGRESSIVE_SPEED_STORAGE_KEY);
+    localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
 
   it("should be created", () => {
@@ -415,10 +420,9 @@ describe("GameService", () => {
     });
   });
 
-  describe("speed presets and progressive timing", () => {
-    it("should default to normal preset with progressive speed disabled", () => {
+  describe("speed presets", () => {
+    it("should default to normal preset", () => {
       expect(service.speedPreset()).toBe("normal");
-      expect(service.progressiveSpeed()).toBeFalse();
       expect(service.playbackTimings()).toEqual({
         tileLitMs: 700,
         tileGapMs: 300,
@@ -426,12 +430,10 @@ describe("GameService", () => {
       });
     });
 
-    it("should persist speed preset and progressive toggle in localStorage", () => {
+    it("should persist speed preset in localStorage", () => {
       service.setSpeedPreset("speed");
-      service.setProgressiveSpeed(true);
 
       expect(localStorage.getItem(SPEED_PRESET_STORAGE_KEY)).toBe("speed");
-      expect(localStorage.getItem(PROGRESSIVE_SPEED_STORAGE_KEY)).toBe("true");
 
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -439,12 +441,10 @@ describe("GameService", () => {
       });
       const reloaded = TestBed.inject(GameService);
       expect(reloaded.speedPreset()).toBe("speed");
-      expect(reloaded.progressiveSpeed()).toBeTrue();
     });
 
     it("should fall back to normal preset when localStorage contains an invalid value", () => {
       localStorage.setItem(SPEED_PRESET_STORAGE_KEY, "turbo-invalid");
-      localStorage.setItem(PROGRESSIVE_SPEED_STORAGE_KEY, "not-a-bool");
 
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -452,17 +452,12 @@ describe("GameService", () => {
       });
       const reloaded = TestBed.inject(GameService);
       expect(reloaded.speedPreset()).toBe("normal");
-      expect(reloaded.progressiveSpeed()).toBeFalse();
     });
 
-    it("should tighten timings at higher levels when progressive is enabled and clamp at safe minimums", () => {
-      const level1 = computePlaybackTimings("normal", 1, true);
-      const level5 = computePlaybackTimings("normal", 5, true);
-      const level50 = computePlaybackTimings("speed", 50, true);
-
-      expect(level1).toEqual({ tileLitMs: 700, tileGapMs: 300, allLitMs: 1000 });
-      expect(level5).toEqual({ tileLitMs: 560, tileGapMs: 240, allLitMs: 800 });
-      expect(level50).toEqual({ tileLitMs: 248, tileGapMs: 100, allLitMs: 358 });
+    it("should return preset timings from computePlaybackTimings", () => {
+      expect(computePlaybackTimings("relaxed")).toEqual({ tileLitMs: 950, tileGapMs: 400, allLitMs: 1300 });
+      expect(computePlaybackTimings("normal")).toEqual({ tileLitMs: 700, tileGapMs: 300, allLitMs: 1000 });
+      expect(computePlaybackTimings("speed")).toEqual({ tileLitMs: 450, tileGapMs: 180, allLitMs: 650 });
     });
   });
 
@@ -493,10 +488,9 @@ describe("GameService", () => {
       expect(nextDayLvl1).not.toEqual(run1Lvl1);
     });
 
-    it("forces Classic rules and Normal non-progressive timings without overwriting saved preferences", () => {
+    it("forces Classic rules and Normal timings without overwriting saved preferences", () => {
       service.setMode("reverse");
       service.setSpeedPreset("speed");
-      service.setProgressiveSpeed(true);
 
       service.startDailyChallenge(new Date(2026, 10, 26, 9, 0));
       expect(service.isDailyChallenge()).toBeTrue();
@@ -515,7 +509,7 @@ describe("GameService", () => {
       expect(service.gameState()).toBe("round-cleared");
       expect(service.roundOutcomes()).toEqual(["perfect"]);
 
-      // Advance to Level 2: timings must stay Normal non-progressive (700/300/1000)
+      // Advance to Level 2: timings must stay Normal (700/300/1000)
       service.advanceToNextRound();
       expect(service.currentLevel()).toBe(2);
       expect(service.playbackTimings()).toEqual({
@@ -530,7 +524,6 @@ describe("GameService", () => {
       expect(service.mode()).toBe("reverse");
       expect(service.effectiveMode()).toBe("reverse");
       expect(service.speedPreset()).toBe("speed");
-      expect(service.progressiveSpeed()).toBeTrue();
     });
 
     it("records scored Daily runs into DailyChallengeService only, locks on Level 1 fail, and keeps replays unranked", () => {
@@ -629,6 +622,157 @@ describe("GameService", () => {
       expect(service.isUnrankedRetry()).toBeTrue();
       expect([...service.getSequence()]).toEqual(day1Seq);
       expect(dailyService.history()["2026-11-27"]).toBeUndefined();
+    });
+  });
+
+  describe("Practice sandbox", () => {
+    it("defaults practiceEnabled to false and persists clamped practiceLevel in localStorage", () => {
+      expect(service.practiceEnabled()).toBeFalse();
+      expect(service.practiceLevel()).toBe(DEFAULT_PRACTICE_LEVEL);
+      expect(service.practiceLevelConfig()).toEqual({ level: 3, gridSize: 4, sequenceLength: 5 });
+
+      service.stepPracticeLevel(4);
+      expect(service.practiceLevel()).toBe(7);
+      expect(service.practiceLevelConfig()).toEqual({ level: 7, gridSize: 5, sequenceLength: 9 });
+      expect(localStorage.getItem(PRACTICE_LEVEL_STORAGE_KEY)).toBe("7");
+
+      service.setPracticeLevel(999);
+      expect(service.practiceLevel()).toBe(MAX_PRACTICE_LEVEL);
+      service.setPracticeLevel(-3);
+      expect(service.practiceLevel()).toBe(MIN_PRACTICE_LEVEL);
+
+      service.setPracticeLevel(6);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideZonelessChangeDetection(), GameService, StatsService, SoundService, DailyChallengeService],
+      });
+      const reloaded = TestBed.inject(GameService);
+      expect(reloaded.practiceEnabled()).toBeFalse();
+      expect(reloaded.practiceLevel()).toBe(6);
+
+      localStorage.setItem(PRACTICE_LEVEL_STORAGE_KEY, "invalid");
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideZonelessChangeDetection(), GameService, StatsService, SoundService, DailyChallengeService],
+      });
+      const fallback = TestBed.inject(GameService);
+      expect(fallback.practiceLevel()).toBe(DEFAULT_PRACTICE_LEVEL);
+    });
+
+    it("starts at the chosen level and mode, uses preset timing, and ignores retryLastLevel", () => {
+      service.setMode("reverse");
+      service.setSpeedPreset("speed");
+      service.setPracticeLevel(5);
+      service.setPracticeEnabled(true);
+
+      service.startPractice();
+      expect(service.isPractice()).toBeTrue();
+      expect(service.runKind()).toBe("practice");
+      expect(service.gameState()).toBe("sequence");
+      expect(service.currentLevel()).toBe(5);
+      expect(service.gridSize()).toBe(4);
+      expect(service.numTilesToLight()).toBe(7);
+      expect(service.tiles().length).toBe(16);
+      expect(service.practiceRoundCount()).toBe(1);
+      expect(service.playbackTimings()).toEqual({ tileLitMs: 450, tileGapMs: 180, allLitMs: 650 });
+
+      service.retryLastLevel();
+      expect(service.gameState()).toBe("sequence");
+    });
+
+    it("stops in practice-review after winning, highlights sequenceOrder, and repeats same level on practiceSameLevel", () => {
+      service.setMode("reverse");
+      service.setPracticeLevel(3);
+      service.startPractice();
+
+      const seq1 = [...service.getSequence()];
+      service.gameState.set("input");
+      [...seq1].reverse().forEach(id => service.handlePlayerTileClick(id));
+
+      expect(service.gameState()).toBe("practice-review");
+      expect(service.isReviewState()).toBeTrue();
+      expect(service.practiceOutcome()).toBe("cleared");
+      expect(service.score()).toBe(10);
+      expect(service.streak()).toBe(1);
+      expect(statsService.gamesPlayed()).toBe(0);
+
+      const expectedOrder = [...seq1].reverse();
+      expect(service.tiles().find(t => t.id === expectedOrder[0])?.sequenceOrder).toBe(1);
+      expect(service.tiles().find(t => t.id === expectedOrder[0])?.isCorrectAndClicked).toBeTrue();
+
+      service.practiceSameLevel();
+      expect(service.gameState()).toBe("sequence");
+      expect(service.currentLevel()).toBe(3);
+      expect(service.gridSize()).toBe(4);
+      expect(service.numTilesToLight()).toBe(5);
+      expect(service.score()).toBe(10);
+      expect(service.streak()).toBe(1);
+      expect(service.practiceRoundCount()).toBe(2);
+      expect(service.practiceOutcome()).toBeNull();
+    });
+
+    it("stops in practice-review after missing without touching stats or daily history, then preserves score and resets streak on practiceSameLevel", () => {
+      service.setPracticeLevel(3);
+      service.startPractice();
+
+      // Win round 1
+      service.gameState.set("input");
+      service.getSequence().forEach(id => service.handlePlayerTileClick(id));
+      expect(service.score()).toBe(10);
+      expect(service.streak()).toBe(1);
+
+      // Repeat and miss round 2
+      service.practiceSameLevel();
+      const seq2 = [...service.getSequence()];
+      const wrong = service.tiles().find(t => !seq2.includes(t.id))!;
+      service.gameState.set("input");
+      seq2.slice(0, seq2.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong.id);
+
+      expect(service.gameState()).toBe("practice-review");
+      expect(service.practiceOutcome()).toBe("missed");
+      expect(service.score()).toBe(10);
+      expect(service.streak()).toBe(0);
+      expect(service.tiles().find(t => t.id === wrong.id)?.isIncorrectAndClicked).toBeTrue();
+      expect(service.tiles().find(t => t.id === seq2[seq2.length - 1])?.isCorrectAndNotClicked).toBeTrue();
+      expect(statsService.statsForMode("classic")().gamesPlayed).toBe(0);
+      expect(dailyService.hasCompletedToday()).toBeFalse();
+
+      service.practiceSameLevel();
+      expect(service.gameState()).toBe("sequence");
+      expect(service.currentLevel()).toBe(3);
+      expect(service.score()).toBe(10);
+      expect(service.streak()).toBe(0);
+      expect(service.practiceRoundCount()).toBe(3);
+    });
+
+    it("preserves practiceEnabled and practiceLevel across setMode, endPractice, and startDailyChallenge", () => {
+      service.setPracticeLevel(8);
+      service.setPracticeEnabled(true);
+
+      service.setMode("strict");
+      expect(service.practiceEnabled()).toBeTrue();
+      expect(service.practiceLevel()).toBe(8);
+      expect(service.showPracticeHud()).toBeTrue();
+      expect(service.displayLevel()).toBe(8);
+      expect(service.displayGridSize()).toBe(5);
+      expect(service.displayTargetTiles()).toBe(10);
+
+      service.startDailyChallenge(new Date(2026, 10, 26, 9, 0));
+      expect(service.isDailyChallenge()).toBeTrue();
+      expect(service.isPractice()).toBeFalse();
+      expect(service.showPracticeHud()).toBeFalse();
+      expect(service.practiceLevel()).toBe(8);
+
+      service.startPractice();
+      expect(service.isPractice()).toBeTrue();
+      service.endPractice();
+      expect(service.isPractice()).toBeFalse();
+      expect(service.gameState()).toBe("idle");
+      expect(service.practiceEnabled()).toBeTrue();
+      expect(service.practiceLevel()).toBe(8);
+      expect(service.practiceOutcome()).toBeNull();
+      expect(service.practiceRoundCount()).toBe(0);
     });
   });
 });

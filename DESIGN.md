@@ -8,7 +8,7 @@ Single-source visual and layout contract for the **Ink & Iris** theme.
 - `<head>` runs a synchronous theme script before first paint and keeps `<meta name="theme-color">` aligned (`#f8f7fc` light, `#11101a` dark).
 - Angular Material `--mat-sys-*` tokens emit once from `mat.theme(..., theme.$ink-iris-overrides)` in [styles.scss](mnemonic/src/styles.scss). Legacy `--md-sys-color-*` tokens are disallowed.
 - Gameplay states use `--game-*` CSS variables via `light-dark(...)` in [_theme.scss](mnemonic/src/assets/_theme.scss).
-- Numeric counters and tables use `font-variant-numeric: tabular-nums` with loaded Roboto weights `400`, `500`, `600`, and `700`.
+- Numeric counters, `.speed-pill-hint`, and tables use `font-variant-numeric: tabular-nums` with loaded Roboto weights `400`, `500`, `600`, and `700`.
 
 ## Ink & Iris color tokens
 
@@ -34,6 +34,7 @@ Single-source visual and layout contract for the **Ink & Iris** theme.
 - **Dialogs and touch (PR 3, enforced in `e2e-check.mjs`, `stats-dialog.spec.ts`, and `game.spec.ts`).** Shared `.app-dialog-panel` flex container (`maxHeight: 92dvh`) with pinned headers/actions and scrollable `.mat-mdc-dialog-content` (zero clipping at `320x568`, `667x375`, and `1440x900`), horizontally scrollable untruncated Stats tabs at `320px`, tap-inspectable 12-week heatmap button cells with a pre-selected inline `.heatmap-detail` readout bar, `44px` minimum touch targets on UI buttons/controls (excluding dense grid tiles and heatmap cells), extended `prefers-reduced-motion: reduce` across controls, and `.board-stage` prioritized above `.setup-panel` on `over`.
 - **Icons (Phase 3.5, enforced in `e2e-check.mjs` and `icon.spec.ts`).** Zero external icon font links or requests. Inline `24x24` `currentColor` SVGs render with non-zero bounding boxes and `aria-hidden="true"`. Excluded surfaces stay icon-free, and icon-bearing buttons do not wrap or overflow across `320x568`, `667x375`, and `1440x900`.
 - **Motion and reduced motion (PR 4, enforce in `e2e-check.mjs`).** Pure-CSS transitions driven by `--motion-*` tokens; `Emulation.setEmulatedMedia` with `prefers-reduced-motion: reduce` resolves duration tokens to `0ms` and disables keyframe animations.
+- **Practice sandbox (Phase 3, enforced in `practice.mjs`).** Expanded Practice setup (`SetupPanelComponent` at `320x568`, `667x375`, and `1440x900`), active Practice play, and `practice-review` states satisfy zero horizontal and vertical overflow, `44px` minimum touch targets, icon and contrast rules, and reduced-motion zeroing. On short landscape (`667x375`), `.mode-description` hides while Practice is open and `.stepper-readout` arranges inline so setup stays within `375px` height.
 
 ## Icon system
 
@@ -42,13 +43,13 @@ All UI icons use a zero-dependency inline SVG registry in [icon-registry.ts](mne
 ### Stroke and sizing contract
 
 - **Canvas and stroke.** Icons share a `24x24` `viewBox`, `fill="none"`, `stroke="currentColor"`, `stroke-linecap="round"`, and `stroke-linejoin="round"`. Default `strokeWidth` is `2`. Compact Game Over tile review markers use `2.5`.
-- **Accessibility.** Every `<app-icon>` sets `aria-hidden="true"` on both host and `<svg>` elements and omits `<title>` elements so button text labels stay unchanged. Icon-only header controls rely on `aria-label` on the parent `<button>`.
-- **Size scale.** `<app-icon>` defaults to `--icon-size: 1em`. Header `mat-icon-button` controls inherit `24px`. Action `matButton` controls use `18px`. `.progressive-toggle` uses `16px`. Status pills (`.streak-badge`, `.daily-streak-pill`, `.new-best-pill`) use `14px`. Game Over tile markers scale from `--tile-badge-hit-size` and `--tile-badge-miss-size` in [grid.ts](mnemonic/src/app/components/grid/grid.ts).
+- **Accessibility.** Every `<app-icon>` sets `aria-hidden="true"` on both host and `<svg>` elements and omits `<title>` elements so button text labels stay unchanged. Icon-only header controls and Practice level stepper buttons rely on `aria-label` on the parent `<button>`.
+- **Size scale.** `<app-icon>` defaults to `--icon-size: 1em`. Header `mat-icon-button` controls inherit `24px`. Action `matButton` controls and `.stepper-btn` buttons use `18px`. `.practice-toggle` uses `16px`. Status pills (`.streak-badge`, `.daily-streak-pill`, `.new-best-pill`) use `14px`. Game Over tile markers scale from `--tile-badge-hit-size` and `--tile-badge-miss-size` in [grid.ts](mnemonic/src/app/components/grid/grid.ts).
 
 ### Scoped icon placement
 
-- **Icon surfaces.** Header buttons (`bar-chart`, `volume-on`, `volume-off`, `moon`, `sun`), primary and secondary action buttons (`play`, `calendar`, `calendar-check`, `retry`, `copy` swapping to `check` on `Copied!`, `trash`), `.progressive-toggle` (`bolt`), status badges and pills (`flame`, `trophy`), and Game Over tile markers (`check`, `x`).
-- **Icon-free surfaces.** Mode pills, speed pills, Stats tabs, HUD counters, Stats metric cards, `.app-title`, `.daily-badge`, `.unranked-badge`, text-only utility actions (`Close`, `Cancel`, `Confirm Reset`), and active gameplay tiles.
+- **Icon surfaces.** Header buttons (`bar-chart`, `volume-on`, `volume-off`, `moon`, `sun`), primary and secondary action buttons (`play`, `calendar`, `calendar-check`, `retry` including `Practice Same Level`, `sliders` on `Change Level / Mode`, `copy` swapping to `check` on `Copied!`, `trash`), `.practice-toggle` (`flask`), `.stepper-btn` (`minus`, `plus`), status badges and pills (`flame`, `trophy`), and tile review markers (`check`, `x`).
+- **Icon-free surfaces.** Mode pills, speed pills, Stats tabs, HUD counters, Stats metric cards, `.app-title`, `.daily-badge`, `.unranked-badge`, `.practice-badge`, `.stepper-readout`, text-only utility actions (`Close`, `Cancel`, `Confirm Reset`, `End Practice`), and active gameplay tiles.
 
 ## Motion system (PR 4 specification)
 
@@ -68,14 +69,14 @@ In [styles.scss](mnemonic/src/styles.scss), add `@media (prefers-reduced-motion:
 
 ### Scoped effects and target files
 
-- **Sliding active indicator (`P16`).** [game.scss](mnemonic/src/app/components/game/game.scss) (`.mode-selector`, `.speed-selector`) and [stats-dialog.scss](mnemonic/src/app/components/stats-dialog/stats-dialog.scss) (`.stats-mode-tabs`).
+- **Sliding active indicator (`P16`).** [setup-panel.scss](mnemonic/src/app/components/setup-panel/setup-panel.scss) (`.mode-selector`, `.speed-selector`) and [stats-dialog.scss](mnemonic/src/app/components/stats-dialog/stats-dialog.scss) (`.stats-mode-tabs`).
 - **Wrong-tap horizontal shake (`P12`).** [tile.scss](mnemonic/src/app/components/tile/tile.scss) (`.tile.incorrect-clicked`, 4-step `translateX` up to `6px` over `var(--motion-dur-emphasis)`).
-- **Badge pop-in (`P1`) and status prompt swap (`P6`).** [game.scss](mnemonic/src/app/components/game/game.scss) (`.streak-badge`, `.round-cleared-banner`, `.message`).
+- **Badge pop-in (`P1`) and status prompt swap (`P6`).** [game.scss](mnemonic/src/app/components/game/game.scss) (`.streak-badge`, `.round-cleared-banner`, `.message`, `.practice-actions`) and [setup-panel.scss](mnemonic/src/app/components/setup-panel/setup-panel.scss) (`.practice-controls`).
 - **Header icon swap and HUD number tick.** [app.scss](mnemonic/src/app/app.scss) (`#theme-toggle-button`, `#mute-toggle-button`) and [game.scss](mnemonic/src/app/components/game/game.scss) (`.stat-value` on value change).
 
 ### Guardrails
 
-- Keep `.tile.lit` blur-free with transitions no slower than `150ms` because `MIN_TILE_LIT_MS` is `220ms` in [speed-preset.model.ts](mnemonic/src/app/models/speed-preset.model.ts).
+- Keep `.tile.lit` blur-free with transitions no slower than `150ms` because the `Speed` preset flashes each tile for `450ms` in [speed-preset.model.ts](mnemonic/src/app/models/speed-preset.model.ts).
 - Keep Angular Material `MatDialog` built-in overlay transitions and focus trapping unchanged.
 - Skip high-distraction effects (`3D tilt`, confetti, shimmer, smoky dissolve, and loaders).
 
