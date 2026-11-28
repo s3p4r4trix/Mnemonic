@@ -2,39 +2,59 @@
   class="game-area"
   [class.is-idle]="gameService.gameState() === 'idle'"
   [class.is-playing]="gameService.gameState() !== 'idle' && gameService.gameState() !== 'over'"
+  [class.is-practice]="gameService.isPractice()"
+  [class.is-practice-review]="gameService.gameState() === 'practice-review'"
   [class.is-over]="gameService.gameState() === 'over'">
   <div class="hud-panel">
     <div class="stats" aria-label="Game statistics">
       <div class="stat-item">
         <span class="stat-label">Level</span>
-        @for (val of [gameService.currentLevel()]; track val) {
+        @for (val of [gameService.displayLevel()]; track val) {
           <span class="stat-value stat-tick">{{ val }}</span>
         }
       </div>
-      <div class="stat-item">
-        <span class="stat-label">Score</span>
-        @for (val of [gameService.score()]; track val) {
-          <span class="stat-value stat-tick">{{ val }}</span>
-        }
-      </div>
-      <div class="stat-item">
-        <span class="stat-label">Best</span>
-        @for (val of [gameService.isDailyChallenge() ? dailyService.bestScore() : statsService.bestScore()]; track val) {
-          <span class="stat-value stat-tick">{{ val }}</span>
-        }
-      </div>
+      @if (gameService.showPracticeHud()) {
+        <div class="stat-item">
+          <span class="stat-label">Grid</span>
+          @for (val of [gameService.displayGridSize() + '×' + gameService.displayGridSize()]; track val) {
+            <span class="stat-value stat-tick">{{ val }}</span>
+          }
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Score</span>
+          @for (val of [gameService.score()]; track val) {
+            <span class="stat-value stat-tick">{{ val }}</span>
+          }
+        </div>
+      } @else {
+        <div class="stat-item">
+          <span class="stat-label">Score</span>
+          @for (val of [gameService.score()]; track val) {
+            <span class="stat-value stat-tick">{{ val }}</span>
+          }
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Best</span>
+          @for (val of [gameService.isDailyChallenge() ? dailyService.bestScore() : statsService.bestScore()]; track val) {
+            <span class="stat-value stat-tick">{{ val }}</span>
+          }
+        </div>
+      }
       <div class="stat-item">
         <span class="stat-label">Tiles</span>
-        @for (val of [gameService.selectedCount() + ' / ' + gameService.numTilesToLight()]; track val) {
+        @for (val of [gameService.selectedCount() + ' / ' + gameService.displayTargetTiles()]; track val) {
           <span class="stat-value stat-tick">{{ val }}</span>
         }
       </div>
     </div>
 
-    @if (gameService.streak() > 0 || gameService.isUnrankedRetry() || gameService.isDailyChallenge()) {
+    @if (gameService.streak() > 0 || gameService.isUnrankedRetry() || gameService.isDailyChallenge() || gameService.isPractice()) {
       <div class="badges-row" role="group" aria-label="Active run badges">
         @if (gameService.isDailyChallenge()) {
           <span class="daily-badge">Daily {{ gameService.activeDailyDateKey() }}</span>
+        }
+        @if (gameService.isPractice()) {
+          <span class="unranked-badge practice-badge">Practice &middot; Unranked</span>
         }
         @if (gameService.streak() > 0) {
           <span class="streak-badge" [class.has-multiplier]="gameService.currentMultiplier() > 1">
@@ -59,115 +79,67 @@
   }
 
   @if (gameService.gameState() === 'idle' || gameService.gameState() === 'over') {
-    <div class="setup-panel">
-      <div class="mode-picker">
-        <div
-          class="mode-selector"
-          role="radiogroup"
-          aria-label="Game mode"
-          [style.--cols]="modes.length"
-          [style.--active-index]="activeModeIndex()">
-          @for (mode of modes; track mode.id) {
-            <button
-              type="button"
-              class="mode-pill"
-              role="radio"
-              [attr.aria-checked]="gameService.mode() === mode.id"
-              [class.active]="gameService.mode() === mode.id"
-              (click)="selectMode(mode.id)">
-              {{ mode.shortLabel }}
-            </button>
-          }
-        </div>
-        @if (gameService.gameState() === 'idle') {
-          <p class="mode-description">{{ gameService.modeConfig().description }}</p>
-        }
-      </div>
-
-      <div class="speed-picker">
-        <div
-          class="speed-selector"
-          role="radiogroup"
-          aria-label="Speed preset"
-          [style.--cols]="speedPresets.length"
-          [style.--active-index]="activeSpeedIndex()">
-          @for (preset of speedPresets; track preset.id) {
-            <button
-              type="button"
-              class="mode-pill"
-              role="radio"
-              [attr.aria-checked]="gameService.speedPreset() === preset.id"
-              [class.active]="gameService.speedPreset() === preset.id"
-              (click)="selectSpeedPreset(preset.id)">
-              {{ preset.label }}
-            </button>
-          }
-        </div>
-        <button
-          type="button"
-          class="progressive-toggle"
-          role="switch"
-          [attr.aria-checked]="gameService.progressiveSpeed()"
-          [class.active]="gameService.progressiveSpeed()"
-          (click)="toggleProgressiveSpeed()">
-          <app-icon name="bolt" aria-hidden="true" />
-          Speed up each level
-        </button>
-      </div>
-
-      <div class="game-actions">
-        <button matButton="filled" (click)="startGame()">
-          <app-icon matButtonIcon name="play" aria-hidden="true" />
-          Start Game
-        </button>
-        <button
-          matButton="tonal"
-          id="daily-challenge-button"
-          type="button"
-          (click)="startDailyChallenge()">
-          <app-icon
-            matButtonIcon
-            [name]="dailyService.hasCompletedToday() ? 'calendar-check' : 'calendar'"
-            aria-hidden="true" />
-          @if (dailyService.hasCompletedToday()) {
-            Daily Done ({{ dailyService.todayResult()?.score }})
-          } @else if (dailyService.currentStreak() > 0) {
-            Daily Challenge ({{ dailyService.currentStreak() }}d)
-          } @else {
-            Daily Challenge
-          }
-        </button>
-        @if (gameService.gameState() === 'over' && !gameService.isDailyChallenge()) {
-          <button matButton="tonal" (click)="retryLevel()">
-            <app-icon matButtonIcon name="retry" aria-hidden="true" />
-            Retry Level
-          </button>
-        }
-      </div>
-    </div>
+    <app-setup-panel class="setup-panel" />
   }
 
   <div
-    class="message"
-    role="status"
-    aria-live="polite"
+    class="play-footer"
     [class.is-empty]="gameService.gameState() === 'idle' || gameService.gameState() === 'over'">
-    @if (gameService.gameState() === 'sequence') {
-      <span>Memorize the sequence...</span>
-    } @else if (gameService.gameState() === 'input') {
-      <span>{{ gameService.modeConfig().inputHint }}</span>
-    } @else if (gameService.gameState() === 'checking') {
-      <span>Checking...</span>
-    } @else if (gameService.gameState() === 'round-cleared') {
-      <span class="round-cleared-banner">Round Cleared!</span>
-      @if (gameService.lastRoundPoints() > 0) {
-        <span class="round-bonus-detail">
-          +{{ gameService.lastRoundPoints() }} pts
-          @if (gameService.lastRoundMultiplier() > 1) {
-            <span>({{ gameService.lastRoundMultiplier() }}x streak)</span>
+    <div
+      class="message"
+      role="status"
+      aria-live="polite"
+      [class.is-empty]="gameService.gameState() === 'idle' || gameService.gameState() === 'over'">
+      @if (gameService.gameState() === 'sequence') {
+        <span>Memorize the sequence...</span>
+      } @else if (gameService.gameState() === 'input') {
+        <span>{{ gameService.modeConfig().inputHint }}</span>
+      } @else if (gameService.gameState() === 'checking') {
+        <span>Checking...</span>
+      } @else if (gameService.gameState() === 'round-cleared') {
+        <span class="round-cleared-banner">Round Cleared!</span>
+        @if (gameService.lastRoundPoints() > 0) {
+          <span class="round-bonus-detail">
+            +{{ gameService.lastRoundPoints() }} pts
+            @if (gameService.lastRoundMultiplier() > 1) {
+              <span>({{ gameService.lastRoundMultiplier() }}x streak)</span>
+            }
+          </span>
+        }
+      } @else if (gameService.gameState() === 'practice-review') {
+        @if (gameService.practiceOutcome() === 'cleared') {
+          <span class="round-cleared-banner">Level {{ gameService.currentLevel() }} Cleared!</span>
+          @if (gameService.lastRoundPoints() > 0) {
+            <span class="round-bonus-detail">
+              +{{ gameService.lastRoundPoints() }} pts
+              @if (gameService.lastRoundMultiplier() > 1) {
+                <span>({{ gameService.lastRoundMultiplier() }}x streak)</span>
+              }
+            </span>
           }
-        </span>
+        } @else {
+          <span>Level {{ gameService.currentLevel() }} missed. Review the sequence.</span>
+        }
       }
+    </div>
+
+    @if (gameService.gameState() === 'practice-review') {
+      <div class="practice-actions">
+        <button matButton="filled" id="practice-same-level-button" type="button" (click)="practiceSameLevel()">
+          <app-icon matButtonIcon name="retry" aria-hidden="true" />
+          Practice Same Level
+        </button>
+        <button matButton="tonal" id="practice-change-setup-button" type="button" (click)="endPractice()">
+          <app-icon matButtonIcon name="sliders" aria-hidden="true" />
+          Change Level / Mode
+        </button>
+      </div>
+    } @else if (gameService.isPractice() && gameService.gameState() !== 'idle') {
+      <div class="practice-actions">
+        <button matButton id="end-practice-button" type="button" (click)="endPractice()">
+          End Practice
+        </button>
+      </div>
     }
   </div>
 </div>

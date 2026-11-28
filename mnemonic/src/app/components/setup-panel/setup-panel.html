@@ -1,0 +1,119 @@
+<div class="mode-picker">
+  <div
+    class="mode-selector"
+    role="radiogroup"
+    aria-label="Game mode"
+    [style.--cols]="modes.length"
+    [style.--active-index]="activeModeIndex()">
+    @for (mode of modes; track mode.id) {
+      <button
+        type="button"
+        class="mode-pill"
+        role="radio"
+        [attr.aria-checked]="gameService.mode() === mode.id"
+        [class.active]="gameService.mode() === mode.id"
+        (click)="selectMode(mode.id)">
+        {{ mode.shortLabel }}
+      </button>
+    }
+  </div>
+  @if (gameService.gameState() === 'idle') {
+    <p class="mode-description">{{ gameService.modeConfig().description }}</p>
+  }
+</div>
+
+<div class="speed-picker">
+  <div
+    class="speed-selector"
+    role="radiogroup"
+    aria-label="Speed preset"
+    [style.--cols]="speedPresets.length"
+    [style.--active-index]="activeSpeedIndex()">
+    @for (preset of speedPresets; track preset.id) {
+      <button
+        type="button"
+        class="mode-pill speed-pill"
+        role="radio"
+        [attr.aria-checked]="gameService.speedPreset() === preset.id"
+        [class.active]="gameService.speedPreset() === preset.id"
+        (click)="selectSpeedPreset(preset.id)">
+        <span class="speed-pill-label">{{ preset.label }}</span>
+        <span class="speed-pill-hint">{{ speedHintMs(preset) }} ms</span>
+      </button>
+    }
+  </div>
+
+  <div class="setup-toggles">
+    <button
+      type="button"
+      id="practice-toggle-button"
+      class="practice-toggle"
+      role="switch"
+      [attr.aria-checked]="gameService.practiceEnabled()"
+      [class.active]="gameService.practiceEnabled()"
+      (click)="togglePractice()">
+      <app-icon name="flask" aria-hidden="true" />
+      Practice
+    </button>
+  </div>
+
+  @if (gameService.practiceEnabled()) {
+    <div class="practice-controls" role="group" aria-label="Practice level">
+      <button
+        type="button"
+        id="practice-level-down"
+        class="stepper-btn"
+        aria-label="Decrease practice level"
+        [disabled]="gameService.practiceLevel() <= minPracticeLevel"
+        (click)="stepPracticeLevel(-1)">
+        <app-icon name="minus" aria-hidden="true" />
+      </button>
+      <div class="stepper-readout" aria-live="polite" aria-atomic="true">
+        <span class="stepper-level">Level {{ gameService.practiceLevel() }}</span>
+        <span class="stepper-meta">
+          {{ gameService.practiceLevelConfig().gridSize }}&times;{{ gameService.practiceLevelConfig().gridSize }}
+          &middot; {{ gameService.practiceLevelConfig().sequenceLength }} tiles
+        </span>
+      </div>
+      <button
+        type="button"
+        id="practice-level-up"
+        class="stepper-btn"
+        aria-label="Increase practice level"
+        [disabled]="gameService.practiceLevel() >= maxPracticeLevel"
+        (click)="stepPracticeLevel(1)">
+        <app-icon name="plus" aria-hidden="true" />
+      </button>
+    </div>
+  }
+</div>
+
+<div class="game-actions">
+  <button matButton="filled" id="start-primary-button" type="button" (click)="startPrimaryRun()">
+    <app-icon matButtonIcon name="play" aria-hidden="true" />
+    {{ gameService.practiceEnabled() ? 'Start Practice' : 'Start Game' }}
+  </button>
+  <button
+    matButton="tonal"
+    id="daily-challenge-button"
+    type="button"
+    (click)="startDailyChallenge()">
+    <app-icon
+      matButtonIcon
+      [name]="dailyService.hasCompletedToday() ? 'calendar-check' : 'calendar'"
+      aria-hidden="true" />
+    @if (dailyService.hasCompletedToday()) {
+      Daily Done ({{ dailyService.todayResult()?.score }})
+    } @else if (dailyService.currentStreak() > 0) {
+      Daily Challenge ({{ dailyService.currentStreak() }}d)
+    } @else {
+      Daily Challenge
+    }
+  </button>
+  @if (gameService.gameState() === 'over' && !gameService.isDailyChallenge()) {
+    <button matButton="tonal" type="button" (click)="retryLevel()">
+      <app-icon matButtonIcon name="retry" aria-hidden="true" />
+      Retry Level
+    </button>
+  }
+</div>

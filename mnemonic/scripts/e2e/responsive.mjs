@@ -206,7 +206,7 @@ export async function verifyResponsiveGameOverReview(cdp, screenshotsDir) {
     await assertMinTouchTargets(cdp, `over@${vp.key}`, [
       'header button',
       '.mode-pill',
-      'button.progressive-toggle',
+      'button.practice-toggle',
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `over@${vp.key}`, {
@@ -215,12 +215,12 @@ export async function verifyResponsiveGameOverReview(cdp, screenshotsDir) {
         '.tile-badge-hit app-icon[data-icon="check"] svg',
         '.tile-badge-miss app-icon[data-icon="x"] svg',
       ],
-      iconFreeSelectors: ['.app-title', '.stats', '.mode-pill'],
+      iconFreeSelectors: ['.app-title', '.stats', '.mode-pill', '.practice-badge'],
     });
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `over@${vp.key}`,
-      '.progressive-toggle, .game-actions button'
+      '.practice-toggle, .game-actions button'
     );
     await cdp.screenshot(screenshotsDir, `over_${vp.key}.png`);
     results[vp.key] = { boardTop: Math.round(m.board.top), setupTop: Math.round(m.setup.top) };
@@ -295,17 +295,24 @@ export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light')
     await assertMinTouchTargets(cdp, `idle@${vp.key}`, [
       'header button',
       '.mode-pill',
-      'button.progressive-toggle',
+      'button.practice-toggle',
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `idle-${theme}@${vp.key}`, {
       minCount: 6,
-      iconFreeSelectors: ['.app-title', '.stats', '.mode-pill', '.daily-badge', '.unranked-badge'],
+      iconFreeSelectors: [
+        '.app-title',
+        '.stats',
+        '.mode-pill',
+        '.daily-badge',
+        '.unranked-badge',
+        '.practice-badge',
+      ],
     });
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `idle-${theme}@${vp.key}`,
-      '.progressive-toggle, .game-actions button'
+      '.practice-toggle, .game-actions button'
     );
 
     await cdp.screenshot(screenshotsDir, vp.shot);

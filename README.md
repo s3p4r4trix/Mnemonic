@@ -7,7 +7,7 @@ Mnemonic is an Angular 22 sequence memory game. The board flashes a sequence of 
 Each round plays the target sequence using the active mode and speed preset, then prompts you to repeat it:
 
 1. In sequential modes, each tile lights up one by one, followed by all target tiles lighting up together. In Spatial Flash, all target tiles light up together without the one-by-one step.
-2. In `Normal` speed, each tile lights up for 700 ms with a 300 ms pause between tiles, and all tiles light up together for 1000 ms. `Relaxed` (950 ms, 400 ms, 1300 ms) and `Speed` (450 ms, 180 ms, 650 ms) adjust those durations, and **Speed up each level** tightens playback as levels rise.
+2. In `Normal` speed, each tile lights up for 700 ms with a 300 ms pause between tiles, and all tiles light up together for 1000 ms. `Relaxed` (950 ms, 400 ms, 1300 ms) and `Speed` (450 ms, 180 ms, 650 ms) adjust those durations, and each speed preset pill shows the active mode's flash hint (`950 ms`, `700 ms`, or `450 ms` per tile in sequential modes; `1300 ms`, `1000 ms`, or `650 ms` full flash in Spatial Flash).
 
 After playback finishes, select the tiles that lit up:
 
@@ -15,15 +15,16 @@ After playback finishes, select the tiles that lit up:
 - **Starting state and streaks.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x`.
 - **Level progression.** Clearing a round increases the level by 1 and adds 1 tile to the sequence. When the sequence length exceeds half of the tiles on the grid, the grid size increases by 1.
 - **Game over.** Picking a tile outside the sequence ends the round once your selection count reaches the sequence length, or immediately in Strict Order. You can start a new game at level 1 or retry the failed level unranked with a new sequence.
+- **Practice sandbox.** Turn on **Practice** in setup to drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any game mode and speed preset. Each cleared or missed round pauses on the review board so you can repeat with **Practice Same Level** or return to setup with **Change Level / Mode**. Practice runs are unranked, never update **Stats** or **Daily Challenge**, and save your chosen Practice level in `localStorage`.
 - **Daily Challenge.** Plays a deterministic Classic run at Normal speed seeded by the local `YYYY-MM-DD` date. Your first completed attempt locks the day's official score and updates your daily streak and 12-week tap-inspectable heatmap in **Stats**, while later attempts play unranked with a shareable official summary card.
 
 ## Repository layout
 
 - `mnemonic/` holds the Angular application, unit tests, and live-browser E2E scripts.
   - `src/app/services/` holds `GameService` (signals and round state), `DailyChallengeService` (daily challenge history and streaks), `SoundService` (Web Audio pentatonic tones), and `StatsService` (`localStorage` history per mode).
-  - `src/app/models/` defines `DailyRunResult`, `GameMode`, `SpeedPreset`, `Tile`, and stats types.
+  - `src/app/models/` defines `DailyRunResult`, `GameMode`, `LevelConfig`, `RunKind`, `SpeedPreset`, `Tile`, and stats types.
   - `src/app/utils/daily-rng.ts` provides the seeded PRNG, daily streak calculation, heatmap grid builder, and share text formatting.
-  - `src/app/components/` holds `GameComponent`, `GridComponent`, `TileComponent`, `IconComponent`, `GameOverDialogComponent`, and `StatsDialogComponent`.
+  - `src/app/components/` holds `GameComponent`, `SetupPanelComponent`, `GridComponent`, `TileComponent`, `IconComponent`, `GameOverDialogComponent`, and `StatsDialogComponent`.
   - `scripts/e2e-check.mjs` and `scripts/e2e/` run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.

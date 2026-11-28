@@ -1,6 +1,14 @@
-import {computed, inject, Injectable, signal} from "@angular/core";
+import {computed, inject, Injectable, signal} from '@angular/core';
 import {DailyDateKey, RoundOutcome} from '../models/daily.model';
 import {GAME_MODE_CONFIGS, GameMode} from '../models/game-mode.model';
+import {
+  clampPracticeLevel,
+  levelConfigFor,
+  parsePracticeLevel,
+  PRACTICE_LEVEL_STORAGE_KEY,
+  PracticeOutcome,
+  RunKind,
+} from '../models/practice.model';
 import {computePlaybackTimings, isSpeedPreset, SpeedPreset} from '../models/speed-preset.model';
 import {Tile} from '../models/tile.model';
 import {createSeededRng} from '../utils/daily-rng';
@@ -8,10 +16,16 @@ import {DailyChallengeService} from './daily-challenge.service';
 import {SoundService} from './sound.service';
 import {StatsService} from './stats.service';
 
-export type GameState = "idle" | "sequence" | "input" | "checking" | "round-cleared" | "over";
+export type GameState =
+  | 'idle'
+  | 'sequence'
+  | 'input'
+  | 'checking'
+  | 'round-cleared'
+  | 'practice-review'
+  | 'over';
 
-export const SPEED_PRESET_STORAGE_KEY = "mnemonic:speed-preset";
-export const PROGRESSIVE_SPEED_STORAGE_KEY = "mnemonic:progressive-speed";
+export const SPEED_PRESET_STORAGE_KEY = 'mnemonic:speed-preset';
 
 export function streakMultiplier(streak: number): number {
   if (streak <= 1) return 1;
@@ -19,7 +33,7 @@ export function streakMultiplier(streak: number): number {
 }
 
 @Injectable({
-  providedIn: "root",
+  providedIn: 'root',
 })
 export class GameService {
   readonly #dailyService = inject(DailyChallengeService);
@@ -27,25 +41,50 @@ export class GameService {
   readonly #statsService = inject(StatsService);
 
   // Game State
-  mode = signal<GameMode>("classic");
-  isDailyChallenge = signal(false);
+  mode = signal<GameMode>('classic');
+  runKind = signal<RunKind>('ranked');
+  readonly isDailyChallenge = computed(() => this.runKind() === 'daily');
+  readonly isPractice = computed(() => this.runKind() === 'practice');
   activeDailyDateKey = signal<DailyDateKey | null>(null);
   readonly effectiveMode = computed<GameMode>(() =>
-    this.isDailyChallenge() ? "classic" : this.mode()
+    this.isDailyChallenge() ? 'classic' : this.mode()
   );
   readonly modeConfig = computed(() => GAME_MODE_CONFIGS[this.effectiveMode()]);
   speedPreset = signal<SpeedPreset>(this.#loadSpeedPreset());
-  progressiveSpeed = signal<boolean>(this.#loadProgressiveSpeed());
+  practiceEnabled = signal<boolean>(false);
+  practiceLevel = signal<number>(this.#loadPracticeLevel());
+  practiceOutcome = signal<PracticeOutcome>(null);
+  practiceRoundCount = signal<number>(0);
+  readonly practiceLevelConfig = computed(() => levelConfigFor(this.practiceLevel()));
   currentLevel = signal(1);
   readonly playbackTimings = computed(() =>
     this.isDailyChallenge()
-      ? computePlaybackTimings("normal", this.currentLevel(), false)
-      : computePlaybackTimings(this.speedPreset(), this.currentLevel(), this.progressiveSpeed())
+      ? computePlaybackTimings('normal')
+      : computePlaybackTimings(this.speedPreset())
   );
   correctlyClickedTilesInSequence = signal(0);
   correctlyClickedTilesNotInSequence = signal(0);
   score = signal(0);
-  gameState = signal<GameState>("idle");
+  gameState = signal<GameState>('idle');
+  readonly isReviewState = computed(
+    () => this.gameState() === 'over' || this.gameState() === 'practice-review'
+  );
+  readonly showPracticeHud = computed(
+    () => this.isPractice() || (this.gameState() === 'idle' && this.practiceEnabled())
+  );
+  readonly displayLevel = computed(() =>
+    this.gameState() === 'idle' && this.practiceEnabled() ? this.practiceLevel() : this.currentLevel()
+  );
+  readonly displayGridSize = computed(() =>
+    this.gameState() === 'idle' && this.practiceEnabled()
+      ? this.practiceLevelConfig().gridSize
+      : this.gridSize()
+  );
+  readonly displayTargetTiles = computed(() =>
+    this.gameState() === 'idle' && this.practiceEnabled()
+      ? this.practiceLevelConfig().sequenceLength
+      : this.numTilesToLight()
+  );
   selectedCount = signal(0);
 
   // Streak & Run Stats
@@ -87,11 +126,13 @@ export class GameService {
   setMode(mode: GameMode): void {
     this.mode.set(mode);
     this.#statsService.activeMode.set(mode);
-    this.isDailyChallenge.set(false);
+    this.runKind.set('ranked');
     this.activeDailyDateKey.set(null);
+    this.practiceOutcome.set(null);
+    this.practiceRoundCount.set(0);
     this.#rng = Math.random;
     this.#resetRunState();
-    this.gameState.set("idle");
+    this.gameState.set('idle');
   }
 
   setSpeedPreset(preset: SpeedPreset): void {
@@ -99,17 +140,60 @@ export class GameService {
     this.#saveStorageItem(SPEED_PRESET_STORAGE_KEY, preset);
   }
 
-  setProgressiveSpeed(enabled: boolean): void {
-    this.progressiveSpeed.set(enabled);
-    this.#saveStorageItem(PROGRESSIVE_SPEED_STORAGE_KEY, String(enabled));
+  setPracticeEnabled(enabled: boolean): void {
+    this.practiceEnabled.set(enabled);
+  }
+
+  setPracticeLevel(level: number): void {
+    const clamped = clampPracticeLevel(level);
+    this.practiceLevel.set(clamped);
+    this.#saveStorageItem(PRACTICE_LEVEL_STORAGE_KEY, String(clamped));
+  }
+
+  stepPracticeLevel(delta: number): void {
+    this.setPracticeLevel(this.practiceLevel() + delta);
   }
 
   startGame(): void {
-    this.isDailyChallenge.set(false);
+    this.runKind.set('ranked');
     this.activeDailyDateKey.set(null);
     this.#rng = Math.random;
     this.#resetRunState();
     this.nextRound();
+  }
+
+  startPractice(): void {
+    this.#resetRunState();
+    this.runKind.set('practice');
+    this.activeDailyDateKey.set(null);
+    this.#rng = Math.random;
+    this.practiceEnabled.set(true);
+    this.practiceOutcome.set(null);
+    this.practiceRoundCount.set(1);
+    const cfg = this.practiceLevelConfig();
+    this.currentLevel.set(cfg.level);
+    this.gridSize.set(cfg.gridSize);
+    this.numTilesToLight.set(cfg.sequenceLength);
+    this.initializeGrid();
+    this.nextRound();
+  }
+
+  practiceSameLevel(): void {
+    if (!this.isPractice() || this.gameState() !== 'practice-review') return;
+    this.practiceRoundCount.update(c => c + 1);
+    this.practiceOutcome.set(null);
+    this.nextRound();
+  }
+
+  endPractice(): void {
+    if (!this.isPractice()) return;
+    this.practiceEnabled.set(true);
+    this.runKind.set('ranked');
+    this.activeDailyDateKey.set(null);
+    this.practiceOutcome.set(null);
+    this.practiceRoundCount.set(0);
+    this.#resetRunState();
+    this.gameState.set('idle');
   }
 
   startDailyChallenge(now?: Date): void {
@@ -124,7 +208,7 @@ export class GameService {
 
   #beginDailyRun(dateKey: DailyDateKey): void {
     this.#resetRunState();
-    this.isDailyChallenge.set(true);
+    this.runKind.set('daily');
     this.activeDailyDateKey.set(dateKey);
     this.isUnrankedRetry.set(Boolean(this.#dailyService.history()[dateKey]));
     this.#rng = createSeededRng(dateKey);
@@ -146,12 +230,14 @@ export class GameService {
     this.lastRoundMultiplier.set(1);
     this.lastRunWasNewBest.set(false);
     this.roundOutcomes.set([]);
+    this.practiceOutcome.set(null);
+    this.practiceRoundCount.set(0);
     this.#sequence = [];
     this.initializeGrid();
   }
 
   retryLastLevel(): void {
-    if (this.isDailyChallenge()) return;
+    if (this.isDailyChallenge() || this.isPractice()) return;
     this.#playerInput = []; // Clear previous input
     this.selectedCount.set(0);
     this.isUnrankedRetry.set(true);
@@ -165,7 +251,7 @@ export class GameService {
     // The score is maintained from the point of failure.
     // currentLevel, numTilesToLight, and gridSize are already set to what they were for the failed level.
     this.#generateSequence(); // Generate a new sequence for the same level settings
-    this.gameState.set("sequence");
+    this.gameState.set('sequence');
   }
 
   nextRound(): void {
@@ -174,18 +260,16 @@ export class GameService {
     this.tiles.update(tiles => tiles.map(t => this.#createDefaultTile(t.id)));
     this.#generateSequence();
     // Logic to display a sequence will be handled by components observing state
-    this.gameState.set("sequence");
+    this.gameState.set('sequence');
   }
 
   advanceToNextRound(): void {
-    if (this.gameState() !== "round-cleared") return;
+    if (this.gameState() !== 'round-cleared') return;
 
-    this.currentLevel.update(l => l + 1);
-    this.numTilesToLight.update(n => n + 1);
-    const currentGridCapacity = this.gridSize() * this.gridSize();
-    if (this.numTilesToLight() > currentGridCapacity / 2) {
-      this.gridSize.update(g => g + 1);
-    }
+    const nextCfg = levelConfigFor(this.currentLevel() + 1);
+    this.currentLevel.set(nextCfg.level);
+    this.numTilesToLight.set(nextCfg.sequenceLength);
+    this.gridSize.set(nextCfg.gridSize);
     this.initializeGrid();
     this.nextRound();
   }
@@ -330,34 +414,35 @@ export class GameService {
     this.score.update(s => s + roundPoints);
     this.roundOutcomes.update(outcomes => [
       ...outcomes,
-      isPerfect ? "perfect" : "partial",
+      isPerfect ? 'perfect' : 'partial',
     ]);
     this.#soundService.playRoundCleared(nextStreak);
-    this.gameState.set("round-cleared");
+
+    if (this.isPractice()) {
+      this.#applyReviewTiles();
+      this.practiceOutcome.set('cleared');
+      this.gameState.set('practice-review');
+      return;
+    }
+
+    this.gameState.set('round-cleared');
   }
 
   #finishGameOver(): void {
     this.streak.set(0);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
-    this.roundOutcomes.update(outcomes => [...outcomes, "fail"]);
+    this.roundOutcomes.update(outcomes => [...outcomes, 'fail']);
 
-    const expected = this.#expectedSequence();
-    const playerInput = this.#playerInput;
-    this.tiles.update(tiles =>
-      tiles.map(tile => {
-        const seqIndex = expected.indexOf(tile.id);
-        const isInSequence = seqIndex !== -1;
-        const isClickedByPlayer = playerInput.includes(tile.id);
-        return {
-          ...tile,
-          isCorrectAndClicked: isInSequence && isClickedByPlayer,
-          isCorrectAndNotClicked: isInSequence && !isClickedByPlayer,
-          isIncorrectAndClicked: !isInSequence && isClickedByPlayer,
-          sequenceOrder: isInSequence ? seqIndex + 1 : undefined,
-        };
-      })
-    );
+    this.#applyReviewTiles();
+
+    if (this.isPractice()) {
+      this.lastRunWasNewBest.set(false);
+      this.practiceOutcome.set('missed');
+      this.#soundService.playGameOver();
+      this.gameState.set('practice-review');
+      return;
+    }
 
     if (this.isDailyChallenge()) {
       const dailyDate = this.activeDailyDateKey();
@@ -392,7 +477,26 @@ export class GameService {
     }
 
     this.#soundService.playGameOver();
-    this.gameState.set("over");
+    this.gameState.set('over');
+  }
+
+  #applyReviewTiles(): void {
+    const expected = this.#expectedSequence();
+    const playerInput = this.#playerInput;
+    this.tiles.update(tiles =>
+      tiles.map(tile => {
+        const seqIndex = expected.indexOf(tile.id);
+        const isInSequence = seqIndex !== -1;
+        const isClickedByPlayer = playerInput.includes(tile.id);
+        return {
+          ...tile,
+          isCorrectAndClicked: isInSequence && isClickedByPlayer,
+          isCorrectAndNotClicked: isInSequence && !isClickedByPlayer,
+          isIncorrectAndClicked: !isInSequence && isClickedByPlayer,
+          sequenceOrder: isInSequence ? seqIndex + 1 : undefined,
+        };
+      })
+    );
   }
 
   // Method to get the current sequence (e.g., for the grid component to light up tiles)
@@ -402,11 +506,11 @@ export class GameService {
 
   #loadSpeedPreset(): SpeedPreset {
     const raw = this.#readStorageItem(SPEED_PRESET_STORAGE_KEY);
-    return isSpeedPreset(raw) ? raw : "normal";
+    return isSpeedPreset(raw) ? raw : 'normal';
   }
 
-  #loadProgressiveSpeed(): boolean {
-    return this.#readStorageItem(PROGRESSIVE_SPEED_STORAGE_KEY) === "true";
+  #loadPracticeLevel(): number {
+    return parsePracticeLevel(this.#readStorageItem(PRACTICE_LEVEL_STORAGE_KEY));
   }
 
   #readStorageItem(key: string): string | null {

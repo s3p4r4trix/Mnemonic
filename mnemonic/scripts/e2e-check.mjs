@@ -26,6 +26,7 @@ import {
 } from './e2e/cdp.mjs';
 import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
+import { verifyPracticeSandbox } from './e2e/practice.mjs';
 import {
   verifyModalAcrossViewports,
   verifyResponsiveGameOverReview,
@@ -131,15 +132,14 @@ async function main() {
     await cdp.eval(`document.querySelector('#mute-toggle-button')?.click()`);
     await sleep(100);
 
-    // 2b. Select Speed preset and toggle progressive speed-up
+    // 2b. Select Speed preset and verify ms hint
     await cdp.eval(`document.querySelector('[aria-label="Speed preset"] button:nth-child(3)')?.click()`);
-    await cdp.eval(`document.querySelector('button.progressive-toggle')?.click()`);
     await sleep(100);
     const speedSelected = await cdp.eval(`({
       presetChecked: document.querySelector('[aria-label="Speed preset"] button:nth-child(3)')?.getAttribute('aria-checked'),
-      progressiveChecked: document.querySelector('button.progressive-toggle')?.getAttribute('aria-checked'),
+      hint: document.querySelector('[aria-label="Speed preset"] button:nth-child(3) .speed-pill-hint')?.textContent?.trim(),
     })`);
-    assert.deepEqual(speedSelected, { presetChecked: 'true', progressiveChecked: 'true' });
+    assert.deepEqual(speedSelected, { presetChecked: 'true', hint: '450 ms' });
 
     // 3. Start game and record the flashed sequence via MutationObserver
     await cdp.eval(`
@@ -266,7 +266,7 @@ async function main() {
     await sleep(80);
     const overReducedMotion = await cdp.eval(`(() => {
       const rootStyle = getComputedStyle(document.documentElement);
-      const sels = ['body', '#theme-toggle-button', '.mode-pill', '.progressive-toggle', '.tile'];
+      const sels = ['body', '#theme-toggle-button', '.mode-pill', '.practice-toggle', '.tile'];
       const out = {};
       for (const s of sels) {
         const el = document.querySelector(s);
@@ -334,9 +334,8 @@ async function main() {
 
     const speedAfterReload = await cdp.eval(`({
       presetChecked: document.querySelector('[aria-label="Speed preset"] button:nth-child(3)')?.getAttribute('aria-checked'),
-      progressiveChecked: document.querySelector('button.progressive-toggle')?.getAttribute('aria-checked'),
     })`);
-    assert.deepEqual(speedAfterReload, { presetChecked: 'true', progressiveChecked: 'true' }, 'Speed preset and progressive toggle should persist across page reload');
+    assert.deepEqual(speedAfterReload, { presetChecked: 'true' }, 'Speed preset should persist across page reload');
 
     await cdp.eval(`document.querySelector('#stats-button')?.click()`);
     await sleep(250);
@@ -376,6 +375,7 @@ async function main() {
     await sleep(250);
 
     const daily = await verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir);
+    const practice = await verifyPracticeSandbox(cdp, screenshotsDir);
 
     assert.deepEqual(cdp.consoleErrors, [], `Unexpected console errors: ${cdp.consoleErrors.join('; ')}`);
 
@@ -416,6 +416,7 @@ async function main() {
               gameOverDialog: gameOverDialogChecks,
               dailyGameOverDialog: daily.dailyGameOverModalChecks,
               dailyStatsDialog: daily.dailyStatsModalChecks,
+              practice,
             },
             inlineIconCountAfterReload: reloadIconCheck,
             review,

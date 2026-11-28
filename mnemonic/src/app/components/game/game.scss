@@ -6,10 +6,8 @@
 
 .game-area,
 .hud-panel,
-.setup-panel,
 .board-stage,
-.mode-picker,
-.speed-picker,
+.play-footer,
 .stat-item,
 .message {
   display: flex;
@@ -26,13 +24,8 @@
 }
 
 .hud-panel,
-.mode-picker,
-.speed-picker {
+.play-footer {
   gap: 8px;
-}
-
-.setup-panel {
-  gap: 12px;
 }
 
 .stats {
@@ -51,9 +44,6 @@
 }
 
 .stat-label,
-.mode-description,
-.progressive-toggle,
-.mode-pill,
 .unranked-badge {
   color: var(--mat-sys-on-surface-variant);
 }
@@ -111,12 +101,25 @@
   color: var(--mat-sys-secondary);
 }
 
-.game-actions,
-.badges-row {
+.badges-row,
+.practice-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
+  gap: 8px 10px;
+}
+
+.practice-actions {
+  width: 100%;
+  animation: prompt-swap-in var(--motion-dur-quick) var(--motion-ease-out);
+}
+
+.game-area.is-practice .board-stage {
+  --board-height-cap: calc(100dvh - 325px);
+}
+
+.game-area.is-practice-review .board-stage {
+  --board-height-cap: calc(100dvh - 405px);
 }
 
 .streak-badge,
@@ -154,105 +157,6 @@
   border: 1px solid var(--mat-sys-outline-variant);
 }
 
-.mode-selector,
-.speed-selector {
-  position: relative;
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
-  gap: 6px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--mat-sys-surface-container);
-  border: 1px solid var(--game-card-border);
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 4px;
-    bottom: 4px;
-    left: 4px;
-    width: calc((100% - 8px - (var(--cols, 4) - 1) * 6px) / var(--cols, 4));
-    border-radius: 8px;
-    background: var(--mat-sys-primary);
-    transform: translateX(calc(var(--active-index, 0) * (100% + 6px)));
-    transition: transform var(--motion-dur-fast) var(--motion-ease-out);
-    pointer-events: none;
-  }
-}
-
-.speed-selector {
-  --cols: 3;
-}
-
-.progressive-toggle,
-.mode-pill {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-  background: transparent;
-  transition: background-color var(--motion-dur-quick) var(--motion-ease-out), color var(--motion-dur-fast) var(--motion-ease-out);
-
-  &:hover {
-    background: var(--mat-sys-surface-container-highest);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
-}
-
-.progressive-toggle {
-  gap: 6px;
-  border: 1px solid var(--mat-sys-outline);
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 0.82rem;
-
-  app-icon {
-    --icon-size: 16px;
-  }
-
-  &.active {
-    background: var(--mat-sys-primary-container);
-    color: var(--mat-sys-on-primary-container);
-    border-color: transparent;
-    font-weight: 600;
-  }
-}
-
-@media (max-width: 380px) {
-  .game-actions {
-    gap: 8px;
-    --mat-button-filled-horizontal-padding: 16px;
-    --mat-button-tonal-horizontal-padding: 16px;
-  }
-}
-
-.mode-pill {
-  border: none;
-  border-radius: 8px;
-  padding: 8px 6px;
-  font-size: 0.85rem;
-
-  &.active {
-    color: var(--mat-sys-on-primary);
-    font-weight: 600;
-
-    &:hover {
-      background: transparent;
-    }
-  }
-}
-
 @keyframes stat-tick {
   from {
     transform: scale(1.12);
@@ -284,10 +188,26 @@
   }
 }
 
-.mode-description {
-  margin: 0;
-  font-size: 0.88rem;
-  text-align: center;
+@media (max-width: 380px) {
+  .game-area {
+    gap: 10px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+
+    &.is-practice-review {
+      .play-footer,
+      .practice-actions {
+        gap: 6px;
+      }
+
+      .round-cleared-banner {
+        padding: 4px 12px;
+      }
+    }
+  }
+
+  .stats {
+    padding: 10px 12px;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -305,6 +225,10 @@
       align-content: center;
     }
 
+    &.is-practice {
+      grid-template-columns: minmax(250px, 276px) minmax(0, 1fr);
+    }
+
     &.is-over {
       grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
 
@@ -319,8 +243,19 @@
   .stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 12px;
-    padding: 10px 12px;
+    gap: 6px 10px;
+    padding: 8px 12px;
+  }
+
+  .badges-row {
+    gap: 6px;
+  }
+
+  .streak-badge,
+  .unranked-badge,
+  .daily-badge {
+    padding: 3px 10px;
+    font-size: 0.74rem;
   }
 
   .setup-panel {
@@ -329,20 +264,34 @@
     gap: 8px;
   }
 
-  .board-stage {
+  .board-stage,
+  .game-area.is-practice .board-stage,
+  .game-area.is-practice-review .board-stage {
     grid-column: 2;
     grid-row: 1 / span 2;
     --board-height-cap: calc(100dvh - 72px);
   }
 
-  .message {
+  .play-footer {
     grid-column: 1;
     grid-row: 2;
-    min-height: 1.5rem;
-    font-size: 0.98rem;
+    gap: 6px;
 
     &.is-empty {
       display: none;
     }
+  }
+
+  .message {
+    min-height: 1.5rem;
+    font-size: 0.94rem;
+  }
+
+  .round-cleared-banner {
+    padding: 4px 12px;
+  }
+
+  .practice-actions {
+    gap: 6px;
   }
 }
