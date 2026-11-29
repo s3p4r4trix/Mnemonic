@@ -5,6 +5,7 @@ import {
   MIN_PRACTICE_LEVEL,
   PRACTICE_LEVEL_STORAGE_KEY,
 } from '../../models/practice.model';
+import {SPAN_TEST_STORAGE_KEY} from '../../models/span-test.model';
 import {DAILY_STORAGE_KEY_V1} from '../../services/daily-challenge.service';
 import {GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
 import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2} from '../../services/stats.service';
@@ -18,6 +19,7 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
 
@@ -36,6 +38,7 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
@@ -135,5 +138,23 @@ describe('SetupPanelComponent', () => {
 
     (host.querySelector('#start-primary-button') as HTMLButtonElement).click();
     expect(startPracticeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('launches Span Test from #span-test-button with activity icon and hides Retry Level on Span Test over', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const spanBtn = host.querySelector('#span-test-button') as HTMLButtonElement;
+    expect(spanBtn.querySelector('app-icon[data-icon="activity"] svg')).not.toBeNull();
+    expect(spanBtn.textContent?.trim()).toBe('Span Test');
+
+    const startSpanSpy = spyOn(gameService, 'startSpanTest').and.callThrough();
+    spanBtn.click();
+    fixture.detectChanges();
+    expect(startSpanSpy).toHaveBeenCalledTimes(1);
+    expect(gameService.isSpanTest()).toBeTrue();
+
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    const buttonTexts = Array.from(host.querySelectorAll('button')).map(b => b.textContent?.trim());
+    expect(buttonTexts).not.toContain('Retry Level');
   });
 });

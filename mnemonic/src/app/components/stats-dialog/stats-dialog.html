@@ -23,6 +23,16 @@
       (click)="selectTab('daily')">
       Daily
     </button>
+    <button
+      type="button"
+      id="stats-tab-span"
+      class="stats-mode-tab"
+      role="tab"
+      [attr.aria-selected]="selectedTab() === 'span'"
+      [class.active]="selectedTab() === 'span'"
+      (click)="selectTab('span')">
+      Span
+    </button>
   </div>
 
   @if (selectedTab() === 'daily') {
@@ -125,6 +135,65 @@
                   <td>{{ run.level }}</td>
                   <td>{{ run.maxSpan }}</td>
                   <td class="daily-strip-cell">{{ dailyRunStrip(run) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  } @else if (selectedTab() === 'span') {
+    <div class="metrics-grid daily-metrics-grid" role="group" aria-label="Span test metrics">
+      <div class="metric-card">
+        <span class="metric-label">Best Span</span>
+        <span class="metric-value">
+          {{ spanTestService.bestSpan() !== null ? spanTestService.bestSpan()!.toFixed(1) : '—' }}
+        </span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Latest Span</span>
+        <span class="metric-value">
+          {{ spanTestService.latestSpan() !== null ? spanTestService.latestSpan()!.toFixed(1) : '—' }}
+        </span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Max Cleared</span>
+        <span class="metric-value">{{ spanTestService.maxPassedSpan() }}</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Tests Run</span>
+        <span class="metric-value">{{ spanTestService.testsCompleted() }}</span>
+      </div>
+    </div>
+
+    @if (spanComparisonSummary(); as summary) {
+      <p class="accuracy-breakdown">{{ summary }}</p>
+    }
+
+    <section class="recent-runs" aria-label="Recent span tests">
+      <h2 class="section-heading">Recent Span Tests</h2>
+      @if (spanTestService.recentTests().length === 0) {
+        <p class="empty-state">No span tests completed yet. Run a 10-round Span Test to estimate your working-memory span.</p>
+      } @else {
+        <div class="runs-table-wrap">
+          <table class="runs-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Span</th>
+                <th scope="col">Peak</th>
+                <th scope="col">Rev</th>
+                <th scope="col">Passed</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (test of spanTestService.recentTests(); track test.id) {
+                <tr>
+                  <td class="run-date">{{ test.timestamp | date: 'MMM d, HH:mm' }}</td>
+                  <td class="run-score">{{ test.convergedSpan.toFixed(1) }}</td>
+                  <td>{{ test.maxPassedSpan }}</td>
+                  <td>{{ test.reversalCount }}</td>
+                  <td>{{ test.passedRounds }}/{{ test.totalRounds }}</td>
                 </tr>
               }
             </tbody>

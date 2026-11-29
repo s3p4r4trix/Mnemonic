@@ -1,4 +1,4 @@
-export type RunKind = 'ranked' | 'daily' | 'practice';
+export type RunKind = 'ranked' | 'daily' | 'practice' | 'span-test';
 
 export type PracticeOutcome = 'cleared' | 'missed' | null;
 

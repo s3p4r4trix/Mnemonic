@@ -27,6 +27,7 @@ import {
 import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
 import { verifyPracticeSandbox } from './e2e/practice.mjs';
+import { verifySpanTest } from './e2e/span-test.mjs';
 import {
   verifyModalAcrossViewports,
   verifyResponsiveGameOverReview,
@@ -376,6 +377,7 @@ async function main() {
 
     const daily = await verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir);
     const practice = await verifyPracticeSandbox(cdp, screenshotsDir);
+    const spanTest = await verifySpanTest(cdp, screenshotsDir);
 
     assert.deepEqual(cdp.consoleErrors, [], `Unexpected console errors: ${cdp.consoleErrors.join('; ')}`);
 
@@ -417,6 +419,7 @@ async function main() {
               dailyGameOverDialog: daily.dailyGameOverModalChecks,
               dailyStatsDialog: daily.dailyStatsModalChecks,
               practice,
+              spanTest,
             },
             inlineIconCountAfterReload: reloadIconCheck,
             review,

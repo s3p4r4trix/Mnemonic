@@ -12,8 +12,10 @@ import {
   streakMultiplier,
 } from "./game.service";
 import { computePlaybackTimings } from "../models/speed-preset.model";
+import { SPAN_TEST_STORAGE_KEY } from "../models/span-test.model";
 import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from "./daily-challenge.service";
 import { SoundService } from "./sound.service";
+import { SpanTestService } from "./span-test.service";
 import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, StatsService } from "./stats.service";
 
 describe("GameService", () => {
@@ -21,11 +23,13 @@ describe("GameService", () => {
   let statsService: StatsService;
   let soundService: SoundService;
   let dailyService: DailyChallengeService;
+  let spanTestService: SpanTestService;
 
   beforeEach(() => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -36,18 +40,21 @@ describe("GameService", () => {
         StatsService,
         SoundService,
         DailyChallengeService,
+        SpanTestService,
       ],
     });
     service = TestBed.inject(GameService);
     statsService = TestBed.inject(StatsService);
     soundService = TestBed.inject(SoundService);
     dailyService = TestBed.inject(DailyChallengeService);
+    spanTestService = TestBed.inject(SpanTestService);
   });
 
   afterEach(() => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -773,6 +780,82 @@ describe("GameService", () => {
       expect(service.practiceLevel()).toBe(8);
       expect(service.practiceOutcome()).toBeNull();
       expect(service.practiceRoundCount()).toBe(0);
+    });
+  });
+
+  describe("Span Test", () => {
+    it("locks 4x4 grid, strict mode, and Normal timings while leaving ranked preferences intact", () => {
+      service.setMode("spatial-flash");
+      service.setSpeedPreset("speed");
+
+      service.startSpanTest();
+
+      expect(service.isSpanTest()).toBeTrue();
+      expect(service.runKind()).toBe("span-test");
+      expect(service.effectiveMode()).toBe("strict");
+      expect(service.playbackTimings()).toEqual({ tileLitMs: 700, tileGapMs: 300, allLitMs: 1000 });
+      expect(service.gridSize()).toBe(4);
+      expect(service.tiles().length).toBe(16);
+      expect(service.numTilesToLight()).toBe(4);
+      expect(service.spanTestRound()).toBe(1);
+      expect(service.spanTestTotalRounds()).toBe(10);
+      expect(service.spanTestCurrentSpan()).toBe(4);
+      expect(service.gameState()).toBe("sequence");
+
+      service.endSpanTest();
+      expect(service.isSpanTest()).toBeFalse();
+      expect(service.gameState()).toBe("idle");
+      expect(service.mode()).toBe("spatial-flash");
+      expect(service.speedPreset()).toBe("speed");
+      expect(spanTestService.testsCompleted()).toBe(0);
+    });
+
+    it("runs 10 staircase rounds, shows span-missed review tiles, records SpanTestService only, and ignores retryLastLevel", () => {
+      service.startSpanTest();
+      // Pass R1 (4 -> 5), Miss R2 (5 -> 4), Pass R3 (4 hold), Pass R4 (4 -> 5), Miss R5 (5 -> 4),
+      // Pass R6 (4 hold), Pass R7 (4 -> 5), Miss R8 (5 -> 4), Pass R9 (4 hold), Pass R10 (4).
+      const plan = [true, false, true, true, false, true, true, false, true, true];
+
+      plan.forEach((shouldPass, index) => {
+        expect(service.spanTestRound()).toBe(index + 1);
+        const seq = [...service.getSequence()];
+        expect(seq.length).toBe(service.spanTestCurrentSpan());
+        service.gameState.set("input");
+
+        if (shouldPass) {
+          seq.forEach(id => service.handlePlayerTileClick(id));
+          if (index < 9) {
+            expect(service.gameState()).toBe("round-cleared");
+            expect(service.score()).toBe(0);
+            expect(service.streak()).toBe(0);
+            service.advanceToNextRound();
+          }
+        } else {
+          const wrong = service.tiles().find(t => !seq.includes(t.id))!;
+          service.handlePlayerTileClick(wrong.id);
+          if (index < 9) {
+            expect(service.gameState()).toBe("span-missed");
+            expect(service.isReviewState()).toBeTrue();
+            expect(service.tiles().find(t => t.id === wrong.id)?.isIncorrectAndClicked).toBeTrue();
+            expect(service.spanTestStepHint()).toBe("Next: Span 4");
+            service.advanceToNextRound();
+          }
+        }
+      });
+
+      expect(service.gameState()).toBe("over");
+      expect(service.spanTestRound()).toBe(10);
+      expect(service.lastSpanTestWasNewBest()).toBeTrue();
+      // Reversals at R2 (5), R4 (4), R5 (5), R7 (4), R8 (5), R10 (4) -> (5+4+5+4+5+4)/6 = 4.5
+      expect(service.lastSpanTestRecord()?.convergedSpan).toBe(4.5);
+      expect(spanTestService.testsCompleted()).toBe(1);
+      expect(spanTestService.bestSpan()).toBe(4.5);
+      expect(statsService.gamesPlayed()).toBe(0);
+      expect(dailyService.hasCompletedToday()).toBeFalse();
+
+      // retryLastLevel is a no-op in span-test
+      service.retryLastLevel();
+      expect(service.gameState()).toBe("over");
     });
   });
 });

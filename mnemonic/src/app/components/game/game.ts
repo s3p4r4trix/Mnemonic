@@ -2,6 +2,7 @@ import {ChangeDetectionStrategy, Component, DestroyRef, effect, inject, untracke
 import {DailyChallengeService} from '../../services/daily-challenge.service';
 import {GameService} from '../../services/game.service';
 import {SoundService} from '../../services/sound.service';
+import {SpanTestService} from '../../services/span-test.service';
 import {StatsService} from '../../services/stats.service';
 import {GridComponent} from '../grid/grid';
 
@@ -10,8 +11,10 @@ import {MatButtonModule} from '@angular/material/button';
 import {GameOverDialogComponent} from '../game-over-dialog/game-over-dialog';
 import {IconComponent} from '../icon/icon';
 import {SetupPanelComponent} from '../setup-panel/setup-panel';
+import {SpanTestDialogComponent} from '../span-test-dialog/span-test-dialog';
 
 const ROUND_CLEARED_MS = 800;
+const SPAN_MISSED_MS = 1000;
 
 @Component({
   selector: 'app-game',
@@ -24,6 +27,7 @@ export class GameComponent {
   gameService = inject(GameService);
   statsService = inject(StatsService);
   dailyService = inject(DailyChallengeService);
+  spanTestService = inject(SpanTestService);
   readonly #soundService = inject(SoundService);
   dialog = inject(MatDialog);
   readonly #destroyRef = inject(DestroyRef);
@@ -45,7 +49,25 @@ export class GameComponent {
           void this.displaySequence(token);
         } else if (gameState === 'round-cleared') {
           void this.handleRoundCleared(token);
+        } else if (gameState === 'span-missed') {
+          void this.handleSpanMissed(token);
         } else if (gameState === 'over') {
+          if (this.gameService.isSpanTest()) {
+            const dialogRef = this.dialog.open(SpanTestDialogComponent, {
+              disableClose: true,
+              panelClass: 'app-dialog-panel',
+              maxWidth: 'min(92vw, 440px)',
+              maxHeight: '92dvh',
+            });
+
+            dialogRef.afterClosed().subscribe(result => {
+              if (result === 'retest') {
+                this.gameService.startSpanTest();
+              }
+            });
+            return;
+          }
+
           const dialogRef = this.dialog.open(GameOverDialogComponent, {
             disableClose: true, // Prevent closing by clicking outside or Escape key
             panelClass: 'app-dialog-panel',
@@ -75,6 +97,10 @@ export class GameComponent {
     this.gameService.endPractice();
   }
 
+  endSpanTest(): void {
+    this.gameService.endSpanTest();
+  }
+
   async displaySequence(token = ++this.#playbackToken): Promise<void> {
     const sequence = this.gameService.getSequence();
     if (!sequence || sequence.length === 0) return;
@@ -98,9 +124,11 @@ export class GameComponent {
     }
 
     if (token !== this.#playbackToken) return;
-    // All tiles in sequence light up together
-    this.gameService.setLitTiles(sequence);
-    await this.#delay(timings.allLitMs);
+    if (!this.gameService.isSpanTest()) {
+      // All tiles in sequence light up together
+      this.gameService.setLitTiles(sequence);
+      await this.#delay(timings.allLitMs);
+    }
 
     if (token !== this.#playbackToken) return;
     this.gameService.completeSequencePlayback();
@@ -108,6 +136,12 @@ export class GameComponent {
 
   async handleRoundCleared(token: number): Promise<void> {
     await this.#delay(ROUND_CLEARED_MS);
+    if (token !== this.#playbackToken) return;
+    this.gameService.advanceToNextRound();
+  }
+
+  async handleSpanMissed(token: number): Promise<void> {
+    await this.#delay(SPAN_MISSED_MS);
     if (token !== this.#playbackToken) return;
     this.gameService.advanceToNextRound();
   }

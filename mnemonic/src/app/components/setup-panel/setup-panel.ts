@@ -67,6 +67,10 @@ export class SetupPanelComponent {
     this.gameService.startDailyChallenge();
   }
 
+  startSpanTest(): void {
+    this.gameService.startSpanTest();
+  }
+
   retryLevel(): void {
     this.gameService.retryLastLevel();
   }

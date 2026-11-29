@@ -55,6 +55,14 @@
       <app-icon name="flask" aria-hidden="true" />
       Practice
     </button>
+    <button
+      type="button"
+      id="span-test-button"
+      class="span-test-trigger"
+      (click)="startSpanTest()">
+      <app-icon name="activity" aria-hidden="true" />
+      Span Test
+    </button>
   </div>
 
   @if (gameService.practiceEnabled()) {
@@ -110,7 +118,7 @@
       Daily Challenge
     }
   </button>
-  @if (gameService.gameState() === 'over' && !gameService.isDailyChallenge()) {
+  @if (gameService.gameState() === 'over' && !gameService.isDailyChallenge() && !gameService.isSpanTest()) {
     <button matButton="tonal" type="button" (click)="retryLevel()">
       <app-icon matButtonIcon name="retry" aria-hidden="true" />
       Retry Level

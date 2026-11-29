@@ -96,14 +96,16 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       'header button',
       '.mode-pill',
       'button.practice-toggle',
+      'button.span-test-trigger',
       '#practice-level-down',
       '#practice-level-up',
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `practice-idle-${theme}@${vp.key}`, {
-      minCount: 7,
+      minCount: 8,
       requiredSelectors: [
         '#practice-toggle-button app-icon[data-icon="flask"] svg',
+        '#span-test-button app-icon[data-icon="activity"] svg',
         '#practice-level-down app-icon[data-icon="minus"] svg',
         '#practice-level-up app-icon[data-icon="plus"] svg',
       ],
@@ -112,7 +114,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `practice-idle-${theme}@${vp.key}`,
-      '.practice-toggle, .stepper-btn, .game-actions button'
+      '.practice-toggle, .span-test-trigger, .stepper-btn, .game-actions button'
     );
 
     if (theme === 'light') {
