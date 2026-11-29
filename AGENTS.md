@@ -17,7 +17,7 @@
 - Run `npm` and `ng` commands from `mnemonic/`. Angular CLI analytics is disabled in `mnemonic/angular.json`.
 - `npm run build` writes the production bundle to the git-ignored `docs/` directory for local E2E runs. Do not track or commit `docs/`.
 - `.github/workflows/ci-deploy.yml` builds and deploys `docs/` to GitHub Pages on pushes to `main`.
-- Keep each component stylesheet under `7 kB` and the initial bundle under `625 kB` in `mnemonic/angular.json`. Builds fail at `12 kB` and `1 MB`.
+- Keep each component stylesheet under `7 kB` and the initial bundle under `1 MB` in `mnemonic/angular.json`. Builds fail at `12 kB` and `2 MB`.
 
 ## Architecture guardrails
 
