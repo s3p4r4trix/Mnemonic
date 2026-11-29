@@ -3,7 +3,7 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialogRef} from '@angular/material/dialog';
 import {DAILY_STORAGE_KEY_V1, DailyChallengeService} from '../../services/daily-challenge.service';
 import {GameService} from '../../services/game.service';
-import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2} from '../../services/stats.service';
+import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3} from '../../services/stats.service';
 
 import {GameOverDialogComponent} from './game-over-dialog';
 
@@ -20,6 +20,7 @@ describe('GameOverDialogComponent', () => {
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
@@ -47,6 +48,7 @@ describe('GameOverDialogComponent', () => {
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
   });
 
   it('should create', () => {

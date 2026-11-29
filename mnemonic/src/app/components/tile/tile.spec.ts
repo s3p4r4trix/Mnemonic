@@ -37,11 +37,11 @@ describe('TileComponent', () => {
     fixture.detectChanges();
   });
 
-  it('renders hit, missed, and wrong overlays in both over and practice-review states', () => {
+  it('renders hit, missed, and wrong overlays in over, practice-review, and span-missed states', () => {
     const button = () =>
       (fixture.nativeElement as HTMLElement).querySelector('button.tile') as HTMLButtonElement;
 
-    for (const state of ['over', 'practice-review'] as const) {
+    for (const state of ['over', 'practice-review', 'span-missed'] as const) {
       gameService.gameState.set(state);
 
       host.tile.set({

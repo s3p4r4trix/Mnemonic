@@ -1,0 +1,93 @@
+<h1 mat-dialog-title class="briefing-dialog-title">
+  @if (data.mode === 'guide') {
+    How to Play
+  } @else {
+    {{ activeBriefing().title }}
+  }
+</h1>
+
+<div mat-dialog-content class="briefing-dialog-content">
+  @if (data.mode === 'guide') {
+    <div class="guide-tabs" role="tablist" aria-label="Game modes and options">
+      @for (topic of topics; track topic.id) {
+        <button
+          type="button"
+          class="guide-tab"
+          role="tab"
+          [id]="'guide-tab-' + topic.id"
+          [attr.aria-selected]="selectedTopic() === topic.id"
+          [class.active]="selectedTopic() === topic.id"
+          (click)="selectTopic(topic.id)">
+          {{ topic.shortLabel }}
+        </button>
+      }
+    </div>
+  }
+
+  <div class="briefing-card">
+    <div class="briefing-header">
+      @if (data.mode === 'guide') {
+        <h2 class="briefing-topic-title">{{ activeBriefing().title }}</h2>
+      }
+      <span class="briefing-badge">{{ activeBriefing().badge }}</span>
+    </div>
+
+    <p class="briefing-summary">{{ activeBriefing().summary }}</p>
+
+    <ul class="briefing-rules">
+      @for (rule of activeBriefing().rules; track $index) {
+        <li>{{ rule }}</li>
+      }
+    </ul>
+
+    <p class="briefing-note">{{ activeBriefing().scoringNote }}</p>
+  </div>
+
+  @if (data.mode === 'pre-run') {
+    <label class="dont-show-label" for="briefing-dont-show">
+      <input
+        type="checkbox"
+        id="briefing-dont-show"
+        class="dont-show-checkbox"
+        [checked]="dontShowAgain()"
+        (change)="onDontShowChange($event)" />
+      <span>Don't show this briefing again</span>
+    </label>
+  }
+</div>
+
+<div mat-dialog-actions class="dialog-actions">
+  @if (data.mode === 'pre-run') {
+    <button matButton id="briefing-cancel-button" type="button" (click)="onCancel()">
+      Cancel
+    </button>
+    <button
+      matButton="filled"
+      id="briefing-start-button"
+      type="button"
+      cdkFocusInitial
+      (click)="onStart()">
+      <app-icon matButtonIcon name="play" aria-hidden="true" />
+      {{ data.startLabel }}
+    </button>
+  } @else {
+    @if (briefingService.hasDismissedAny()) {
+      <button
+        matButton
+        id="reset-briefings-button"
+        type="button"
+        (click)="resetBriefings()">
+        Show Briefings Again
+      </button>
+    }
+    <span class="spacer"></span>
+    <button
+      matButton="tonal"
+      id="briefing-close-button"
+      type="button"
+      cdkFocusInitial
+      (click)="onCancel()">
+      Close
+    </button>
+  }
+</div>

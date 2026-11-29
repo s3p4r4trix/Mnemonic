@@ -1,7 +1,9 @@
 import { provideZonelessChangeDetection } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { MatDialog } from "@angular/material/dialog";
+import { MODE_BRIEFINGS_STORAGE_KEY } from "../../models/mode-briefing.model";
 import { PRACTICE_LEVEL_STORAGE_KEY } from "../../models/practice.model";
+import { SPAN_TEST_STORAGE_KEY } from "../../models/span-test.model";
 import { GameComponent } from "./game";
 import {
   DAILY_STORAGE_KEY_V1,
@@ -11,19 +13,26 @@ import {
   GameService,
   SPEED_PRESET_STORAGE_KEY,
 } from "../../services/game.service";
+import { ModeBriefingService } from "../../services/mode-briefing.service";
 import { SoundService } from "../../services/sound.service";
-import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2 } from "../../services/stats.service";
+import { SpanTestService } from "../../services/span-test.service";
+import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3 } from "../../services/stats.service";
 
 describe("GameComponent", () => {
   let fixture: ComponentFixture<GameComponent>;
   let gameService: GameService;
   let soundService: SoundService;
   let dailyService: DailyChallengeService;
+  let spanTestService: SpanTestService;
+  let briefingService: ModeBriefingService;
 
   beforeEach(async () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
+    localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -36,6 +45,9 @@ describe("GameComponent", () => {
     gameService = TestBed.inject(GameService);
     soundService = TestBed.inject(SoundService);
     dailyService = TestBed.inject(DailyChallengeService);
+    spanTestService = TestBed.inject(SpanTestService);
+    briefingService = TestBed.inject(ModeBriefingService);
+    briefingService.dismissAll();
     fixture = TestBed.createComponent(GameComponent);
     fixture.detectChanges();
   });
@@ -46,7 +58,10 @@ describe("GameComponent", () => {
     jasmine.clock().uninstall();
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
+    localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -350,5 +365,128 @@ describe("GameComponent", () => {
     await Promise.resolve();
     expect(gameService.gameState()).toBe("idle");
     expect(gameService.isPractice()).toBeFalse();
+  });
+
+  it("should play strict sequential Span Test without final simultaneous flash, pause on SpanRoundDialog between rounds, and open SpanTestDialog after Round 10", async () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const setLitSpy = spyOn(gameService, "setLitTiles").and.callThrough();
+    const dialogSpy = spyOn(fixture.componentInstance.dialog, "open").and.callThrough();
+
+    (host.querySelector("#span-test-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(gameService.isSpanTest()).toBeTrue();
+    expect(host.querySelector(".span-test-badge")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Span Test · Diagnostic"
+    );
+    expect(host.querySelector("#end-span-test-button")).not.toBeNull();
+    const stats = Array.from(host.querySelectorAll(".stat-item")).map(item => [
+      item.querySelector(".stat-label")?.textContent?.trim(),
+      item.querySelector(".stat-value")?.textContent?.trim(),
+    ]);
+    expect(stats).toEqual([
+      ["Round", "1 / 10"],
+      ["Span", "4"],
+      ["Best", "—"],
+      ["Tiles", "0 / 4"],
+    ]);
+
+    // Playback 4 tiles at Normal speed (700/300): goes straight to input with no simultaneous flash
+    for (let i = 0; i < 4; i++) {
+      jasmine.clock().tick(700);
+      await Promise.resolve();
+      jasmine.clock().tick(300);
+      await Promise.resolve();
+    }
+    expect(gameService.gameState()).toBe("input");
+    for (const call of setLitSpy.calls.allArgs()) {
+      expect(call[0].length).toBeLessThanOrEqual(1);
+    }
+
+    // Miss Round 1 -> enters span-missed and opens SpanRoundDialog after 450ms (does NOT auto-advance)
+    const seq1 = [...gameService.getSequence()];
+    const wrong1 = gameService.tiles().find(t => !seq1.includes(t.id))!;
+    gameService.handlePlayerTileClick(wrong1.id);
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("span-missed");
+    expect(host.querySelector(".span-missed-banner")?.textContent?.trim()).toBe("Span 4 Missed");
+    jasmine.clock().tick(450);
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(document.querySelector("app-span-round-dialog")).not.toBeNull();
+    jasmine.clock().tick(5000);
+    await Promise.resolve();
+    expect(gameService.gameState()).toBe("span-missed");
+
+    // Click Start Round 2 -> transitions cleanly to Round 2 (span 3)
+    (document.querySelector("#span-next-round-button") as HTMLButtonElement).click();
+    await Promise.resolve();
+    jasmine.clock().tick(300);
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("sequence");
+    expect(gameService.spanTestRound()).toBe(2);
+    expect(gameService.spanTestCurrentSpan()).toBe(3);
+
+    // End Test mid-playback discards incomplete test
+    jasmine.clock().tick(200);
+    (host.querySelector("#end-span-test-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    jasmine.clock().tick(5000);
+    await Promise.resolve();
+    expect(gameService.gameState()).toBe("idle");
+    expect(spanTestService.testsCompleted()).toBe(0);
+
+    // Complete a full 10-round Span Test via SpanRoundDialog -> opens SpanTestDialog and hides Retry Level
+    gameService.startSpanTest();
+    fixture.detectChanges();
+    for (let round = 1; round <= 10; round++) {
+      const seq = [...gameService.getSequence()];
+      gameService.gameState.set("input");
+      fixture.detectChanges();
+      if (round % 2 === 1) {
+        seq.forEach(id => gameService.handlePlayerTileClick(id));
+      } else {
+        const wrong = gameService.tiles().find(t => !seq.includes(t.id))!;
+        gameService.handlePlayerTileClick(wrong.id);
+      }
+      fixture.detectChanges();
+      if (round < 10) {
+        jasmine.clock().tick(450);
+        await Promise.resolve();
+        fixture.detectChanges();
+        const nextBtn = document.querySelector("#span-next-round-button") as HTMLButtonElement | null;
+        expect(nextBtn).not.toBeNull();
+        nextBtn?.click();
+        await Promise.resolve();
+        jasmine.clock().tick(300);
+        await Promise.resolve();
+        fixture.detectChanges();
+      }
+    }
+
+    expect(gameService.gameState()).toBe("over");
+    expect(spanTestService.testsCompleted()).toBe(1);
+    expect(dialogSpy).toHaveBeenCalled();
+    expect(document.querySelector("app-span-test-dialog")).not.toBeNull();
+    const buttonTexts = Array.from(host.querySelectorAll("button")).map(b => b.textContent?.trim());
+    expect(buttonTexts).not.toContain("Retry Level");
+
+    // Clicking Retest Span inside the open SpanTestDialog restarts Round 1 at Span 4
+    const retestBtn = document.querySelector("#retest-span-button") as HTMLButtonElement | null;
+    expect(retestBtn).not.toBeNull();
+    retestBtn?.click();
+    await Promise.resolve();
+    jasmine.clock().tick(300);
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(gameService.isSpanTest()).toBeTrue();
+    expect(gameService.gameState()).toBe("sequence");
+    expect(gameService.spanTestRound()).toBe(1);
+    expect(gameService.spanTestCurrentSpan()).toBe(4);
   });
 });

@@ -11,20 +11,22 @@ Each round plays the target sequence using the active mode and speed preset, the
 
 After playback finishes, select the tiles that lit up:
 
-- **Game modes.** **Classic** awards 2 points per in-order tile and 1 point per out-of-order tile. **Reverse Recall** scores the sequence in reverse order. **Strict Order** requires exact order and ends the run on the first wrong tap. **Spatial Flash** scores 1 point per target tile in any order.
-- **Starting state and streaks.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x`.
+- **Game modes.** **Classic** awards 2 points per in-order tile and 1 point per out-of-order tile. **Reverse Recall** scores the sequence in reverse order, awarding 3 points per exact-reverse tile and 1 point per out-of-order tile. **Strict Order** requires exact forward order at 2 points per tile, ends the run on the first wrong tap, and builds streaks up to `2.5x`. **Spatial Flash** scores 1 point per target tile in any order.
+- **Starting state and streaks.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x` (`2.5x` in **Strict Order**).
 - **Level progression.** Clearing a round increases the level by 1 and adds 1 tile to the sequence. When the sequence length exceeds half of the tiles on the grid, the grid size increases by 1.
 - **Game over.** Picking a tile outside the sequence ends the round once your selection count reaches the sequence length, or immediately in Strict Order. You can start a new game at level 1 or retry the failed level unranked with a new sequence.
 - **Practice sandbox.** Turn on **Practice** in setup to drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any game mode and speed preset. Each cleared or missed round pauses on the review board so you can repeat with **Practice Same Level** or return to setup with **Change Level / Mode**. Practice runs are unranked, never update **Stats** or **Daily Challenge**, and save your chosen Practice level in `localStorage`.
+- **Mode briefings and rules guide.** First-time runs for each ranked mode, **Practice**, **Daily Challenge**, and **Span Test** open a briefing dialog explaining sequence rules and scoring with a `Don't show this briefing again` preference saved in `localStorage`. Click the `?` button in setup anytime to browse rules for all modes or re-enable dismissed briefings.
+- **Adaptive span test.** Click **Span Test** in setup to run a 10-round diagnostic on a fixed `4x4` grid starting at span `4`. Playback uses Normal sequential timing (`700 ms` lit, `300 ms` gap) without the final simultaneous flash, requires exact forward order, and ends each round on the first wrong tap. Rounds step 1-up until the first miss, then follow 2-up/1-down across spans `2`–`12`. Rounds `1`–`9` pause on a between-round dialog (`Start Round N` or `End Test`) after a `450 ms` review beat so you can reset before the next sequence. Round 10 opens a results dialog plotting the staircase trace and an optional age-bracketed Corsi reference curve (educational benchmark, not a clinical score). Span Test results persist in `localStorage` under **Stats > Span**, isolated from ranked stats and **Daily Challenge**.
 - **Daily Challenge.** Plays a deterministic Classic run at Normal speed seeded by the local `YYYY-MM-DD` date. Your first completed attempt locks the day's official score and updates your daily streak and 12-week tap-inspectable heatmap in **Stats**, while later attempts play unranked with a shareable official summary card.
 
 ## Repository layout
 
 - `mnemonic/` holds the Angular application, unit tests, and live-browser E2E scripts.
-  - `src/app/services/` holds `GameService` (signals and round state), `DailyChallengeService` (daily challenge history and streaks), `SoundService` (Web Audio pentatonic tones), and `StatsService` (`localStorage` history per mode).
-  - `src/app/models/` defines `DailyRunResult`, `GameMode`, `LevelConfig`, `RunKind`, `SpeedPreset`, `Tile`, and stats types.
+  - `src/app/services/` holds `GameService` (signals and round state), `DailyChallengeService` (daily challenge history and streaks), `ModeBriefingService` (dismissed first-run briefings), `SoundService` (Web Audio pentatonic tones), `SpanTestService` (diagnostic span history and age bracket preference), and `StatsService` (`localStorage` history per mode).
+  - `src/app/models/` defines `DailyRunResult`, `GameMode`, `LevelConfig`, `ModeBriefing`, `RunKind`, `SpanTestRecord`, `SpeedPreset`, `Tile`, and stats types.
   - `src/app/utils/daily-rng.ts` provides the seeded PRNG, daily streak calculation, heatmap grid builder, and share text formatting.
-  - `src/app/components/` holds `GameComponent`, `SetupPanelComponent`, `GridComponent`, `TileComponent`, `IconComponent`, `GameOverDialogComponent`, and `StatsDialogComponent`.
+  - `src/app/components/` holds `GameComponent`, `SetupPanelComponent`, `GridComponent`, `TileComponent`, `IconComponent`, `GameOverDialogComponent`, `ModeBriefingDialogComponent`, `SpanRoundDialogComponent`, `SpanTestDialogComponent`, and `StatsDialogComponent`.
   - `scripts/e2e-check.mjs` and `scripts/e2e/` run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.

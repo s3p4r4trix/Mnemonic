@@ -1,0 +1,332 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+
+.span-test-title {
+  font-size: 1.45rem;
+  line-height: 1.2;
+  color: var(--mat-sys-on-surface);
+  font-weight: 700;
+}
+
+.span-test-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  overflow: auto;
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+.hero-span,
+.summary-grid,
+.chart-figure {
+  width: 100%;
+}
+
+.hero-span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.new-best-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background-color: var(--game-accent-bg);
+  color: var(--game-accent-text);
+
+  app-icon {
+    --icon-size: 14px;
+  }
+}
+
+.hero-label,
+.summary-label,
+.chart-legend,
+.chart-subtitle,
+.chart-caption,
+.bracket-label,
+.empty-note {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.hero-label {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.hero-value-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-value {
+  font-size: 2.2rem;
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--mat-sys-primary);
+}
+
+.hero-unit {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.summary-card,
+.chart-figure {
+  border-radius: 10px;
+  background: var(--mat-sys-surface-container);
+}
+
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 7px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.summary-value {
+  margin-top: 2px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+.chart-figure {
+  margin: 0;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chart-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mat-sys-on-surface);
+}
+
+.chart-legend,
+.chart-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+}
+
+.legend-dot,
+.legend-ring {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.legend-dot.is-pass {
+  background: var(--mat-sys-secondary);
+}
+
+.legend-dot.is-miss {
+  background: var(--mat-sys-error);
+}
+
+.legend-ring {
+  border: 1.5px solid var(--mat-sys-tertiary);
+}
+
+.bracket-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bracket-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.age-bracket-select {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 45px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mat-sys-outline);
+  background: var(--game-card-bg);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 0.85rem;
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-grid {
+  fill: none;
+  stroke: var(--mat-sys-outline-variant);
+  stroke-width: 1;
+}
+
+.chart-ref-line {
+  fill: none;
+  stroke: var(--mat-sys-primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.chart-trace {
+  fill: none;
+  stroke: var(--mat-sys-on-surface);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-point-pass {
+  fill: var(--mat-sys-secondary);
+}
+
+.chart-point-miss {
+  fill: var(--mat-sys-error);
+}
+
+.chart-reversal-ring {
+  fill: none;
+  stroke: var(--mat-sys-tertiary);
+  stroke-width: 1.5;
+}
+
+.corsi-band {
+  fill: color-mix(in srgb, var(--mat-sys-secondary) 18%, transparent);
+  stroke: none;
+}
+
+.corsi-mean {
+  fill: none;
+  stroke: var(--mat-sys-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.corsi-dot {
+  fill: var(--mat-sys-secondary);
+}
+
+.chart-guide {
+  fill: none;
+  stroke: var(--mat-sys-outline);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.corsi-selected-dot {
+  fill: var(--mat-sys-primary);
+  stroke: var(--game-card-bg);
+  stroke-width: 1.5;
+}
+
+.chart-axis-text {
+  fill: var(--mat-sys-on-surface-variant);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparison-summary {
+  color: var(--mat-sys-on-surface);
+  font-weight: 500;
+}
+
+.educational-disclaimer {
+  font-size: 0.72rem;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+
+  button {
+    margin-left: 0;
+  }
+
+  @media (max-width: 480px) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+
+    button {
+      width: 100%;
+    }
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .span-test-title {
+    font-size: 1.35rem;
+  }
+
+  .hero-value {
+    font-size: 2rem;
+  }
+}

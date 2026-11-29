@@ -77,7 +77,7 @@
   color: var(--mat-sys-primary);
   text-align: center;
 
-  > span:not(.round-cleared-banner) {
+  > span:not(.round-cleared-banner):not(.span-missed-banner) {
     animation: prompt-swap-in var(--motion-dur-quick) var(--motion-ease-out);
   }
 
@@ -86,12 +86,21 @@
   }
 }
 
-.round-cleared-banner {
+.round-cleared-banner,
+.span-missed-banner {
   padding: 6px 16px;
   border-radius: 999px;
+  animation: badge-pop-in var(--motion-dur-emphasis) var(--motion-ease-bounce);
+}
+
+.round-cleared-banner {
   background: var(--game-success-bg);
   color: var(--game-success-text);
-  animation: badge-pop-in var(--motion-dur-emphasis) var(--motion-ease-bounce);
+}
+
+.span-missed-banner {
+  background: var(--game-tile-wrong-bg);
+  color: var(--game-tile-wrong-text);
 }
 
 .round-bonus-detail {
@@ -114,7 +123,8 @@
   animation: prompt-swap-in var(--motion-dur-quick) var(--motion-ease-out);
 }
 
-.game-area.is-practice .board-stage {
+.game-area.is-practice .board-stage,
+.game-area.is-span-test .board-stage {
   --board-height-cap: calc(100dvh - 325px);
 }
 
@@ -225,7 +235,8 @@
       align-content: center;
     }
 
-    &.is-practice {
+    &.is-practice,
+    &.is-span-test {
       grid-template-columns: minmax(250px, 276px) minmax(0, 1fr);
     }
 
@@ -266,6 +277,7 @@
 
   .board-stage,
   .game-area.is-practice .board-stage,
+  .game-area.is-span-test .board-stage,
   .game-area.is-practice-review .board-stage {
     grid-column: 2;
     grid-row: 1 / span 2;
@@ -287,7 +299,8 @@
     font-size: 0.94rem;
   }
 
-  .round-cleared-banner {
+  .round-cleared-banner,
+  .span-missed-banner {
     padding: 4px 12px;
   }
 

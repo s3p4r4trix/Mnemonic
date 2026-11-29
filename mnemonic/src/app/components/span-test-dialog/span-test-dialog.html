@@ -1,0 +1,141 @@
+<h1 mat-dialog-title class="span-test-title">Span Test Complete</h1>
+
+<div mat-dialog-content class="span-test-content">
+  @if (record(); as rec) {
+    <div class="hero-span">
+      @if (gameService.lastSpanTestWasNewBest()) {
+        <div class="new-best-pill">
+          <app-icon name="trophy" aria-hidden="true" />
+          New Best Span!
+        </div>
+      }
+      <span class="hero-label">Converged Working-Memory Span</span>
+      <div class="hero-value-row">
+        <span class="hero-value">{{ rec.convergedSpan.toFixed(1) }}</span>
+        <span class="hero-unit">tiles</span>
+      </div>
+    </div>
+
+    <div class="summary-grid" role="group" aria-label="Span test summary">
+      <div class="summary-card">
+        <span class="summary-label">Max Cleared</span>
+        <span class="summary-value">{{ rec.maxPassedSpan }}</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-label">Reversals</span>
+        <span class="summary-value">{{ rec.reversalCount }}</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-label">Passed</span>
+        <span class="summary-value">{{ rec.passedRounds }} / {{ rec.totalRounds }}</span>
+      </div>
+    </div>
+
+    <figure class="chart-figure" aria-label="10-round staircase trace">
+      <div class="chart-header">
+        <span class="chart-title">10-Round Staircase</span>
+        <span class="chart-legend">
+          <span class="legend-dot is-pass"></span>Pass
+          <span class="legend-dot is-miss"></span>Miss
+          <span class="legend-ring"></span>Reversal
+        </span>
+      </div>
+      <svg
+        class="chart-svg"
+        viewBox="0 0 320 100"
+        aria-hidden="true"
+        focusable="false">
+        <path class="chart-grid" [attr.d]="staircasePlot().gridPath" />
+        <path class="chart-ref-line" [attr.d]="staircasePlot().convergedPath" />
+        <path class="chart-trace" [attr.d]="staircasePlot().linePath" />
+        @for (tick of staircasePlot().yTicks; track tick.val) {
+          <text class="chart-axis-text" x="20" [attr.y]="tick.y + 3" text-anchor="end">{{ tick.val }}</text>
+        }
+        @for (pt of staircasePlot().points; track $index) {
+          <text class="chart-axis-text" [attr.x]="pt.x" y="95" text-anchor="middle">{{ pt.round }}</text>
+          @if (pt.isReversal) {
+            <circle class="chart-reversal-ring" [attr.cx]="pt.x" [attr.cy]="pt.y" r="6.5" />
+          }
+          <circle
+            [class.chart-point-pass]="pt.passed"
+            [class.chart-point-miss]="!pt.passed"
+            [attr.cx]="pt.x"
+            [attr.cy]="pt.y"
+            r="3.8" />
+        }
+      </svg>
+      <figcaption class="chart-caption">
+        Peak cleared: {{ rec.maxPassedSpan }} tiles &middot; {{ rec.reversalCount }} reversals &middot; Converged span: {{ rec.convergedSpan.toFixed(1) }}
+      </figcaption>
+    </figure>
+
+    <figure class="chart-figure" aria-label="Corsi adult reference curve">
+      <div class="chart-header">
+        <span class="chart-title">Corsi Reference Curve</span>
+        <span class="chart-subtitle">Mean &plusmn; 1 SD</span>
+      </div>
+
+      <div class="bracket-field">
+        <label class="bracket-label" for="span-age-bracket">Age bracket</label>
+        <select
+          id="span-age-bracket"
+          class="age-bracket-select"
+          (change)="onAgeBracketChange($event)">
+          <option value="" [selected]="selectedBracketId() === null">Compare age bracket (optional)</option>
+          @for (bracket of ageBrackets; track bracket.id) {
+            <option [value]="bracket.id" [selected]="selectedBracketId() === bracket.id">
+              {{ bracket.label }} (mean {{ bracket.mean.toFixed(1) }})
+            </option>
+          }
+        </select>
+      </div>
+
+      <svg
+        class="chart-svg"
+        viewBox="0 0 320 120"
+        aria-hidden="true"
+        focusable="false">
+        <path class="chart-grid" [attr.d]="corsiPlot().gridPath" />
+        <path class="corsi-band" [attr.d]="corsiPlot().bandPath" />
+        <path class="corsi-mean" [attr.d]="corsiPlot().meanPath" />
+        @if (corsiPlot().selectedGuidePath; as guidePath) {
+          <path class="chart-guide" [attr.d]="guidePath" />
+        }
+        <path class="chart-ref-line" [attr.d]="corsiPlot().playerPath" />
+        @for (tick of corsiPlot().yTicks; track tick.val) {
+          <text class="chart-axis-text" x="20" [attr.y]="tick.y + 3" text-anchor="end">{{ tick.val }}</text>
+        }
+        @for (pt of corsiPlot().points; track pt.bracket.id) {
+          <text class="chart-axis-text" [attr.x]="pt.x" y="114" text-anchor="middle">{{ pt.bracket.id }}</text>
+          <circle class="corsi-dot" [attr.cx]="pt.x" [attr.cy]="pt.meanY" r="2.8" />
+        }
+        @if (corsiPlot().selectedPoint; as sel) {
+          <circle class="corsi-selected-dot" [attr.cx]="sel.x" [attr.cy]="corsiPlot().playerY" r="4.5" />
+        }
+      </svg>
+
+      <figcaption class="chart-caption">
+        <span class="comparison-live" aria-live="polite">
+          @if (bracketComparison(); as cmp) {
+            <span class="comparison-summary">{{ cmp.summary }}</span>
+          } @else {
+            <span>Published adult forward Corsi means range from 6.0 (18–29) to 4.6 (70+).</span>
+          }
+        </span>
+        <span class="educational-disclaimer">
+          Educational benchmark based on published adult Corsi norms. Not a clinical or medical score.
+        </span>
+      </figcaption>
+    </figure>
+  } @else {
+    <p class="empty-note">No completed Span Test results to display.</p>
+  }
+</div>
+
+<div mat-dialog-actions align="end" class="dialog-actions">
+  <button matButton type="button" (click)="onClose()">Close</button>
+  <button matButton="filled" id="retest-span-button" type="button" (click)="onRetest()">
+    <app-icon matButtonIcon name="retry" aria-hidden="true" />
+    Retest Span
+  </button>
+</div>

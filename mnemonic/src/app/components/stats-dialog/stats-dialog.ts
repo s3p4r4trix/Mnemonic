@@ -4,14 +4,16 @@ import { MatButtonModule } from "@angular/material/button";
 import { MatDialogModule, MatDialogRef } from "@angular/material/dialog";
 import { DailyDateKey, DailyRunResult, HeatmapCell } from "../../models/daily.model";
 import { GAME_MODES, GAME_MODE_CONFIGS, GameMode } from "../../models/game-mode.model";
+import { compareSpanToBracket, CORSI_AGE_BRACKETS } from "../../models/span-test.model";
 import { RunRecord } from "../../models/stats.model";
 import { DailyChallengeService } from "../../services/daily-challenge.service";
 import { GameService } from "../../services/game.service";
+import { SpanTestService } from "../../services/span-test.service";
 import { StatsService } from "../../services/stats.service";
 import { formatRoundOutcomes } from "../../utils/daily-rng";
 import { IconComponent } from "../icon/icon";
 
-export type StatsTab = GameMode | "daily";
+export type StatsTab = GameMode | "daily" | "span";
 
 @Component({
   selector: "app-stats-dialog",
@@ -23,6 +25,7 @@ export type StatsTab = GameMode | "daily";
 export class StatsDialogComponent {
   readonly statsService = inject(StatsService);
   readonly dailyService = inject(DailyChallengeService);
+  readonly spanTestService = inject(SpanTestService);
   readonly #gameService = inject(GameService);
   readonly #dialogRef = inject(MatDialogRef<StatsDialogComponent>);
   readonly #hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -30,11 +33,15 @@ export class StatsDialogComponent {
 
   readonly modes = GAME_MODES;
   readonly selectedTab = signal<StatsTab>(
-    this.#gameService.isDailyChallenge() ? "daily" : this.statsService.activeMode()
+    this.#gameService.isSpanTest()
+      ? "span"
+      : this.#gameService.isDailyChallenge()
+        ? "daily"
+        : this.statsService.activeMode()
   );
   readonly selectedMode = computed<GameMode>(() => {
     const tab = this.selectedTab();
-    return tab === "daily" ? this.statsService.activeMode() : tab;
+    return tab === "daily" || tab === "span" ? this.statsService.activeMode() : tab;
   });
   readonly confirmingReset = signal(false);
   readonly copyState = signal<"idle" | "copied" | "error">("idle");
@@ -55,14 +62,27 @@ export class StatsDialogComponent {
   readonly selectedStats = computed(() =>
     this.statsService.statsForMode(this.selectedMode())()
   );
-  readonly canReset = computed(() =>
-    this.selectedTab() === "daily"
-      ? this.dailyService.hasRecordedRuns()
-      : this.selectedStats().gamesPlayed > 0
-  );
-  readonly resetTargetLabel = computed(() =>
-    this.selectedTab() === "daily" ? "Daily" : this.selectedModeConfig().shortLabel
-  );
+  readonly canReset = computed(() => {
+    const tab = this.selectedTab();
+    if (tab === "daily") return this.dailyService.hasRecordedRuns();
+    if (tab === "span") return this.spanTestService.hasRecordedTests();
+    return this.selectedStats().gamesPlayed > 0;
+  });
+  readonly resetTargetLabel = computed(() => {
+    const tab = this.selectedTab();
+    if (tab === "daily") return "Daily";
+    if (tab === "span") return "Span Test";
+    return this.selectedModeConfig().shortLabel;
+  });
+  readonly spanComparisonSummary = computed<string | null>(() => {
+    const latest = this.spanTestService.latestSpan();
+    const bracketId = this.spanTestService.ageBracket();
+    if (latest === null || !bracketId) return null;
+    const bracket = CORSI_AGE_BRACKETS.find(b => b.id === bracketId);
+    return bracket
+      ? `Latest span (${latest.toFixed(1)}): ${compareSpanToBracket(latest, bracket).summary} Educational benchmark only.`
+      : null;
+  });
   readonly shareText = computed(() => this.dailyService.getShareText());
 
   constructor() {
@@ -207,6 +227,8 @@ export class StatsDialogComponent {
     if (tab === "daily") {
       this.dailyService.resetDailyStats();
       this.copyState.set("idle");
+    } else if (tab === "span") {
+      this.spanTestService.resetSpanStats();
     } else {
       this.statsService.resetStats(tab);
     }

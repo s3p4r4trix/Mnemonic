@@ -10,10 +10,21 @@ import {
   RunKind,
 } from '../models/practice.model';
 import {computePlaybackTimings, isSpeedPreset, SpeedPreset} from '../models/speed-preset.model';
+import {
+  createInitialSpanTestProgress,
+  SPAN_TEST_GRID_SIZE,
+  SPAN_TEST_START_SPAN,
+  SPAN_TEST_TOTAL_ROUNDS,
+  SpanTestProgress,
+  SpanTestRecord,
+  SpanTestRound,
+  stepSpanTest,
+} from '../models/span-test.model';
 import {Tile} from '../models/tile.model';
 import {createSeededRng} from '../utils/daily-rng';
 import {DailyChallengeService} from './daily-challenge.service';
 import {SoundService} from './sound.service';
+import {SpanTestService} from './span-test.service';
 import {StatsService} from './stats.service';
 
 export type GameState =
@@ -22,14 +33,15 @@ export type GameState =
   | 'input'
   | 'checking'
   | 'round-cleared'
+  | 'span-missed'
   | 'practice-review'
   | 'over';
 
 export const SPEED_PRESET_STORAGE_KEY = 'mnemonic:speed-preset';
 
-export function streakMultiplier(streak: number): number {
+export function streakMultiplier(streak: number, maxMultiplier = 2): number {
   if (streak <= 1) return 1;
-  return Math.min(2, 1 + 0.25 * (streak - 1));
+  return Math.min(maxMultiplier, 1 + 0.25 * (streak - 1));
 }
 
 @Injectable({
@@ -38,6 +50,7 @@ export function streakMultiplier(streak: number): number {
 export class GameService {
   readonly #dailyService = inject(DailyChallengeService);
   readonly #soundService = inject(SoundService);
+  readonly #spanTestService = inject(SpanTestService);
   readonly #statsService = inject(StatsService);
 
   // Game State
@@ -45,9 +58,10 @@ export class GameService {
   runKind = signal<RunKind>('ranked');
   readonly isDailyChallenge = computed(() => this.runKind() === 'daily');
   readonly isPractice = computed(() => this.runKind() === 'practice');
+  readonly isSpanTest = computed(() => this.runKind() === 'span-test');
   activeDailyDateKey = signal<DailyDateKey | null>(null);
   readonly effectiveMode = computed<GameMode>(() =>
-    this.isDailyChallenge() ? 'classic' : this.mode()
+    this.isDailyChallenge() ? 'classic' : this.isSpanTest() ? 'strict' : this.mode()
   );
   readonly modeConfig = computed(() => GAME_MODE_CONFIGS[this.effectiveMode()]);
   speedPreset = signal<SpeedPreset>(this.#loadSpeedPreset());
@@ -56,9 +70,21 @@ export class GameService {
   practiceOutcome = signal<PracticeOutcome>(null);
   practiceRoundCount = signal<number>(0);
   readonly practiceLevelConfig = computed(() => levelConfigFor(this.practiceLevel()));
+  readonly #spanTestProgress = signal<SpanTestProgress>(createInitialSpanTestProgress());
+  readonly #pendingSpanTestProgress = signal<SpanTestProgress | null>(null);
+  readonly spanTestRound = computed(() => this.#spanTestProgress().round);
+  readonly spanTestTotalRounds = computed(() => this.#spanTestProgress().totalRounds);
+  readonly spanTestCurrentSpan = computed(() => this.#spanTestProgress().currentSpan);
+  readonly spanTestRounds = computed(() => this.#spanTestProgress().rounds);
+  readonly nextSpanTestRound = computed(() => this.#pendingSpanTestProgress()?.round ?? null);
+  readonly nextSpanTestSpan = computed(() => this.#pendingSpanTestProgress()?.currentSpan ?? null);
+  spanTestStepHint = signal<string>('');
+  lastSpanTestRound = signal<SpanTestRound | null>(null);
+  lastSpanTestRecord = signal<SpanTestRecord | null>(null);
+  lastSpanTestWasNewBest = signal<boolean>(false);
   currentLevel = signal(1);
   readonly playbackTimings = computed(() =>
-    this.isDailyChallenge()
+    this.isDailyChallenge() || this.isSpanTest()
       ? computePlaybackTimings('normal')
       : computePlaybackTimings(this.speedPreset())
   );
@@ -67,7 +93,10 @@ export class GameService {
   score = signal(0);
   gameState = signal<GameState>('idle');
   readonly isReviewState = computed(
-    () => this.gameState() === 'over' || this.gameState() === 'practice-review'
+    () =>
+      this.gameState() === 'over' ||
+      this.gameState() === 'practice-review' ||
+      this.gameState() === 'span-missed'
   );
   readonly showPracticeHud = computed(
     () => this.isPractice() || (this.gameState() === 'idle' && this.practiceEnabled())
@@ -96,7 +125,9 @@ export class GameService {
   lastRoundMultiplier = signal(1);
   lastRunWasNewBest = signal(false);
   roundOutcomes = signal<readonly RoundOutcome[]>([]);
-  currentMultiplier = computed(() => streakMultiplier(this.streak()));
+  currentMultiplier = computed(() =>
+    streakMultiplier(this.streak(), this.modeConfig().maxStreakMultiplier)
+  );
 
   // Grid Configuration
   gridSize = signal(3); // Initial grid size (3x3)
@@ -196,6 +227,22 @@ export class GameService {
     this.gameState.set('idle');
   }
 
+  startSpanTest(): void {
+    this.#resetRunState(SPAN_TEST_GRID_SIZE, SPAN_TEST_START_SPAN);
+    this.runKind.set('span-test');
+    this.activeDailyDateKey.set(null);
+    this.#rng = Math.random;
+    this.nextRound();
+  }
+
+  endSpanTest(): void {
+    if (!this.isSpanTest()) return;
+    this.runKind.set('ranked');
+    this.activeDailyDateKey.set(null);
+    this.#resetRunState();
+    this.gameState.set('idle');
+  }
+
   startDailyChallenge(now?: Date): void {
     const dateKey = this.#dailyService.refreshToday(now);
     this.#beginDailyRun(dateKey);
@@ -215,12 +262,12 @@ export class GameService {
     this.nextRound();
   }
 
-  #resetRunState(): void {
+  #resetRunState(initialGridSize = 3, initialNumTiles = 3): void {
     this.currentLevel.set(1);
     this.correctlyClickedTilesInSequence.set(0);
     this.correctlyClickedTilesNotInSequence.set(0);
-    this.numTilesToLight.set(3);
-    this.gridSize.set(3);
+    this.numTilesToLight.set(initialNumTiles);
+    this.gridSize.set(initialGridSize);
     this.score.set(0);
     this.streak.set(0);
     this.bestRunStreak.set(0);
@@ -232,12 +279,18 @@ export class GameService {
     this.roundOutcomes.set([]);
     this.practiceOutcome.set(null);
     this.practiceRoundCount.set(0);
+    this.#spanTestProgress.set(createInitialSpanTestProgress());
+    this.#pendingSpanTestProgress.set(null);
+    this.spanTestStepHint.set('');
+    this.lastSpanTestRound.set(null);
+    this.lastSpanTestRecord.set(null);
+    this.lastSpanTestWasNewBest.set(false);
     this.#sequence = [];
     this.initializeGrid();
   }
 
   retryLastLevel(): void {
-    if (this.isDailyChallenge() || this.isPractice()) return;
+    if (this.isDailyChallenge() || this.isPractice() || this.isSpanTest()) return;
     this.#playerInput = []; // Clear previous input
     this.selectedCount.set(0);
     this.isUnrankedRetry.set(true);
@@ -264,6 +317,19 @@ export class GameService {
   }
 
   advanceToNextRound(): void {
+    if (this.isSpanTest()) {
+      if (this.gameState() !== 'round-cleared' && this.gameState() !== 'span-missed') return;
+      const nextProgress = this.#pendingSpanTestProgress();
+      if (!nextProgress) return;
+      this.#pendingSpanTestProgress.set(null);
+      this.#spanTestProgress.set(nextProgress);
+      this.gridSize.set(SPAN_TEST_GRID_SIZE);
+      this.numTilesToLight.set(nextProgress.currentSpan);
+      this.initializeGrid();
+      this.nextRound();
+      return;
+    }
+
     if (this.gameState() !== 'round-cleared') return;
 
     const nextCfg = levelConfigFor(this.currentLevel() + 1);
@@ -396,9 +462,15 @@ export class GameService {
     notInSequenceCount: number,
     isPerfect: boolean
   ): void {
+    if (this.isSpanTest()) {
+      this.#handleSpanTestRoundOutcome(true);
+      return;
+    }
+
+    const { inSequencePoints, maxStreakMultiplier } = this.modeConfig();
     const nextStreak = isPerfect ? this.streak() + 1 : 0;
-    const multiplier = isPerfect ? streakMultiplier(nextStreak) : 1;
-    const basePoints = inSequenceCount * 2 + notInSequenceCount;
+    const multiplier = isPerfect ? streakMultiplier(nextStreak, maxStreakMultiplier) : 1;
+    const basePoints = inSequenceCount * inSequencePoints + notInSequenceCount;
     const roundPoints = Math.round(basePoints * multiplier);
 
     this.streak.set(nextStreak);
@@ -429,6 +501,11 @@ export class GameService {
   }
 
   #finishGameOver(): void {
+    if (this.isSpanTest()) {
+      this.#handleSpanTestRoundOutcome(false);
+      return;
+    }
+
     this.streak.set(0);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
@@ -478,6 +555,44 @@ export class GameService {
 
     this.#soundService.playGameOver();
     this.gameState.set('over');
+  }
+
+  #handleSpanTestRoundOutcome(passed: boolean): void {
+    const result = stepSpanTest(this.#spanTestProgress(), passed);
+    this.lastSpanTestRound.set(result.recordedRound);
+    this.spanTestStepHint.set(result.stepHint);
+
+    if (result.isComplete) {
+      this.#pendingSpanTestProgress.set(null);
+      this.#spanTestProgress.set({
+        ...result.nextProgress,
+        round: SPAN_TEST_TOTAL_ROUNDS,
+        currentSpan: result.recordedRound.span,
+      });
+      this.#applyReviewTiles();
+      const { record, isNewBestSpan } = this.#spanTestService.recordTest(
+        result.nextProgress.rounds
+      );
+      this.lastSpanTestRecord.set(record);
+      this.lastSpanTestWasNewBest.set(isNewBestSpan);
+      if (passed) {
+        this.#soundService.playRoundCleared(1);
+      } else {
+        this.#soundService.playGameOver();
+      }
+      this.gameState.set('over');
+      return;
+    }
+
+    this.#applyReviewTiles();
+    this.#pendingSpanTestProgress.set(result.nextProgress);
+    if (passed) {
+      this.#soundService.playRoundCleared(1);
+      this.gameState.set('round-cleared');
+    } else {
+      this.#soundService.playGameOver();
+      this.gameState.set('span-missed');
+    }
   }
 
   #applyReviewTiles(): void {

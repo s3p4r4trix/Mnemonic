@@ -1,23 +1,31 @@
 import {provideZonelessChangeDetection} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {MatDialog} from '@angular/material/dialog';
+import {MODE_BRIEFINGS_STORAGE_KEY} from '../../models/mode-briefing.model';
 import {
   MAX_PRACTICE_LEVEL,
   MIN_PRACTICE_LEVEL,
   PRACTICE_LEVEL_STORAGE_KEY,
 } from '../../models/practice.model';
+import {SPAN_TEST_STORAGE_KEY} from '../../models/span-test.model';
 import {DAILY_STORAGE_KEY_V1} from '../../services/daily-challenge.service';
 import {GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
-import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2} from '../../services/stats.service';
+import {ModeBriefingService} from '../../services/mode-briefing.service';
+import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3} from '../../services/stats.service';
 import {SetupPanelComponent} from './setup-panel';
 
 describe('SetupPanelComponent', () => {
   let fixture: ComponentFixture<SetupPanelComponent>;
   let gameService: GameService;
+  let briefingService: ModeBriefingService;
 
   beforeEach(async () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
+    localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
 
@@ -27,15 +35,20 @@ describe('SetupPanelComponent', () => {
     }).compileComponents();
 
     gameService = TestBed.inject(GameService);
+    briefingService = TestBed.inject(ModeBriefingService);
     fixture = TestBed.createComponent(SetupPanelComponent);
     fixture.detectChanges();
   });
 
   afterEach(() => {
+    TestBed.inject(MatDialog).closeAll();
     fixture.destroy();
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
+    localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
@@ -120,7 +133,8 @@ describe('SetupPanelComponent', () => {
     );
   });
 
-  it('invokes startPractice when Practice is enabled and startGame when disabled', () => {
+  it('invokes startPractice when Practice is enabled and startGame when disabled when briefings are dismissed', () => {
+    briefingService.dismissAll();
     const host = fixture.nativeElement as HTMLElement;
     const startGameSpy = spyOn(gameService, 'startGame').and.callThrough();
     const startPracticeSpy = spyOn(gameService, 'startPractice').and.callThrough();
@@ -135,5 +149,97 @@ describe('SetupPanelComponent', () => {
 
     (host.querySelector('#start-primary-button') as HTMLButtonElement).click();
     expect(startPracticeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows dismissible first-run briefing dialogs before launching runs and opens rules guide from #rules-guide-button', async () => {
+    jasmine.clock().install();
+    try {
+      const host = fixture.nativeElement as HTMLElement;
+      const startSpanSpy = spyOn(gameService, 'startSpanTest').and.callThrough();
+
+      // 1. Clicking Span Test before dismissal opens pre-run briefing; Cancel aborts start
+      (host.querySelector('#span-test-button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await Promise.resolve();
+      expect(startSpanSpy).not.toHaveBeenCalled();
+      expect(document.querySelector('app-mode-briefing-dialog')?.textContent).toContain('Adaptive Span Test');
+
+      (document.querySelector('#briefing-cancel-button') as HTMLButtonElement).click();
+      jasmine.clock().tick(300);
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(startSpanSpy).not.toHaveBeenCalled();
+      expect(gameService.gameState()).toBe('idle');
+
+      // 2. Re-open, check "Don't show again", and confirm Start -> starts and persists dismissal
+      (host.querySelector('#span-test-button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await Promise.resolve();
+      const checkbox = document.querySelector('#briefing-dont-show') as HTMLInputElement;
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event('change'));
+      (document.querySelector('#briefing-start-button') as HTMLButtonElement).click();
+      jasmine.clock().tick(300);
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(startSpanSpy).toHaveBeenCalledTimes(1);
+      expect(briefingService.isDismissed('span-test')).toBeTrue();
+
+      // 3. Subsequent click skips briefing immediately
+      gameService.endSpanTest();
+      fixture.detectChanges();
+      (host.querySelector('#span-test-button') as HTMLButtonElement).click();
+      expect(startSpanSpy).toHaveBeenCalledTimes(2);
+      gameService.endSpanTest();
+
+      // 4. Rules guide button (#rules-guide-button) renders help icon and opens guide mode
+      const guideBtn = host.querySelector('#rules-guide-button') as HTMLButtonElement;
+      expect(guideBtn.querySelector('app-icon[data-icon="help"] svg')).not.toBeNull();
+      guideBtn.click();
+      fixture.detectChanges();
+      await Promise.resolve();
+      expect(document.querySelector('app-mode-briefing-dialog')?.textContent).toContain('How to Play');
+      expect(document.querySelector('#reset-briefings-button')).not.toBeNull();
+      (document.querySelector('#briefing-close-button') as HTMLButtonElement).click();
+      jasmine.clock().tick(300);
+      await Promise.resolve();
+
+      // 5. Rules guide prioritizes active/finished Span Test over leftover Practice state
+      gameService.setPracticeEnabled(true);
+      gameService.runKind.set('span-test');
+      gameService.gameState.set('over');
+      fixture.detectChanges();
+      guideBtn.click();
+      fixture.detectChanges();
+      await Promise.resolve();
+      expect(
+        (document.querySelector('#guide-tab-span-test') as HTMLButtonElement | null)?.getAttribute('aria-selected')
+      ).toBe('true');
+      (document.querySelector('#briefing-close-button') as HTMLButtonElement).click();
+      jasmine.clock().tick(300);
+      await Promise.resolve();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('launches Span Test from #span-test-button with activity icon and hides Retry Level on Span Test over', () => {
+    briefingService.dismiss('span-test');
+    const host = fixture.nativeElement as HTMLElement;
+    const spanBtn = host.querySelector('#span-test-button') as HTMLButtonElement;
+    expect(spanBtn.querySelector('app-icon[data-icon="activity"] svg')).not.toBeNull();
+    expect(spanBtn.textContent?.trim()).toBe('Span Test');
+
+    const startSpanSpy = spyOn(gameService, 'startSpanTest').and.callThrough();
+    spanBtn.click();
+    fixture.detectChanges();
+    expect(startSpanSpy).toHaveBeenCalledTimes(1);
+    expect(gameService.isSpanTest()).toBeTrue();
+
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    const buttonTexts = Array.from(host.querySelectorAll('button')).map(b => b.textContent?.trim());
+    expect(buttonTexts).not.toContain('Retry Level');
   });
 });

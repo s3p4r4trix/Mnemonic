@@ -12,20 +12,30 @@ import {
   streakMultiplier,
 } from "./game.service";
 import { computePlaybackTimings } from "../models/speed-preset.model";
+import { SPAN_TEST_STORAGE_KEY } from "../models/span-test.model";
 import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from "./daily-challenge.service";
 import { SoundService } from "./sound.service";
-import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, StatsService } from "./stats.service";
+import { SpanTestService } from "./span-test.service";
+import {
+  STATS_STORAGE_KEY,
+  STATS_STORAGE_KEY_V2,
+  STATS_STORAGE_KEY_V3,
+  StatsService,
+} from "./stats.service";
 
 describe("GameService", () => {
   let service: GameService;
   let statsService: StatsService;
   let soundService: SoundService;
   let dailyService: DailyChallengeService;
+  let spanTestService: SpanTestService;
 
   beforeEach(() => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -36,18 +46,22 @@ describe("GameService", () => {
         StatsService,
         SoundService,
         DailyChallengeService,
+        SpanTestService,
       ],
     });
     service = TestBed.inject(GameService);
     statsService = TestBed.inject(StatsService);
     soundService = TestBed.inject(SoundService);
     dailyService = TestBed.inject(DailyChallengeService);
+    spanTestService = TestBed.inject(SpanTestService);
   });
 
   afterEach(() => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -184,7 +198,7 @@ describe("GameService", () => {
   });
 
   describe("Streak and Multiplier", () => {
-    it("should compute escalating streak multiplier capped at 2x", () => {
+    it("should compute escalating streak multiplier capped by maxMultiplier", () => {
       expect(streakMultiplier(0)).toBe(1);
       expect(streakMultiplier(1)).toBe(1);
       expect(streakMultiplier(2)).toBe(1.25);
@@ -192,6 +206,11 @@ describe("GameService", () => {
       expect(streakMultiplier(4)).toBe(1.75);
       expect(streakMultiplier(5)).toBe(2);
       expect(streakMultiplier(8)).toBe(2);
+
+      expect(streakMultiplier(5, 2.5)).toBe(2);
+      expect(streakMultiplier(6, 2.5)).toBe(2.25);
+      expect(streakMultiplier(7, 2.5)).toBe(2.5);
+      expect(streakMultiplier(9, 2.5)).toBe(2.5);
     });
 
     it("should apply escalating multiplier on consecutive 100% in-sequence rounds", () => {
@@ -361,7 +380,7 @@ describe("GameService", () => {
       expect(service.currentLevel()).toBe(1);
     });
 
-    it("should evaluate Reverse Recall in backward order and number Game Over review in expected tap order", () => {
+    it("should evaluate Reverse Recall in backward order at 3 pts/tile and number Game Over review in expected tap order", () => {
       service.setMode("reverse");
       service.startGame();
       const seq = [...service.getSequence()];
@@ -369,7 +388,8 @@ describe("GameService", () => {
 
       [...seq].reverse().forEach(id => service.handlePlayerTileClick(id));
       expect(service.gameState()).toBe("round-cleared");
-      expect(service.score()).toBe(6);
+      expect(service.score()).toBe(9);
+      expect(service.lastRoundPoints()).toBe(9);
       expect(service.streak()).toBe(1);
 
       service.advanceToNextRound();
@@ -385,7 +405,34 @@ describe("GameService", () => {
       expect(firstTapTile.sequenceOrder).toBe(1);
     });
 
-    it("should end Strict Order immediately on first wrong tap and clear immediately on exact sequence", () => {
+    it("should score Reverse Recall 3 pts per exact-reverse tile, 1 pt out of order, and cap streaks at 2x", () => {
+      service.setMode("reverse");
+      service.startGame();
+
+      // L1..L6 perfect reverse clears -> 9 + 15 + 23 + 32 + 42 + (8 * 3 * 2 = 48) = 169 (capped at 2x past streak 5)
+      const expectedRoundPoints = [9, 15, 23, 32, 42, 48];
+      expectedRoundPoints.forEach((pts, index) => {
+        service.gameState.set("input");
+        [...service.getSequence()].reverse().forEach(id => service.handlePlayerTileClick(id));
+        expect(service.lastRoundPoints()).toBe(pts);
+        expect(service.lastRoundMultiplier()).toBe(streakMultiplier(index + 1, 2));
+        service.advanceToNextRound();
+      });
+      expect(service.score()).toBe(169);
+      expect(service.streak()).toBe(6);
+      expect(service.currentMultiplier()).toBe(2);
+
+      // L7 (9 tiles): click out of order (0 exact reverse slots: rotate by 1) -> 9 * 1 = 9 pts, streak resets
+      service.gameState.set("input");
+      const rev7 = [...service.getSequence()].reverse();
+      [...rev7.slice(1), rev7[0]].forEach(id => service.handlePlayerTileClick(id));
+      expect(service.gameState()).toBe("round-cleared");
+      expect(service.lastRoundPoints()).toBe(9);
+      expect(service.score()).toBe(178);
+      expect(service.streak()).toBe(0);
+    });
+
+    it("should end Strict Order immediately on first wrong tap and escalate streak multiplier to 2.5x", () => {
       service.setMode("strict");
       service.startGame();
       const seq = [...service.getSequence()];
@@ -396,15 +443,23 @@ describe("GameService", () => {
       expect(service.gameState()).toBe("over");
       expect(service.selectedCount()).toBe(1);
 
-      // Fresh run with exact order
+      // Fresh run clearing streaks 1..8 -> 1x..2.5x cap at 2 pts/tile
       service.startGame();
-      const seq2 = [...service.getSequence()];
-      service.gameState.set("input");
-      seq2.forEach(id => service.handlePlayerTileClick(id));
-
-      expect(service.gameState()).toBe("round-cleared");
-      expect(service.score()).toBe(6);
-      expect(service.streak()).toBe(1);
+      const expectedMultipliers = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.5];
+      expectedMultipliers.forEach((expectedMult, index) => {
+        const roundSeq = [...service.getSequence()];
+        service.gameState.set("input");
+        roundSeq.forEach(id => service.handlePlayerTileClick(id));
+        expect(service.gameState()).toBe("round-cleared");
+        expect(service.lastRoundMultiplier()).toBe(expectedMult);
+        expect(service.currentMultiplier()).toBe(expectedMult);
+        if (index === 0) {
+          expect(service.score()).toBe(6);
+        }
+        service.advanceToNextRound();
+      });
+      expect(service.streak()).toBe(8);
+      expect(service.lastRoundPoints()).toBe(50); // Level 8 has 10 tiles: 10 * 2 * 2.5 = 50
     });
 
     it("should clear Spatial Flash in any order and increment streak", () => {
@@ -502,11 +557,12 @@ describe("GameService", () => {
         allLitMs: 1000,
       });
 
-      // Clearing in forward Classic order works even though user's saved mode is reverse
+      // Clearing in forward Classic order works at 2 pts/tile even though saved mode is reverse
       const seq = [...service.getSequence()];
       service.gameState.set("input");
       seq.forEach(id => service.handlePlayerTileClick(id));
       expect(service.gameState()).toBe("round-cleared");
+      expect(service.score()).toBe(6);
       expect(service.roundOutcomes()).toEqual(["perfect"]);
 
       // Advance to Level 2: timings must stay Normal (700/300/1000)
@@ -692,7 +748,7 @@ describe("GameService", () => {
       expect(service.gameState()).toBe("practice-review");
       expect(service.isReviewState()).toBeTrue();
       expect(service.practiceOutcome()).toBe("cleared");
-      expect(service.score()).toBe(10);
+      expect(service.score()).toBe(15);
       expect(service.streak()).toBe(1);
       expect(statsService.gamesPlayed()).toBe(0);
 
@@ -705,7 +761,7 @@ describe("GameService", () => {
       expect(service.currentLevel()).toBe(3);
       expect(service.gridSize()).toBe(4);
       expect(service.numTilesToLight()).toBe(5);
-      expect(service.score()).toBe(10);
+      expect(service.score()).toBe(15);
       expect(service.streak()).toBe(1);
       expect(service.practiceRoundCount()).toBe(2);
       expect(service.practiceOutcome()).toBeNull();
@@ -773,6 +829,88 @@ describe("GameService", () => {
       expect(service.practiceLevel()).toBe(8);
       expect(service.practiceOutcome()).toBeNull();
       expect(service.practiceRoundCount()).toBe(0);
+    });
+  });
+
+  describe("Span Test", () => {
+    it("locks 4x4 grid, strict mode, and Normal timings while leaving ranked preferences intact", () => {
+      service.setMode("spatial-flash");
+      service.setSpeedPreset("speed");
+
+      service.startSpanTest();
+
+      expect(service.isSpanTest()).toBeTrue();
+      expect(service.runKind()).toBe("span-test");
+      expect(service.effectiveMode()).toBe("strict");
+      expect(service.playbackTimings()).toEqual({ tileLitMs: 700, tileGapMs: 300, allLitMs: 1000 });
+      expect(service.gridSize()).toBe(4);
+      expect(service.tiles().length).toBe(16);
+      expect(service.numTilesToLight()).toBe(4);
+      expect(service.spanTestRound()).toBe(1);
+      expect(service.spanTestTotalRounds()).toBe(10);
+      expect(service.spanTestCurrentSpan()).toBe(4);
+      expect(service.gameState()).toBe("sequence");
+
+      service.endSpanTest();
+      expect(service.isSpanTest()).toBeFalse();
+      expect(service.gameState()).toBe("idle");
+      expect(service.mode()).toBe("spatial-flash");
+      expect(service.speedPreset()).toBe("speed");
+      expect(spanTestService.testsCompleted()).toBe(0);
+    });
+
+    it("runs 10 staircase rounds, shows span-missed review tiles, records SpanTestService only, and ignores retryLastLevel", () => {
+      service.startSpanTest();
+      // Pass R1 (4 -> 5), Miss R2 (5 -> 4), Pass R3 (4 hold), Pass R4 (4 -> 5), Miss R5 (5 -> 4),
+      // Pass R6 (4 hold), Pass R7 (4 -> 5), Miss R8 (5 -> 4), Pass R9 (4 hold), Pass R10 (4).
+      const plan = [true, false, true, true, false, true, true, false, true, true];
+
+      plan.forEach((shouldPass, index) => {
+        expect(service.spanTestRound()).toBe(index + 1);
+        const seq = [...service.getSequence()];
+        expect(seq.length).toBe(service.spanTestCurrentSpan());
+        service.gameState.set("input");
+
+        if (shouldPass) {
+          seq.forEach(id => service.handlePlayerTileClick(id));
+          if (index < 9) {
+            expect(service.gameState()).toBe("round-cleared");
+            expect(service.nextSpanTestRound()).toBe(index + 2);
+            expect(service.nextSpanTestSpan()).toBeGreaterThanOrEqual(2);
+            expect(service.tiles().some(t => t.isCorrectAndClicked)).toBeTrue();
+            expect(service.score()).toBe(0);
+            expect(service.streak()).toBe(0);
+            service.advanceToNextRound();
+          }
+        } else {
+          const wrong = service.tiles().find(t => !seq.includes(t.id))!;
+          service.handlePlayerTileClick(wrong.id);
+          if (index < 9) {
+            expect(service.gameState()).toBe("span-missed");
+            expect(service.nextSpanTestRound()).toBe(index + 2);
+            expect(service.isReviewState()).toBeTrue();
+            expect(service.tiles().find(t => t.id === wrong.id)?.isIncorrectAndClicked).toBeTrue();
+            expect(service.spanTestStepHint()).toBe("Next: Span 4");
+            service.advanceToNextRound();
+          }
+        }
+      });
+
+      expect(service.gameState()).toBe("over");
+      expect(service.nextSpanTestRound()).toBeNull();
+      expect(service.nextSpanTestSpan()).toBeNull();
+      expect(service.spanTestRound()).toBe(10);
+      expect(service.lastSpanTestWasNewBest()).toBeTrue();
+      // Reversals at R2 (5), R4 (4), R5 (5), R7 (4), R8 (5), R10 (4) -> (5+4+5+4+5+4)/6 = 4.5
+      expect(service.lastSpanTestRecord()?.convergedSpan).toBe(4.5);
+      expect(spanTestService.testsCompleted()).toBe(1);
+      expect(spanTestService.bestSpan()).toBe(4.5);
+      expect(statsService.gamesPlayed()).toBe(0);
+      expect(dailyService.hasCompletedToday()).toBeFalse();
+
+      // retryLastLevel is a no-op in span-test
+      service.retryLastLevel();
+      expect(service.gameState()).toBe("over");
     });
   });
 });

@@ -96,14 +96,18 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       'header button',
       '.mode-pill',
       'button.practice-toggle',
+      'button.span-test-trigger',
+      'button.rules-guide-trigger',
       '#practice-level-down',
       '#practice-level-up',
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `practice-idle-${theme}@${vp.key}`, {
-      minCount: 7,
+      minCount: 9,
       requiredSelectors: [
         '#practice-toggle-button app-icon[data-icon="flask"] svg',
+        '#span-test-button app-icon[data-icon="activity"] svg',
+        '#rules-guide-button app-icon[data-icon="help"] svg',
         '#practice-level-down app-icon[data-icon="minus"] svg',
         '#practice-level-up app-icon[data-icon="plus"] svg',
       ],
@@ -112,7 +116,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `practice-idle-${theme}@${vp.key}`,
-      '.practice-toggle, .stepper-btn, .game-actions button'
+      '.practice-toggle, .span-test-trigger, .rules-guide-trigger, .stepper-btn, .game-actions button'
     );
 
     if (theme === 'light') {
@@ -226,7 +230,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     await sleep(150);
   }
   const storageSnapshot = await cdp.eval(`({
-    statsV2: localStorage.getItem('mnemonic:stats:v2'),
+    statsV3: localStorage.getItem('mnemonic:stats:v3'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
 
@@ -333,7 +337,18 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     window.__practiceObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
     document.querySelector('#start-primary-button')?.click();
   `);
-  await sleep(80);
+  for (let i = 0; i < 20; i++) {
+    if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) break;
+    await sleep(80);
+  }
+  await cdp.eval(`
+    (() => {
+      const cb = document.querySelector('#briefing-dont-show');
+      if (cb && !cb.checked) cb.click();
+      document.querySelector('#briefing-start-button')?.click();
+    })()
+  `);
+  await waitForMessage(cdp, 'Memorize');
   const activePlayCheck = await cdp.eval(`({
     badge: document.querySelector('.practice-badge')?.textContent?.trim(),
     hasEndBtn: Boolean(document.querySelector('#end-practice-button')),
@@ -343,6 +358,8 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   await assertMinTouchTargets(cdp, 'practice-active', ['#end-practice-button']);
 
   await waitForMessage(cdp, 'Your turn');
+  const reverseHint = await cdp.eval(`document.querySelector('.message')?.textContent?.trim() || ''`);
+  assert.match(reverseHint, /Triple score in reverse order!/);
   const activeResponsive = await verifyPracticeActiveResponsive(cdp);
   const seq1 = await cdp.eval(`window.__recordedSeq`);
   assert.equal(seq1.length, 3, `Expected 3 tiles in Practice Lvl 1, got ${JSON.stringify(seq1)}`);
@@ -364,7 +381,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   assert.equal(winReviewState.hasDialog, false, 'Practice win must not open GameOverDialog');
   assert.equal(winReviewState.hits, 3);
   assert.deepEqual(winReviewState.orders, ['1', '2', '3']);
-  assert.match(winReviewState.hud, /LEVEL 1.*GRID 3×3.*SCORE 6.*TILES 3 \/ 3/i);
+  assert.match(winReviewState.hud, /LEVEL 1.*GRID 3×3.*SCORE 9.*TILES 3 \/ 3/i);
   assert.equal(winReviewState.streak, 'Streak 1');
 
   const winReviewResponsive = await verifyPracticeReviewResponsive(
@@ -406,7 +423,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     { hits: missReviewState.hits, missed: missReviewState.missed, wrong: missReviewState.wrong },
     { hits: 2, missed: 1, wrong: 1 }
   );
-  assert.match(missReviewState.hud, /SCORE 6/i);
+  assert.match(missReviewState.hud, /SCORE 9/i);
   assert.equal(missReviewState.hasStreak, false);
 
   const missReviewResponsive = await verifyPracticeReviewResponsive(
@@ -452,13 +469,13 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     hasSetup: Boolean(document.querySelector('.setup-panel')),
     hasBoard: Boolean(document.querySelector('.board-stage')),
     practiceOpen: document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked'),
-    statsV2: localStorage.getItem('mnemonic:stats:v2'),
+    statsV3: localStorage.getItem('mnemonic:stats:v3'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
   assert.equal(afterEndPractice.hasSetup, true);
   assert.equal(afterEndPractice.hasBoard, false);
   assert.equal(afterEndPractice.practiceOpen, 'true');
-  assert.equal(afterEndPractice.statsV2, storageSnapshot.statsV2, 'Practice must not write StatsService storage');
+  assert.equal(afterEndPractice.statsV3, storageSnapshot.statsV3, 'Practice must not write StatsService storage');
   assert.equal(afterEndPractice.dailyV1, storageSnapshot.dailyV1, 'Practice must not write DailyChallengeService storage');
 
   return {

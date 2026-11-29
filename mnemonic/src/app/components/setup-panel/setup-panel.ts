@@ -1,15 +1,22 @@
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {MatButtonModule} from '@angular/material/button';
+import {MatDialog, MatDialogModule} from '@angular/material/dialog';
 import {GAME_MODES, GAME_MODE_CONFIGS, GameMode} from '../../models/game-mode.model';
+import {BriefingTopicId} from '../../models/mode-briefing.model';
 import {MAX_PRACTICE_LEVEL, MIN_PRACTICE_LEVEL} from '../../models/practice.model';
 import {SPEED_PRESETS, SpeedPreset, SpeedPresetConfig} from '../../models/speed-preset.model';
 import {DailyChallengeService} from '../../services/daily-challenge.service';
 import {GameService} from '../../services/game.service';
+import {ModeBriefingService} from '../../services/mode-briefing.service';
 import {IconComponent} from '../icon/icon';
+import {
+  ModeBriefingDialogComponent,
+  ModeBriefingDialogData,
+} from '../mode-briefing-dialog/mode-briefing-dialog';
 
 @Component({
   selector: 'app-setup-panel',
-  imports: [IconComponent, MatButtonModule],
+  imports: [IconComponent, MatButtonModule, MatDialogModule],
   templateUrl: './setup-panel.html',
   styleUrls: ['./setup-panel.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -20,6 +27,8 @@ import {IconComponent} from '../icon/icon';
 export class SetupPanelComponent {
   readonly gameService = inject(GameService);
   readonly dailyService = inject(DailyChallengeService);
+  readonly #briefingService = inject(ModeBriefingService);
+  readonly #dialog = inject(MatDialog);
 
   readonly modes = GAME_MODES;
   readonly speedPresets = SPEED_PRESETS;
@@ -57,17 +66,62 @@ export class SetupPanelComponent {
 
   startPrimaryRun(): void {
     if (this.gameService.practiceEnabled()) {
-      this.gameService.startPractice();
+      this.#runWithBriefing('practice', 'Start Practice', () => this.gameService.startPractice());
       return;
     }
-    this.gameService.startGame();
+    this.#runWithBriefing(this.gameService.mode(), 'Start Game', () => this.gameService.startGame());
   }
 
   startDailyChallenge(): void {
-    this.gameService.startDailyChallenge();
+    this.#runWithBriefing('daily', 'Start Daily', () => this.gameService.startDailyChallenge());
+  }
+
+  startSpanTest(): void {
+    this.#runWithBriefing('span-test', 'Start Span Test', () => this.gameService.startSpanTest());
+  }
+
+  openRulesGuide(): void {
+    const activeTopic: BriefingTopicId = this.gameService.isSpanTest()
+      ? 'span-test'
+      : this.gameService.isDailyChallenge()
+        ? 'daily'
+        : this.gameService.practiceEnabled()
+          ? 'practice'
+          : this.gameService.mode();
+    this.#dialog.open(ModeBriefingDialogComponent, {
+      data: {
+        mode: 'guide',
+        activeTopic,
+      } satisfies ModeBriefingDialogData,
+      panelClass: 'app-dialog-panel',
+      maxWidth: 'min(92vw, 440px)',
+      maxHeight: '92dvh',
+    });
   }
 
   retryLevel(): void {
     this.gameService.retryLastLevel();
+  }
+
+  #runWithBriefing(topic: BriefingTopicId, startLabel: string, onStart: () => void): void {
+    if (this.#briefingService.isDismissed(topic)) {
+      onStart();
+      return;
+    }
+    const dialogRef = this.#dialog.open(ModeBriefingDialogComponent, {
+      data: {
+        mode: 'pre-run',
+        topic,
+        startLabel,
+      } satisfies ModeBriefingDialogData,
+      panelClass: 'app-dialog-panel',
+      maxWidth: 'min(92vw, 440px)',
+      maxHeight: '92dvh',
+    });
+    dialogRef.afterClosed().subscribe(confirmed => {
+      if (confirmed) {
+        onStart();
+      }
+    });
   }
 }

@@ -1,8 +1,16 @@
 import { provideZonelessChangeDetection } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { MatDialogRef } from "@angular/material/dialog";
+import { SPAN_TEST_STORAGE_KEY } from "../../models/span-test.model";
 import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from "../../services/daily-challenge.service";
-import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, StatsService } from "../../services/stats.service";
+import { GameService } from "../../services/game.service";
+import { SpanTestService } from "../../services/span-test.service";
+import {
+  STATS_STORAGE_KEY,
+  STATS_STORAGE_KEY_V2,
+  STATS_STORAGE_KEY_V3,
+  StatsService,
+} from "../../services/stats.service";
 import { StatsDialogComponent } from "./stats-dialog";
 
 describe("StatsDialogComponent", () => {
@@ -10,6 +18,8 @@ describe("StatsDialogComponent", () => {
   let component: StatsDialogComponent;
   let statsService: StatsService;
   let dailyService: DailyChallengeService;
+  let spanTestService: SpanTestService;
+  let gameService: GameService;
   let dialogRefSpy: jasmine.SpyObj<MatDialogRef<StatsDialogComponent>>;
   let originalClipboardDescriptor: PropertyDescriptor | undefined;
 
@@ -17,7 +27,9 @@ describe("StatsDialogComponent", () => {
     originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     dialogRefSpy = jasmine.createSpyObj("MatDialogRef", ["close"]);
 
     await TestBed.configureTestingModule({
@@ -26,12 +38,16 @@ describe("StatsDialogComponent", () => {
         provideZonelessChangeDetection(),
         StatsService,
         DailyChallengeService,
+        SpanTestService,
+        GameService,
         { provide: MatDialogRef, useValue: dialogRefSpy },
       ],
     }).compileComponents();
 
     statsService = TestBed.inject(StatsService);
     dailyService = TestBed.inject(DailyChallengeService);
+    spanTestService = TestBed.inject(SpanTestService);
+    gameService = TestBed.inject(GameService);
     fixture = TestBed.createComponent(StatsDialogComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -45,7 +61,9 @@ describe("StatsDialogComponent", () => {
     }
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
+    localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
   });
 
   it("should render empty state when no runs have been recorded", () => {
@@ -273,5 +291,43 @@ describe("StatsDialogComponent", () => {
     const dailyW = parseFloat(tabsEl.style.getPropertyValue("--tab-indicator-w"));
     expect(dailyX).toBeGreaterThan(0);
     expect(dailyW).toBeGreaterThan(0);
+  });
+
+  it("should render Span tab with persisted span metrics, isolated reset, and default selection when runKind is span-test", () => {
+    statsService.recordRun(
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0 },
+      "classic"
+    );
+    spanTestService.recordTest([
+      { round: 1, span: 4, passed: true, isReversal: false },
+      { round: 2, span: 5, passed: false, isReversal: true },
+      { round: 3, span: 4, passed: true, isReversal: false },
+      { round: 4, span: 4, passed: true, isReversal: true },
+    ]);
+    spanTestService.setAgeBracket("30-39");
+
+    gameService.runKind.set("span-test");
+    const freshFixture = TestBed.createComponent(StatsDialogComponent);
+    freshFixture.detectChanges();
+    expect(freshFixture.componentInstance.selectedTab()).toBe("span");
+
+    const host = freshFixture.nativeElement as HTMLElement;
+    const text = host.textContent ?? "";
+    expect(text).toContain("4.5");
+    expect(text).toContain("30–39 yrs");
+    expect(text).toContain("3/4");
+    expect(host.querySelectorAll(".metric-card svg").length).toBe(0);
+
+    freshFixture.componentInstance.requestReset();
+    freshFixture.detectChanges();
+    expect(host.textContent).toContain("Clear Span Test stats?");
+    freshFixture.componentInstance.confirmReset();
+    freshFixture.detectChanges();
+
+    expect(spanTestService.hasRecordedTests()).toBeFalse();
+    expect(localStorage.getItem(SPAN_TEST_STORAGE_KEY)).toBeNull();
+    expect(statsService.statsForMode("classic")().gamesPlayed).toBe(1);
+    expect(host.textContent).toContain("No span tests completed yet");
+    freshFixture.destroy();
   });
 });
