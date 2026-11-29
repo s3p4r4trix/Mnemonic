@@ -11,10 +11,11 @@ import {MatButtonModule} from '@angular/material/button';
 import {GameOverDialogComponent} from '../game-over-dialog/game-over-dialog';
 import {IconComponent} from '../icon/icon';
 import {SetupPanelComponent} from '../setup-panel/setup-panel';
+import {SpanRoundDialogComponent} from '../span-round-dialog/span-round-dialog';
 import {SpanTestDialogComponent} from '../span-test-dialog/span-test-dialog';
 
 const ROUND_CLEARED_MS = 800;
-const SPAN_MISSED_MS = 1000;
+const SPAN_ROUND_DIALOG_DELAY_MS = 450;
 
 @Component({
   selector: 'app-game',
@@ -48,9 +49,13 @@ export class GameComponent {
         if (gameState === 'sequence') {
           void this.displaySequence(token);
         } else if (gameState === 'round-cleared') {
-          void this.handleRoundCleared(token);
+          if (this.gameService.isSpanTest()) {
+            void this.handleSpanRoundPause(token);
+          } else {
+            void this.handleRoundCleared(token);
+          }
         } else if (gameState === 'span-missed') {
-          void this.handleSpanMissed(token);
+          void this.handleSpanRoundPause(token);
         } else if (gameState === 'over') {
           if (this.gameService.isSpanTest()) {
             const dialogRef = this.dialog.open(SpanTestDialogComponent, {
@@ -140,10 +145,25 @@ export class GameComponent {
     this.gameService.advanceToNextRound();
   }
 
-  async handleSpanMissed(token: number): Promise<void> {
-    await this.#delay(SPAN_MISSED_MS);
+  async handleSpanRoundPause(token: number): Promise<void> {
+    await this.#delay(SPAN_ROUND_DIALOG_DELAY_MS);
     if (token !== this.#playbackToken) return;
-    this.gameService.advanceToNextRound();
+
+    const dialogRef = this.dialog.open(SpanRoundDialogComponent, {
+      disableClose: true,
+      panelClass: 'app-dialog-panel',
+      maxWidth: 'min(92vw, 380px)',
+      maxHeight: '92dvh',
+    });
+
+    dialogRef.afterClosed().subscribe(result => {
+      if (token !== this.#playbackToken) return;
+      if (result === 'next') {
+        this.gameService.advanceToNextRound();
+      } else if (result === 'end') {
+        this.gameService.endSpanTest();
+      }
+    });
   }
 
   #delay(ms: number): Promise<void> {

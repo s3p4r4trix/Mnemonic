@@ -287,13 +287,24 @@ export async function verifySpanTest(cdp, screenshotsDir) {
       })`);
       const label = `span-idle-${practiceOpen ? 'practice-open' : 'practice-closed'}@${vp.key}`;
       assert.ok(m.sw <= m.iw && m.sh <= m.ih, `${label} overflow: ${m.sw}x${m.sh} > ${m.iw}x${m.ih}`);
-      await assertMinTouchTargets(cdp, label, ['#practice-toggle-button', '#span-test-button']);
+      await assertMinTouchTargets(cdp, label, [
+        '#practice-toggle-button',
+        '#span-test-button',
+        '#rules-guide-button',
+      ]);
       await verifyInlineIcons(cdp, label, {
-        minCount: 7,
-        requiredSelectors: ['#span-test-button app-icon[data-icon="activity"] svg'],
+        minCount: 8,
+        requiredSelectors: [
+          '#span-test-button app-icon[data-icon="activity"] svg',
+          '#rules-guide-button app-icon[data-icon="help"] svg',
+        ],
         iconFreeSelectors: ['.app-title', '.stats', '.mode-pill'],
       });
-      await assertButtonsNoWrapOrOverflow(cdp, label, '#practice-toggle-button, #span-test-button');
+      await assertButtonsNoWrapOrOverflow(
+        cdp,
+        label,
+        '#practice-toggle-button, #span-test-button, #rules-guide-button'
+      );
       if (!practiceOpen && vp.key === 'mobile320') {
         await cdp.screenshot(screenshotsDir, '16_span_idle_320.png');
       }
@@ -305,8 +316,150 @@ export async function verifySpanTest(cdp, screenshotsDir) {
   }
   await setViewport(cdp, 430, 820, true);
 
-  // 2. Start Span Test, check 4x4 grid, HUD, End Test mid-run discards without saving
+  // 1b. Open How to Play guide via #rules-guide-button across viewports, switch to Span Test tab, and reset briefings
+  await cdp.eval(`document.querySelector('#rules-guide-button')?.click()`);
+  await sleep(250);
+  const guideInit = await cdp.eval(`({
+    title: document.querySelector('app-mode-briefing-dialog .briefing-dialog-title')?.textContent?.trim() || '',
+    tabCount: document.querySelectorAll('app-mode-briefing-dialog .guide-tab').length,
+    hasReset: Boolean(document.querySelector('#reset-briefings-button')),
+  })`);
+  assert.equal(guideInit.title, 'How to Play');
+  assert.equal(guideInit.tabCount, 7);
+  assert.equal(guideInit.hasReset, true);
+  await cdp.eval(`document.querySelector('#guide-tab-span-test')?.click()`);
+  await sleep(120);
+  for (const vp of SPAN_VIEWPORTS) {
+    await setViewport(cdp, vp.width, vp.height, vp.mobile);
+    const probe = await cdp.eval(`(() => {
+      const dialog = document.querySelector('app-mode-briefing-dialog');
+      const surface = dialog?.closest('.mat-mdc-dialog-surface');
+      const content = dialog?.querySelector('.mat-mdc-dialog-content');
+      if (!dialog || !surface || !content) return null;
+      const sr = surface.getBoundingClientRect();
+      const actionIssues = [...dialog.querySelectorAll('.mat-mdc-dialog-actions button')].flatMap((btn) => {
+        const br = btn.getBoundingClientRect();
+        const issues = [];
+        if (btn.scrollWidth > btn.clientWidth + 1) issues.push('overflow-x');
+        if (br.height > 50) issues.push('wrapped-tall');
+        if (br.top < sr.top - 0.5 || br.bottom > sr.bottom + 0.5) issues.push('surface-clip-y');
+        if (br.left < sr.left - 0.5 || br.right > sr.right + 0.5) issues.push('surface-clip-x');
+        return issues.length ? [{ text: btn.textContent.trim(), issues }] : [];
+      });
+      return {
+        docOverflowX: document.documentElement.scrollWidth > window.innerWidth,
+        contentOverflowX: content.scrollWidth > content.clientWidth + 1,
+        actionIssues,
+        insideViewport:
+          sr.top >= -0.5 &&
+          sr.left >= -0.5 &&
+          sr.bottom <= window.innerHeight + 0.5 &&
+          sr.right <= window.innerWidth + 0.5,
+      };
+    })()`);
+    assert.ok(probe, `Guide dialog missing at ${vp.key}`);
+    assert.equal(probe.docOverflowX, false, `Guide dialog doc overflowX at ${vp.key}`);
+    assert.equal(probe.contentOverflowX, false, `Guide dialog content overflowX at ${vp.key}`);
+    assert.deepEqual(probe.actionIssues, [], `Guide dialog button issues at ${vp.key}: ${JSON.stringify(probe.actionIssues)}`);
+    assert.equal(probe.insideViewport, true, `Guide dialog clipped at ${vp.key}`);
+    const tabsHeight = await cdp.eval(`Math.round(document.querySelector('app-mode-briefing-dialog .guide-tabs')?.getBoundingClientRect()?.height || 0)`);
+    assert.ok(tabsHeight >= 48, `Guide dialog .guide-tabs collapsed to ${tabsHeight}px at ${vp.key}`);
+    await assertMinTouchTargets(cdp, `guide-dialog@${vp.key}`, [
+      'app-mode-briefing-dialog .guide-tab',
+      'app-mode-briefing-dialog .mat-mdc-dialog-actions button',
+    ]);
+    await verifyInlineIcons(cdp, `guide-dialog@${vp.key}`, {
+      scope: 'app-mode-briefing-dialog',
+      minCount: 0,
+      iconFreeSelectors: ['.guide-tab', '.briefing-badge', '#reset-briefings-button', '#briefing-close-button'],
+    });
+    if (vp.key === 'mobile320') {
+      await cdp.screenshot(screenshotsDir, 'guide_dialog_320.png');
+    }
+  }
+  await setViewport(cdp, 430, 820, true);
+  await cdp.eval(`document.querySelector('#reset-briefings-button')?.click()`);
+  await sleep(120);
+  assert.equal(await cdp.eval(`localStorage.getItem('mnemonic:briefings:v1')`), null);
+  await cdp.eval(`document.querySelector('#briefing-close-button')?.click()`);
+  await sleep(250);
+
+  // 2. First-time Span Test pre-run briefing: check 4 viewports in light & dark, checkbox contrast, then start & abort
   await cdp.eval(`document.querySelector('#span-test-button')?.click()`);
+  await sleep(250);
+  assert.equal(
+    await cdp.eval(`document.querySelector('app-mode-briefing-dialog .briefing-dialog-title')?.textContent?.trim()`),
+    'Adaptive Span Test'
+  );
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') {
+      await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+      await sleep(350);
+    }
+    const cbContrast = await cdp.eval(`(() => {
+      function parse(str) {
+        const m = str && str.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+        return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
+      }
+      const lbl = document.querySelector('.dont-show-label');
+      const card = document.querySelector('.briefing-card');
+      const surface = document.querySelector('app-mode-briefing-dialog')?.closest('.mat-mdc-dialog-surface');
+      return {
+        labelFg: getComputedStyle(lbl).color,
+        labelBg: getComputedStyle(lbl).backgroundColor,
+        labelBorder: getComputedStyle(lbl).borderTopColor,
+        surfaceBg: getComputedStyle(surface).backgroundColor,
+        summaryFg: getComputedStyle(document.querySelector('.briefing-summary')).color,
+        cardBg: getComputedStyle(card).backgroundColor,
+      };
+    })()`);
+    assert.ok(contrastRatio(cbContrast.labelFg, cbContrast.labelBg) >= 4.5, `${theme} briefing checkbox label < 4.5:1`);
+    assert.ok(contrastRatio(cbContrast.labelBorder, cbContrast.surfaceBg) >= 3.0, `${theme} briefing checkbox border < 3.0:1`);
+    assert.ok(contrastRatio(cbContrast.summaryFg, cbContrast.cardBg) >= 4.5, `${theme} briefing summary < 4.5:1`);
+
+    for (const vp of SPAN_VIEWPORTS) {
+      await setViewport(cdp, vp.width, vp.height, vp.mobile);
+      const p = await cdp.eval(`(() => {
+        const dialog = document.querySelector('app-mode-briefing-dialog');
+        const surface = dialog?.closest('.mat-mdc-dialog-surface');
+        const content = dialog?.querySelector('.mat-mdc-dialog-content');
+        const sr = surface.getBoundingClientRect();
+        return {
+          docOverflowX: document.documentElement.scrollWidth > window.innerWidth,
+          contentOverflowX: content.scrollWidth > content.clientWidth + 1,
+          insideViewport:
+            sr.top >= -0.5 &&
+            sr.left >= -0.5 &&
+            sr.bottom <= window.innerHeight + 0.5 &&
+            sr.right <= window.innerWidth + 0.5,
+        };
+      })()`);
+      assert.equal(p.docOverflowX, false, `Pre-run briefing ${theme}@${vp.key} doc overflowX`);
+      assert.equal(p.contentOverflowX, false, `Pre-run briefing ${theme}@${vp.key} content overflowX`);
+      assert.equal(p.insideViewport, true, `Pre-run briefing ${theme}@${vp.key} clipped`);
+      await assertMinTouchTargets(cdp, `briefing-${theme}@${vp.key}`, [
+        '.dont-show-label',
+        'app-mode-briefing-dialog button',
+      ]);
+      await assertButtonsNoWrapOrOverflow(cdp, `briefing-${theme}@${vp.key}`, 'app-mode-briefing-dialog button');
+      if (theme === 'light' && vp.key === 'mobile320') {
+        await cdp.screenshot(screenshotsDir, 'briefing_light_mobile320.png');
+      }
+      if (theme === 'dark' && vp.key === 'desktop1440') {
+        await cdp.screenshot(screenshotsDir, 'briefing_dark_desktop1440.png');
+      }
+    }
+  }
+  await setViewport(cdp, 430, 820, true);
+  await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+  await sleep(350);
+
+  await cdp.eval(`
+    (() => {
+      document.querySelector('#briefing-dont-show')?.click();
+      document.querySelector('#briefing-start-button')?.click();
+    })()
+  `);
   await waitForMessage(cdp, 'Memorize');
   const firstStartState = await cdp.eval(`({
     tiles: document.querySelectorAll('button.tile').length,
@@ -329,8 +482,9 @@ export async function verifySpanTest(cdp, screenshotsDir) {
   assert.equal(afterAbort.hasBoard, false);
   assert.equal(afterAbort.stored, null, 'End Test mid-run must discard incomplete Span Test');
 
-  // 3. Complete a full 10-round diagnostic exercising 1-up fast-start, 2-up/1-down, and span-missed
+  // 3. Second launch skips dismissed briefing immediately and runs 10 rounds with SpanRoundDialog pauses
   const plan = [true, false, false, false, true, true, false, true, true, true];
+  const expectedSpans = [4, 5, 4, 3, 2, 2, 3, 2, 2, 3];
   await cdp.eval(`
     window.__spanSeq = [];
     window.__spanMaxLit = 0;
@@ -345,6 +499,12 @@ export async function verifySpanTest(cdp, screenshotsDir) {
     window.__spanObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
     document.querySelector('#span-test-button')?.click();
   `);
+  await sleep(120);
+  assert.equal(
+    await cdp.eval(`Boolean(document.querySelector('app-mode-briefing-dialog'))`),
+    false,
+    'Dismissed Span Test briefing must not re-open on second launch'
+  );
 
   for (let i = 0; i < plan.length; i++) {
     await waitForMessage(cdp, 'Your turn');
@@ -353,7 +513,11 @@ export async function verifySpanTest(cdp, screenshotsDir) {
       window.__spanSeq = [];
       return s;
     })()`);
-    assert.ok(seq.length >= 2 && seq.length <= 12, `Round ${i + 1}: unexpected sequence length ${JSON.stringify(seq)}`);
+    assert.equal(
+      seq.length,
+      expectedSpans[i],
+      `Round ${i + 1}: expected ${expectedSpans[i]} flashed tiles, got ${JSON.stringify(seq)}`
+    );
 
     if (plan[i]) {
       for (const id of seq) {
@@ -396,6 +560,78 @@ export async function verifySpanTest(cdp, screenshotsDir) {
         await cdp.send('Emulation.setEmulatedMedia', { features: [] });
       }
     }
+
+    if (i < plan.length - 1) {
+      for (let w = 0; w < 20; w++) {
+        if (await cdp.eval(`Boolean(document.querySelector('#span-next-round-button'))`)) break;
+        await sleep(80);
+      }
+      await sleep(220);
+
+      if (i === 0) {
+        const passRoundModal = await cdp.eval(`document.querySelector('app-span-round-dialog')?.innerText?.replace(/\\s+/g, ' ').trim() || ''`);
+        assert.match(passRoundModal, /Round 1 of 10.*Span 4 Cleared!.*Next: Round 2 · Span 5/i);
+        await cdp.screenshot(screenshotsDir, 'span_round_passed_dialog.png');
+      } else if (i === 1) {
+        // Confirm missed round stays paused until player clicks Start Round 3 (no auto-advance)
+        await sleep(1200);
+        assert.equal(
+          await cdp.eval(`Boolean(document.querySelector('app-span-round-dialog'))`),
+          true,
+          'Missed Span Test round must stay paused on SpanRoundDialog until player advances'
+        );
+        for (const theme of ['light', 'dark']) {
+          if (theme === 'dark') {
+            await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+            await sleep(350);
+          }
+          for (const vp of SPAN_VIEWPORTS) {
+            await setViewport(cdp, vp.width, vp.height, vp.mobile);
+            const p = await cdp.eval(`(() => {
+              const dialog = document.querySelector('app-span-round-dialog');
+              const surface = dialog?.closest('.mat-mdc-dialog-surface');
+              const sr = surface.getBoundingClientRect();
+              return {
+                docOverflowX: document.documentElement.scrollWidth > window.innerWidth,
+                insideViewport:
+                  sr.top >= -0.5 &&
+                  sr.left >= -0.5 &&
+                  sr.bottom <= window.innerHeight + 0.5 &&
+                  sr.right <= window.innerWidth + 0.5,
+              };
+            })()`);
+            assert.equal(p.docOverflowX, false, `SpanRoundDialog ${theme}@${vp.key} doc overflowX`);
+            assert.equal(p.insideViewport, true, `SpanRoundDialog ${theme}@${vp.key} clipped`);
+            await assertMinTouchTargets(cdp, `span-round-${theme}@${vp.key}`, [
+              'app-span-round-dialog button',
+            ]);
+            await verifyInlineIcons(cdp, `span-round-${theme}@${vp.key}`, {
+              scope: 'app-span-round-dialog',
+              minCount: 1,
+              requiredSelectors: ['#span-next-round-button app-icon[data-icon="play"] svg'],
+              iconFreeSelectors: ['.round-status-banner', '.next-round-card'],
+            });
+            await assertButtonsNoWrapOrOverflow(
+              cdp,
+              `span-round-${theme}@${vp.key}`,
+              'app-span-round-dialog button'
+            );
+            if (theme === 'light' && vp.key === 'mobile320') {
+              await cdp.screenshot(screenshotsDir, 'span_round_missed_light_320.png');
+            }
+            if (theme === 'dark' && vp.key === 'desktop1440') {
+              await cdp.screenshot(screenshotsDir, 'span_round_missed_dark_1440.png');
+            }
+          }
+        }
+        await setViewport(cdp, 430, 820, true);
+        await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+        await sleep(350);
+      }
+
+      await cdp.eval(`document.querySelector('#span-next-round-button')?.click()`);
+      await sleep(220);
+    }
   }
 
   // Wait for Round 10 completion dialog
@@ -405,7 +641,10 @@ export async function verifySpanTest(cdp, screenshotsDir) {
   }
   await sleep(250);
 
-  const maxSimultaneousLit = await cdp.eval(`window.__spanMaxLit`);
+  const maxSimultaneousLit = await cdp.eval(`(() => {
+    window.__spanObs?.disconnect();
+    return window.__spanMaxLit;
+  })()`);
   assert.equal(maxSimultaneousLit, 1, `Strict sequential playback must never light > 1 tile simultaneously (saw ${maxSimultaneousLit})`);
 
   const dialogSummary = await cdp.eval(`({
@@ -448,11 +687,26 @@ export async function verifySpanTest(cdp, screenshotsDir) {
   );
   await sleep(200);
 
-  // Retry Level must stay hidden after Span Test completion
+  // Retry Level must stay hidden after Span Test completion, and #rules-guide-button opens directly on Span Test tab
   const overButtons = await cdp.eval(
     `[...document.querySelectorAll('app-setup-panel button')].map(b => b.textContent.trim())`
   );
   assert.ok(!overButtons.includes('Retry Level'), 'Retry Level must remain hidden on Span Test over');
+
+  await setViewport(cdp, 320, 568, true);
+  await cdp.eval(`document.querySelector('#rules-guide-button')?.click()`);
+  await sleep(250);
+  const spanOverGuide = await cdp.eval(`({
+    spanSelected: document.querySelector('#guide-tab-span-test')?.getAttribute('aria-selected'),
+    tabsScrollLeft: document.querySelector('app-mode-briefing-dialog .guide-tabs')?.scrollLeft || 0,
+    closeFocused: document.activeElement?.id === 'briefing-close-button',
+  })`);
+  assert.equal(spanOverGuide.spanSelected, 'true', 'Rules guide on Span Test over must open on Span Test tab');
+  assert.ok(spanOverGuide.tabsScrollLeft > 0, 'Offscreen Span Test tab must scroll into view at 320px');
+  assert.equal(spanOverGuide.closeFocused, true, 'Guide dialog must auto-focus Close instead of pulling scroll back to tab 1');
+  await cdp.eval(`document.querySelector('#briefing-close-button')?.click()`);
+  await sleep(200);
+  await setViewport(cdp, 430, 820, true);
 
   // 5. Reload page and verify persisted span + age bracket, then open Stats -> Span tab & Reset
   await cdp.eval(`window.__beforeSpanReload = true`);

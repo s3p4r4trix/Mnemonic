@@ -97,15 +97,17 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       '.mode-pill',
       'button.practice-toggle',
       'button.span-test-trigger',
+      'button.rules-guide-trigger',
       '#practice-level-down',
       '#practice-level-up',
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `practice-idle-${theme}@${vp.key}`, {
-      minCount: 8,
+      minCount: 9,
       requiredSelectors: [
         '#practice-toggle-button app-icon[data-icon="flask"] svg',
         '#span-test-button app-icon[data-icon="activity"] svg',
+        '#rules-guide-button app-icon[data-icon="help"] svg',
         '#practice-level-down app-icon[data-icon="minus"] svg',
         '#practice-level-up app-icon[data-icon="plus"] svg',
       ],
@@ -114,7 +116,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `practice-idle-${theme}@${vp.key}`,
-      '.practice-toggle, .span-test-trigger, .stepper-btn, .game-actions button'
+      '.practice-toggle, .span-test-trigger, .rules-guide-trigger, .stepper-btn, .game-actions button'
     );
 
     if (theme === 'light') {
@@ -335,7 +337,18 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     window.__practiceObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
     document.querySelector('#start-primary-button')?.click();
   `);
-  await sleep(80);
+  for (let i = 0; i < 20; i++) {
+    if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) break;
+    await sleep(80);
+  }
+  await cdp.eval(`
+    (() => {
+      const cb = document.querySelector('#briefing-dont-show');
+      if (cb && !cb.checked) cb.click();
+      document.querySelector('#briefing-start-button')?.click();
+    })()
+  `);
+  await waitForMessage(cdp, 'Memorize');
   const activePlayCheck = await cdp.eval(`({
     badge: document.querySelector('.practice-badge')?.textContent?.trim(),
     hasEndBtn: Boolean(document.querySelector('#end-practice-button')),

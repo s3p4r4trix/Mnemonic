@@ -18,6 +18,7 @@
 .mode-description,
 .practice-toggle,
 .span-test-trigger,
+.rules-guide-trigger,
 .mode-pill,
 .stepper-meta {
   color: var(--mat-sys-on-surface-variant);
@@ -64,6 +65,7 @@
 
 .practice-toggle,
 .span-test-trigger,
+.rules-guide-trigger,
 .mode-pill,
 .stepper-btn {
   position: relative;
@@ -90,7 +92,8 @@
 }
 
 .practice-toggle,
-.span-test-trigger {
+.span-test-trigger,
+.rules-guide-trigger {
   gap: 6px;
   border: 1px solid var(--mat-sys-outline);
   border-radius: 999px;
@@ -107,6 +110,15 @@
     color: var(--mat-sys-on-primary-container);
     border-color: transparent;
     font-weight: 600;
+  }
+}
+
+.rules-guide-trigger {
+  width: 44px;
+  padding: 0;
+
+  app-icon {
+    --icon-size: 18px;
   }
 }
 
@@ -223,6 +235,10 @@
   .mode-picker,
   .speed-picker {
     gap: 6px;
+  }
+
+  .setup-toggles {
+    gap: 8px;
   }
 
   .practice-toggle,

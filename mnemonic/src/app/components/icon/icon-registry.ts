@@ -82,6 +82,7 @@ export const ICON_PATHS = {
   plus: ['M12 5v14', 'M5 12h14'],
   x: ['M18 6L6 18', 'M6 6l12 12'],
   activity: ['M3 12h4l3-7l4 14l3-7h4'],
+  help: ['M12 22a10 10 0 1 0 0-20a10 10 0 1 0 0 20', 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof ICON_PATHS;

@@ -43,6 +43,17 @@ export async function verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir) 
     window.__dailyObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
     document.querySelector('#daily-challenge-button')?.click();
   `);
+  for (let i = 0; i < 20; i++) {
+    if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) break;
+    await sleep(80);
+  }
+  await cdp.eval(`
+    (() => {
+      const cb = document.querySelector('#briefing-dont-show');
+      if (cb && !cb.checked) cb.click();
+      document.querySelector('#briefing-start-button')?.click();
+    })()
+  `);
 
   const lightLitProbe = await measureSettledLitTile(cdp, 280);
   assert.notEqual(lightLitProbe.gridBg, 'rgba(0, 0, 0, 0)', 'Light grid tray must have an explicit background');

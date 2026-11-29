@@ -63,6 +63,15 @@
       <app-icon name="activity" aria-hidden="true" />
       Span Test
     </button>
+    <button
+      type="button"
+      id="rules-guide-button"
+      class="rules-guide-trigger"
+      aria-label="How to play and mode rules"
+      title="How to play and mode rules"
+      (click)="openRulesGuide()">
+      <app-icon name="help" aria-hidden="true" />
+    </button>
   </div>
 
   @if (gameService.practiceEnabled()) {

@@ -79,7 +79,9 @@ export class StatsDialogComponent {
     const bracketId = this.spanTestService.ageBracket();
     if (latest === null || !bracketId) return null;
     const bracket = CORSI_AGE_BRACKETS.find(b => b.id === bracketId);
-    return bracket ? compareSpanToBracket(latest, bracket).summary : null;
+    return bracket
+      ? `Latest span (${latest.toFixed(1)}): ${compareSpanToBracket(latest, bracket).summary} Educational benchmark only.`
+      : null;
   });
   readonly shareText = computed(() => this.dailyService.getShareText());
 

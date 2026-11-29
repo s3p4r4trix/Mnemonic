@@ -826,6 +826,9 @@ describe("GameService", () => {
           seq.forEach(id => service.handlePlayerTileClick(id));
           if (index < 9) {
             expect(service.gameState()).toBe("round-cleared");
+            expect(service.nextSpanTestRound()).toBe(index + 2);
+            expect(service.nextSpanTestSpan()).toBeGreaterThanOrEqual(2);
+            expect(service.tiles().some(t => t.isCorrectAndClicked)).toBeTrue();
             expect(service.score()).toBe(0);
             expect(service.streak()).toBe(0);
             service.advanceToNextRound();
@@ -835,6 +838,7 @@ describe("GameService", () => {
           service.handlePlayerTileClick(wrong.id);
           if (index < 9) {
             expect(service.gameState()).toBe("span-missed");
+            expect(service.nextSpanTestRound()).toBe(index + 2);
             expect(service.isReviewState()).toBeTrue();
             expect(service.tiles().find(t => t.id === wrong.id)?.isIncorrectAndClicked).toBeTrue();
             expect(service.spanTestStepHint()).toBe("Next: Span 4");
@@ -844,6 +848,8 @@ describe("GameService", () => {
       });
 
       expect(service.gameState()).toBe("over");
+      expect(service.nextSpanTestRound()).toBeNull();
+      expect(service.nextSpanTestSpan()).toBeNull();
       expect(service.spanTestRound()).toBe(10);
       expect(service.lastSpanTestWasNewBest()).toBeTrue();
       // Reversals at R2 (5), R4 (4), R5 (5), R7 (4), R8 (5), R10 (4) -> (5+4+5+4+5+4)/6 = 4.5

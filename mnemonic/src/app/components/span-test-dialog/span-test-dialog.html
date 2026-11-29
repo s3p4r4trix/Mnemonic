@@ -115,11 +115,13 @@
       </svg>
 
       <figcaption class="chart-caption">
-        @if (bracketComparison(); as cmp) {
-          <span class="comparison-summary">{{ cmp.summary }}</span>
-        } @else {
-          <span>Published adult forward Corsi means range from 6.0 (18–29) to 4.6 (70+).</span>
-        }
+        <span class="comparison-live" aria-live="polite">
+          @if (bracketComparison(); as cmp) {
+            <span class="comparison-summary">{{ cmp.summary }}</span>
+          } @else {
+            <span>Published adult forward Corsi means range from 6.0 (18–29) to 4.6 (70+).</span>
+          }
+        </span>
         <span class="educational-disclaimer">
           Educational benchmark based on published adult Corsi norms. Not a clinical or medical score.
         </span>

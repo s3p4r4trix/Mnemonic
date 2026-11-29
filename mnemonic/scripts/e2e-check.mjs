@@ -142,7 +142,7 @@ async function main() {
     })`);
     assert.deepEqual(speedSelected, { presetChecked: 'true', hint: '450 ms' });
 
-    // 3. Start game and record the flashed sequence via MutationObserver
+    // 3. Start game (confirm first-time Classic briefing) and record the flashed sequence via MutationObserver
     await cdp.eval(`
       window.__recordedSeq = [];
       const obs = new MutationObserver(() => {
@@ -152,7 +152,18 @@ async function main() {
         }
       });
       obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
-      [...document.querySelectorAll('button')].find(b => b.textContent.includes('Start Game'))?.click();
+      document.querySelector('#start-primary-button')?.click();
+    `);
+    for (let i = 0; i < 20; i++) {
+      if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) break;
+      await sleep(80);
+    }
+    await cdp.eval(`
+      (() => {
+        const cb = document.querySelector('#briefing-dont-show');
+        if (cb && !cb.checked) cb.click();
+        document.querySelector('#briefing-start-button')?.click();
+      })()
     `);
 
     const darkLitProbe = await measureSettledLitTile(cdp, 250);

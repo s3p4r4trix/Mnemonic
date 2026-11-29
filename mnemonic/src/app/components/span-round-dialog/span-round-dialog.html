@@ -1,0 +1,43 @@
+<h1 mat-dialog-title class="span-round-title">
+  Round {{ round()?.round ?? gameService.spanTestRound() }} of {{ gameService.spanTestTotalRounds() }}
+</h1>
+
+<div mat-dialog-content class="span-round-content">
+  @if (round(); as r) {
+    <div
+      class="round-status-banner"
+      [class.is-passed]="r.passed"
+      [class.is-missed]="!r.passed">
+      {{ r.passed ? 'Span ' + r.span + ' Cleared!' : 'Span ' + r.span + ' Missed' }}
+    </div>
+  }
+
+  <div class="next-round-card">
+    <span class="next-round-heading">Next: Round {{ nextRound() }} &middot; Span {{ nextSpan() }}</span>
+    @if (stepSummary(); as summary) {
+      <span class="next-round-hint">{{ summary }}</span>
+    }
+    <p class="pacing-note">
+      {{
+        round()?.passed
+          ? 'Ready when you are for the next sequence.'
+          : 'Take a breath and reset before the next sequence.'
+      }}
+    </p>
+  </div>
+</div>
+
+<div mat-dialog-actions align="end" class="dialog-actions">
+  <button matButton id="span-round-end-button" type="button" (click)="onEndTest()">
+    End Test
+  </button>
+  <button
+    matButton="filled"
+    id="span-next-round-button"
+    type="button"
+    cdkFocusInitial
+    (click)="onNextRound()">
+    <app-icon matButtonIcon name="play" aria-hidden="true" />
+    Start Round {{ nextRound() }}
+  </button>
+</div>
