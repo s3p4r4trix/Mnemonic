@@ -376,9 +376,11 @@ async function main() {
     await sleep(150);
     const statsAfterReset = await cdp.eval(`({
       stored: localStorage.getItem('mnemonic:stats:v1'),
+      v3ClassicGames: JSON.parse(localStorage.getItem('mnemonic:stats:v3') || '{}')?.byMode?.classic?.gamesPlayed ?? 0,
       dialogText: document.querySelector('app-stats-dialog')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
     })`);
     assert.equal(statsAfterReset.stored, null);
+    assert.equal(statsAfterReset.v3ClassicGames, 0);
     assert.match(statsAfterReset.dialogText, /No ranked runs recorded yet/i);
 
     await cdp.eval(

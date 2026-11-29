@@ -11,8 +11,8 @@ Each round plays the target sequence using the active mode and speed preset, the
 
 After playback finishes, select the tiles that lit up:
 
-- **Game modes.** **Classic** awards 2 points per in-order tile and 1 point per out-of-order tile. **Reverse Recall** scores the sequence in reverse order. **Strict Order** requires exact order and ends the run on the first wrong tap. **Spatial Flash** scores 1 point per target tile in any order.
-- **Starting state and streaks.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x`.
+- **Game modes.** **Classic** awards 2 points per in-order tile and 1 point per out-of-order tile. **Reverse Recall** scores the sequence in reverse order, awarding 3 points per exact-reverse tile and 1 point per out-of-order tile. **Strict Order** requires exact forward order at 2 points per tile, ends the run on the first wrong tap, and builds streaks up to `2.5x`. **Spatial Flash** scores 1 point per target tile in any order.
+- **Starting state and streaks.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x` (`2.5x` in **Strict Order**).
 - **Level progression.** Clearing a round increases the level by 1 and adds 1 tile to the sequence. When the sequence length exceeds half of the tiles on the grid, the grid size increases by 1.
 - **Game over.** Picking a tile outside the sequence ends the round once your selection count reaches the sequence length, or immediately in Strict Order. You can start a new game at level 1 or retry the failed level unranked with a new sequence.
 - **Practice sandbox.** Turn on **Practice** in setup to drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any game mode and speed preset. Each cleared or missed round pauses on the review board so you can repeat with **Practice Same Level** or return to setup with **Change Level / Mode**. Practice runs are unranked, never update **Stats** or **Daily Challenge**, and save your chosen Practice level in `localStorage`.

@@ -8,6 +8,8 @@ export interface GameModeConfig {
   readonly inputHint: string;
   readonly playback: "sequential" | "simultaneous";
   readonly orderMatters: boolean;
+  readonly inSequencePoints: number;
+  readonly maxStreakMultiplier: number;
 }
 
 export const GAME_MODE_IDS: readonly GameMode[] = [
@@ -26,24 +28,30 @@ export const GAME_MODE_CONFIGS: Record<GameMode, GameModeConfig> = {
     inputHint: "Your turn! Double score when in sequence!",
     playback: "sequential",
     orderMatters: true,
+    inSequencePoints: 2,
+    maxStreakMultiplier: 2,
   },
   reverse: {
     id: "reverse",
     label: "Reverse Recall",
     shortLabel: "Reverse",
-    description: "Tap the sequence in reverse order.",
-    inputHint: "Your turn! Tap in reverse order!",
+    description: "Tap the sequence in reverse order. Exact reverse earns triple points.",
+    inputHint: "Your turn! Triple score in reverse order!",
     playback: "sequential",
     orderMatters: true,
+    inSequencePoints: 3,
+    maxStreakMultiplier: 2,
   },
   strict: {
     id: "strict",
     label: "Strict Order",
     shortLabel: "Strict",
-    description: "Exact order required. One wrong tap ends the run.",
+    description: "Exact order required. One wrong tap ends the run. Streaks reach 2.5x.",
     inputHint: "Your turn! Tap in exact order.",
     playback: "sequential",
     orderMatters: true,
+    inSequencePoints: 2,
+    maxStreakMultiplier: 2.5,
   },
   "spatial-flash": {
     id: "spatial-flash",
@@ -53,6 +61,8 @@ export const GAME_MODE_CONFIGS: Record<GameMode, GameModeConfig> = {
     inputHint: "Your turn! Tap all flashed tiles.",
     playback: "simultaneous",
     orderMatters: false,
+    inSequencePoints: 1,
+    maxStreakMultiplier: 2,
   },
 };
 

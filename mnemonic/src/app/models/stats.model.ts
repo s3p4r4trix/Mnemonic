@@ -23,8 +23,8 @@ export interface PlayerStats {
   readonly recentRuns: readonly RunRecord[];
 }
 
-export interface StatsStoreV2 {
-  readonly version: 2;
+export interface StatsStoreV3 {
+  readonly version: 3;
   readonly byMode: Record<GameMode, PlayerStats>;
 }
 
@@ -40,10 +40,10 @@ export const EMPTY_PLAYER_STATS: PlayerStats = {
   recentRuns: [],
 };
 
-export function createEmptyStatsStore(): StatsStoreV2 {
+export function createEmptyStatsStore(): StatsStoreV3 {
   const byMode = {} as Record<GameMode, PlayerStats>;
   for (const mode of GAME_MODE_IDS) {
     byMode[mode] = EMPTY_PLAYER_STATS;
   }
-  return { version: 2, byMode };
+  return { version: 3, byMode };
 }

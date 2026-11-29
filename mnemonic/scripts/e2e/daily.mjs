@@ -130,7 +130,7 @@ export async function verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir) 
 
   const afterDailyClose = await cdp.eval(`({
     dailyRaw: localStorage.getItem('mnemonic:daily:v1'),
-    classicGames: JSON.parse(localStorage.getItem('mnemonic:stats:v2') || '{}')?.byMode?.classic?.gamesPlayed ?? 0,
+    classicGames: JSON.parse(localStorage.getItem('mnemonic:stats:v3') || '{}')?.byMode?.classic?.gamesPlayed ?? 0,
     mainButtons: [...document.querySelectorAll('app-game button')].map(b => b.textContent.trim()),
     dailyBtnText: document.querySelector('#daily-challenge-button')?.textContent?.trim() || '',
     hasDoneIcon: Boolean(document.querySelector('#daily-challenge-button app-icon[data-icon="calendar-check"] svg')),

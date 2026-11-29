@@ -39,9 +39,9 @@ export type GameState =
 
 export const SPEED_PRESET_STORAGE_KEY = 'mnemonic:speed-preset';
 
-export function streakMultiplier(streak: number): number {
+export function streakMultiplier(streak: number, maxMultiplier = 2): number {
   if (streak <= 1) return 1;
-  return Math.min(2, 1 + 0.25 * (streak - 1));
+  return Math.min(maxMultiplier, 1 + 0.25 * (streak - 1));
 }
 
 @Injectable({
@@ -125,7 +125,9 @@ export class GameService {
   lastRoundMultiplier = signal(1);
   lastRunWasNewBest = signal(false);
   roundOutcomes = signal<readonly RoundOutcome[]>([]);
-  currentMultiplier = computed(() => streakMultiplier(this.streak()));
+  currentMultiplier = computed(() =>
+    streakMultiplier(this.streak(), this.modeConfig().maxStreakMultiplier)
+  );
 
   // Grid Configuration
   gridSize = signal(3); // Initial grid size (3x3)
@@ -465,9 +467,10 @@ export class GameService {
       return;
     }
 
+    const { inSequencePoints, maxStreakMultiplier } = this.modeConfig();
     const nextStreak = isPerfect ? this.streak() + 1 : 0;
-    const multiplier = isPerfect ? streakMultiplier(nextStreak) : 1;
-    const basePoints = inSequenceCount * 2 + notInSequenceCount;
+    const multiplier = isPerfect ? streakMultiplier(nextStreak, maxStreakMultiplier) : 1;
+    const basePoints = inSequenceCount * inSequencePoints + notInSequenceCount;
     const roundPoints = Math.round(basePoints * multiplier);
 
     this.streak.set(nextStreak);

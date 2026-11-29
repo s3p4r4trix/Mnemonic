@@ -230,7 +230,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     await sleep(150);
   }
   const storageSnapshot = await cdp.eval(`({
-    statsV2: localStorage.getItem('mnemonic:stats:v2'),
+    statsV3: localStorage.getItem('mnemonic:stats:v3'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
 
@@ -358,6 +358,8 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   await assertMinTouchTargets(cdp, 'practice-active', ['#end-practice-button']);
 
   await waitForMessage(cdp, 'Your turn');
+  const reverseHint = await cdp.eval(`document.querySelector('.message')?.textContent?.trim() || ''`);
+  assert.match(reverseHint, /Triple score in reverse order!/);
   const activeResponsive = await verifyPracticeActiveResponsive(cdp);
   const seq1 = await cdp.eval(`window.__recordedSeq`);
   assert.equal(seq1.length, 3, `Expected 3 tiles in Practice Lvl 1, got ${JSON.stringify(seq1)}`);
@@ -379,7 +381,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   assert.equal(winReviewState.hasDialog, false, 'Practice win must not open GameOverDialog');
   assert.equal(winReviewState.hits, 3);
   assert.deepEqual(winReviewState.orders, ['1', '2', '3']);
-  assert.match(winReviewState.hud, /LEVEL 1.*GRID 3×3.*SCORE 6.*TILES 3 \/ 3/i);
+  assert.match(winReviewState.hud, /LEVEL 1.*GRID 3×3.*SCORE 9.*TILES 3 \/ 3/i);
   assert.equal(winReviewState.streak, 'Streak 1');
 
   const winReviewResponsive = await verifyPracticeReviewResponsive(
@@ -421,7 +423,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     { hits: missReviewState.hits, missed: missReviewState.missed, wrong: missReviewState.wrong },
     { hits: 2, missed: 1, wrong: 1 }
   );
-  assert.match(missReviewState.hud, /SCORE 6/i);
+  assert.match(missReviewState.hud, /SCORE 9/i);
   assert.equal(missReviewState.hasStreak, false);
 
   const missReviewResponsive = await verifyPracticeReviewResponsive(
@@ -467,13 +469,13 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     hasSetup: Boolean(document.querySelector('.setup-panel')),
     hasBoard: Boolean(document.querySelector('.board-stage')),
     practiceOpen: document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked'),
-    statsV2: localStorage.getItem('mnemonic:stats:v2'),
+    statsV3: localStorage.getItem('mnemonic:stats:v3'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
   assert.equal(afterEndPractice.hasSetup, true);
   assert.equal(afterEndPractice.hasBoard, false);
   assert.equal(afterEndPractice.practiceOpen, 'true');
-  assert.equal(afterEndPractice.statsV2, storageSnapshot.statsV2, 'Practice must not write StatsService storage');
+  assert.equal(afterEndPractice.statsV3, storageSnapshot.statsV3, 'Practice must not write StatsService storage');
   assert.equal(afterEndPractice.dailyV1, storageSnapshot.dailyV1, 'Practice must not write DailyChallengeService storage');
 
   return {

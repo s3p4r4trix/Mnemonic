@@ -49,9 +49,9 @@ export const MODE_BRIEFINGS: Record<BriefingTopicId, ModeBriefing> = {
     rules: [
       'Tiles light up one by one followed by a brief full-pattern flash.',
       'Tap the final tile first and work backward to the opening tile.',
-      'Picking any tile outside the target set ends the run once all selections are placed.',
+      'Tapping all target tiles out of order still clears at 1 point per tile; any wrong tile ends the run.',
     ],
-    scoringNote: 'Exact reverse order earns 2 points per tile and builds up to a 2x streak.',
+    scoringNote: 'Exact reverse order earns 3 points per tile and builds up to a 2x streak.',
   },
   strict: {
     id: 'strict',
@@ -65,7 +65,7 @@ export const MODE_BRIEFINGS: Record<BriefingTopicId, ModeBriefing> = {
       'One wrong or out-of-order tap ends the round and finishes the run right away.',
       'Tune tempo with Relaxed, Normal, or Speed presets before starting.',
     ],
-    scoringNote: 'Every cleared round earns 2 points per tile plus up to a 2x streak multiplier.',
+    scoringNote: 'Every cleared round earns 2 points per tile with up to a 2.5x streak multiplier.',
   },
   'spatial-flash': {
     id: 'spatial-flash',

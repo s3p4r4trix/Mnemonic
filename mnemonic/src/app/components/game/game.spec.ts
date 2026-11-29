@@ -16,7 +16,7 @@ import {
 import { ModeBriefingService } from "../../services/mode-briefing.service";
 import { SoundService } from "../../services/sound.service";
 import { SpanTestService } from "../../services/span-test.service";
-import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2 } from "../../services/stats.service";
+import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3 } from "../../services/stats.service";
 
 describe("GameComponent", () => {
   let fixture: ComponentFixture<GameComponent>;
@@ -29,6 +29,7 @@ describe("GameComponent", () => {
   beforeEach(async () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
@@ -57,6 +58,7 @@ describe("GameComponent", () => {
     jasmine.clock().uninstall();
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
+    localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
