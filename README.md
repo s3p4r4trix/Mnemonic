@@ -12,7 +12,7 @@ Each round plays the target sequence using the active mode and speed preset, the
 After playback finishes, select the tiles that lit up:
 
 - **Game modes.** **Classic** awards 2 points per in-order tile and 1 point per out-of-order tile. **Reverse Recall** scores the sequence in reverse order, awarding 3 points per exact-reverse tile and 1 point per out-of-order tile. **Strict Order** requires exact forward order at 2 points per tile, ends the run on the first wrong tap, and builds streaks up to `2.5x`. **Spatial Flash** scores 1 point per target tile in any order.
-- **Starting state and streaks.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x` (`2.5x` in **Strict Order**).
+- **Starting state, streaks, and 1x Replay.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x` (`2.5x` in **Strict Order**). Ranked runs include a one-time **Replay (1)** lifeline (button or `R` shortcut) usable during input before your first tap; triggering it resets your active streak to `0` and replays the exact sequence, switching to **Replay Used** for the rest of the run (reported in Game Over and as an `R` tag in **Stats** under `mnemonic:stats:v4`). Excluded from **Daily Challenge**, **Practice**, **Span Test**, and unranked **Retry Level**.
 - **Level progression.** Clearing a round increases the level by 1 and adds 1 tile to the sequence. When the sequence length exceeds half of the tiles on the grid, the grid size increases by 1.
 - **Game over.** Picking a tile outside the sequence ends the round once your selection count reaches the sequence length, or immediately in Strict Order. You can start a new game at level 1 or retry the failed level unranked with a new sequence.
 - **Practice sandbox.** Turn on **Practice** in setup to drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any game mode and speed preset. Each cleared or missed round pauses on the review board so you can repeat with **Practice Same Level** or return to setup with **Change Level / Mode**. Practice runs are unranked, never update **Stats** or **Daily Challenge**, and save your chosen Practice level in `localStorage`.
@@ -23,11 +23,11 @@ After playback finishes, select the tiles that lit up:
 ## Repository layout
 
 - `mnemonic/` holds the Angular application, unit tests, and live-browser E2E scripts.
-  - `src/app/services/` holds `GameService` (signals and round state), `DailyChallengeService` (daily challenge history and streaks), `ModeBriefingService` (dismissed first-run briefings), `SoundService` (Web Audio pentatonic tones), `SpanTestService` (diagnostic span history and age bracket preference), and `StatsService` (`localStorage` history per mode).
+  - `src/app/services/` holds `GameService` (signals and round state), `DailyChallengeService` (daily challenge history and streaks), `ModeBriefingService` (dismissed first-run briefings), `SoundService` (Web Audio pentatonic tones), `SpanTestService` (diagnostic span history and age bracket preference), and `StatsService` (`mnemonic:stats:v4` `localStorage` history per ranked mode).
   - `src/app/models/` defines `DailyRunResult`, `GameMode`, `LevelConfig`, `ModeBriefing`, `RunKind`, `SpanTestRecord`, `SpeedPreset`, `Tile`, and stats types.
   - `src/app/utils/daily-rng.ts` provides the seeded PRNG, daily streak calculation, heatmap grid builder, and share text formatting.
   - `src/app/components/` holds `GameComponent`, `SetupPanelComponent`, `GridComponent`, `TileComponent`, `IconComponent`, `GameOverDialogComponent`, `ModeBriefingDialogComponent`, `SpanRoundDialogComponent`, `SpanTestDialogComponent`, and `StatsDialogComponent`.
-  - `scripts/e2e-check.mjs` and `scripts/e2e/` run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
+  - `scripts/e2e-check.mjs` and `scripts/e2e/` (`daily.mjs`, `icons.mjs`, `practice.mjs`, `replay.mjs`, `responsive.mjs`, `span-test.mjs`, `theme.mjs`) run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.
 - [AGENTS.md](AGENTS.md) defines repository rules for coding agents.

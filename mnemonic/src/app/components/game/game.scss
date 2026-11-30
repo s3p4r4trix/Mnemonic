@@ -124,7 +124,8 @@
 }
 
 .game-area.is-practice .board-stage,
-.game-area.is-span-test .board-stage {
+.game-area.is-span-test .board-stage,
+.game-area.has-replay-action .board-stage {
   --board-height-cap: calc(100dvh - 325px);
 }
 
@@ -278,7 +279,8 @@
   .board-stage,
   .game-area.is-practice .board-stage,
   .game-area.is-span-test .board-stage,
-  .game-area.is-practice-review .board-stage {
+  .game-area.is-practice-review .board-stage,
+  .game-area.has-replay-action .board-stage {
     grid-column: 2;
     grid-row: 1 / span 2;
     --board-height-cap: calc(100dvh - 72px);

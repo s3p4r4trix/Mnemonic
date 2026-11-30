@@ -51,6 +51,9 @@
     <p>Level: {{ gameService.currentLevel() }}</p>
     <p>Max cleared span: {{ gameService.maxClearedSpan() }}</p>
     <p>Best streak: {{ gameService.bestRunStreak() }}</p>
+    @if (gameService.runKind() === 'ranked' && !gameService.isUnrankedRetry()) {
+      <p id="game-over-replay-status">Replay lifeline: {{ gameService.usedReplay() ? 'Used' : 'Unused' }}</p>
+    }
     <p>Correctly clicked in sequence: {{ correctlyClickedTilesInSequence() }}</p>
     <p>Correctly clicked not in sequence: {{ correctlyClickedTilesNotInSequence() }}</p>
 

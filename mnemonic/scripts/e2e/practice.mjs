@@ -230,7 +230,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     await sleep(150);
   }
   const storageSnapshot = await cdp.eval(`({
-    statsV3: localStorage.getItem('mnemonic:stats:v3'),
+    statsV4: localStorage.getItem('mnemonic:stats:v4'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
 
@@ -469,13 +469,13 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     hasSetup: Boolean(document.querySelector('.setup-panel')),
     hasBoard: Boolean(document.querySelector('.board-stage')),
     practiceOpen: document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked'),
-    statsV3: localStorage.getItem('mnemonic:stats:v3'),
+    statsV4: localStorage.getItem('mnemonic:stats:v4'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
   assert.equal(afterEndPractice.hasSetup, true);
   assert.equal(afterEndPractice.hasBoard, false);
   assert.equal(afterEndPractice.practiceOpen, 'true');
-  assert.equal(afterEndPractice.statsV3, storageSnapshot.statsV3, 'Practice must not write StatsService storage');
+  assert.equal(afterEndPractice.statsV4, storageSnapshot.statsV4, 'Practice must not write StatsService storage');
   assert.equal(afterEndPractice.dailyV1, storageSnapshot.dailyV1, 'Practice must not write DailyChallengeService storage');
 
   return {

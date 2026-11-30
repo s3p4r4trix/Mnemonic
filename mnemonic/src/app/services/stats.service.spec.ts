@@ -4,6 +4,7 @@ import {
   STATS_STORAGE_KEY,
   STATS_STORAGE_KEY_V2,
   STATS_STORAGE_KEY_V3,
+  STATS_STORAGE_KEY_V4,
   StatsService,
 } from "./stats.service";
 
@@ -12,6 +13,7 @@ describe("StatsService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), StatsService],
     });
@@ -21,6 +23,7 @@ describe("StatsService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
   });
 
   it("should start with empty stats when localStorage has no saved data", () => {
@@ -34,7 +37,7 @@ describe("StatsService", () => {
     expect(service.recentRuns()).toEqual([]);
   });
 
-  it("should record runs, update personal bests, and persist to localStorage", () => {
+  it("should record runs, update personal bests, and persist usedReplay to mnemonic:stats:v4", () => {
     const service = TestBed.inject(StatsService);
 
     const first = service.recordRun({
@@ -44,6 +47,7 @@ describe("StatsService", () => {
       bestStreak: 2,
       inSequenceTiles: 7,
       outOfSequenceTiles: 0,
+      usedReplay: false,
     });
     expect(first.isNewBestScore).toBe(true);
     expect(service.bestScore()).toBe(16);
@@ -52,6 +56,7 @@ describe("StatsService", () => {
     expect(service.bestStreak()).toBe(2);
     expect(service.orderAccuracyPercent()).toBe(100);
     expect(service.recentRuns().length).toBe(1);
+    expect(service.recentRuns()[0].usedReplay).toBeFalse();
 
     const second = service.recordRun({
       score: 10,
@@ -60,6 +65,7 @@ describe("StatsService", () => {
       bestStreak: 1,
       inSequenceTiles: 1,
       outOfSequenceTiles: 2,
+      usedReplay: true,
     });
     expect(second.isNewBestScore).toBe(false);
     expect(service.bestScore()).toBe(16);
@@ -68,6 +74,11 @@ describe("StatsService", () => {
     expect(service.orderAccuracyPercent()).toBe(80);
     expect(service.spatialOnlyPercent()).toBe(20);
     expect(service.recentRuns()[0].score).toBe(10);
+    expect(service.recentRuns()[0].usedReplay).toBeTrue();
+
+    const rawV4 = localStorage.getItem(STATS_STORAGE_KEY_V4);
+    expect(rawV4).not.toBeNull();
+    expect(JSON.parse(rawV4!).version).toBe(4);
   });
 
   it("should cap recentRuns at 10 entries", () => {
@@ -80,43 +91,33 @@ describe("StatsService", () => {
         bestStreak: 1,
         inSequenceTiles: 3,
         outOfSequenceTiles: 0,
+        usedReplay: i % 2 === 0,
       });
     }
     expect(service.recentRuns().length).toBe(10);
     expect(service.recentRuns()[0].score).toBe(60);
+    expect(service.recentRuns()[0].usedReplay).toBeTrue();
     expect(service.recentRuns()[9].score).toBe(15);
+    expect(service.recentRuns()[9].usedReplay).toBeFalse();
   });
 
-  it("should fall back to empty stats when localStorage contains corrupt JSON or unsupported version across v1, v2, and v3", () => {
-    localStorage.setItem(STATS_STORAGE_KEY, "{not-valid-json");
+  it("should fall back to empty stats when mnemonic:stats:v4 contains corrupt JSON or unsupported version", () => {
+    localStorage.setItem(STATS_STORAGE_KEY_V4, "{not-valid-json");
     expect(TestBed.inject(StatsService).gamesPlayed()).toBe(0);
 
     TestBed.resetTestingModule();
-    localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify({ version: 2, bestScore: 99 }));
+    localStorage.setItem(
+      STATS_STORAGE_KEY_V4,
+      JSON.stringify({ version: 3, byMode: { classic: { version: 1, bestScore: 55 } } })
+    );
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), StatsService],
     });
     expect(TestBed.inject(StatsService).bestScore()).toBe(0);
 
     TestBed.resetTestingModule();
-    localStorage.removeItem(STATS_STORAGE_KEY);
-    localStorage.setItem(STATS_STORAGE_KEY_V2, "{not-valid-json");
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), StatsService],
-    });
-    expect(TestBed.inject(StatsService).gamesPlayed()).toBe(0);
-
-    TestBed.resetTestingModule();
-    localStorage.removeItem(STATS_STORAGE_KEY_V2);
-    localStorage.setItem(STATS_STORAGE_KEY_V3, "{not-valid-json");
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), StatsService],
-    });
-    expect(TestBed.inject(StatsService).gamesPlayed()).toBe(0);
-
-    TestBed.resetTestingModule();
     localStorage.setItem(
-      STATS_STORAGE_KEY_V3,
+      STATS_STORAGE_KEY_V4,
       JSON.stringify({ version: 99, byMode: { classic: { version: 1, bestScore: 55 } } })
     );
     TestBed.configureTestingModule({
@@ -125,31 +126,47 @@ describe("StatsService", () => {
     expect(TestBed.inject(StatsService).bestScore()).toBe(0);
   });
 
-  it("should hydrate valid stored stats and sanitize invalid numeric fields on load and recordRun", () => {
+  it("should hydrate valid v4 stats and sanitize invalid numeric fields and usedReplay on load and recordRun", () => {
     localStorage.setItem(
-      STATS_STORAGE_KEY,
+      STATS_STORAGE_KEY_V4,
       JSON.stringify({
-        version: 1,
-        gamesPlayed: 2.9,
-        bestScore: 16,
-        highestLevel: 3,
-        maxMemorySpan: 4,
-        bestStreak: -5,
-        totalInSequenceTiles: 7,
-        totalOutOfSequenceTiles: 3,
-        recentRuns: [
-          {
-            id: "r1",
-            timestamp: 1700000000000,
-            score: 16,
-            level: 3,
-            maxSpan: 4,
-            bestStreak: 2,
-            inSequenceTiles: 7,
-            outOfSequenceTiles: 3,
+        version: 4,
+        byMode: {
+          classic: {
+            version: 1,
+            gamesPlayed: 2.9,
+            bestScore: 16,
+            highestLevel: 3,
+            maxMemorySpan: 4,
+            bestStreak: -5,
+            totalInSequenceTiles: 7,
+            totalOutOfSequenceTiles: 3,
+            recentRuns: [
+              {
+                id: "r1",
+                timestamp: 1700000000000,
+                score: 16,
+                level: 3,
+                maxSpan: 4,
+                bestStreak: 2,
+                inSequenceTiles: 7,
+                outOfSequenceTiles: 3,
+                usedReplay: true,
+              },
+              {
+                id: "r2",
+                timestamp: 1700000000001,
+                score: 6,
+                level: 1,
+                maxSpan: 3,
+                bestStreak: 1,
+                inSequenceTiles: 3,
+                outOfSequenceTiles: 0,
+              },
+              { id: "", timestamp: -1 },
+            ],
           },
-          { id: "", timestamp: -1 },
-        ],
+        },
       })
     );
 
@@ -158,7 +175,9 @@ describe("StatsService", () => {
     expect(service.bestScore()).toBe(16);
     expect(service.bestStreak()).toBe(0);
     expect(service.orderAccuracyPercent()).toBe(70);
-    expect(service.recentRuns().length).toBe(1);
+    expect(service.recentRuns().length).toBe(2);
+    expect(service.recentRuns()[0].usedReplay).toBeTrue();
+    expect(service.recentRuns()[1].usedReplay).toBeFalse();
 
     const fractional = service.recordRun({
       score: 16.8,
@@ -167,6 +186,7 @@ describe("StatsService", () => {
       bestStreak: 0,
       inSequenceTiles: 0,
       outOfSequenceTiles: 0,
+      usedReplay: false,
     });
     expect(fractional.isNewBestScore).toBe(false);
 
@@ -177,14 +197,16 @@ describe("StatsService", () => {
       bestStreak: Number.POSITIVE_INFINITY,
       inSequenceTiles: 0,
       outOfSequenceTiles: 0,
+      usedReplay: false,
     });
     expect(nanRun.isNewBestScore).toBe(false);
     expect(service.bestScore()).toBe(16);
   });
 
-  it("should reset stats and remove v1, v2, and v3 localStorage entries", () => {
+  it("should reset stats and remove v1, v2, v3, and v4 localStorage entries", () => {
     localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify({ version: 1, bestScore: 10 }));
     localStorage.setItem(STATS_STORAGE_KEY_V2, JSON.stringify({ version: 2, byMode: {} }));
+    localStorage.setItem(STATS_STORAGE_KEY_V3, JSON.stringify({ version: 3, byMode: {} }));
     const service = TestBed.inject(StatsService);
     service.recordRun({
       score: 20,
@@ -193,6 +215,7 @@ describe("StatsService", () => {
       bestStreak: 3,
       inSequenceTiles: 10,
       outOfSequenceTiles: 0,
+      usedReplay: false,
     });
 
     service.resetStats();
@@ -202,9 +225,10 @@ describe("StatsService", () => {
     expect(localStorage.getItem(STATS_STORAGE_KEY)).toBeNull();
     expect(localStorage.getItem(STATS_STORAGE_KEY_V2)).toBeNull();
     expect(localStorage.getItem(STATS_STORAGE_KEY_V3)).toBeNull();
+    expect(localStorage.getItem(STATS_STORAGE_KEY_V4)).toBeNull();
   });
 
-  it("should migrate v1 stats into classic mode and keep other modes empty", () => {
+  it("should start all 4 modes clean without migrating v1, v2, or v3 stats into v4", () => {
     localStorage.setItem(
       STATS_STORAGE_KEY,
       JSON.stringify({
@@ -219,161 +243,41 @@ describe("StatsService", () => {
         recentRuns: [],
       })
     );
-
-    const service = TestBed.inject(StatsService);
-    expect(service.statsForMode("classic")().bestScore).toBe(42);
-    expect(service.statsForMode("classic")().gamesPlayed).toBe(4);
-    expect(service.statsForMode("reverse")().gamesPlayed).toBe(0);
-    expect(localStorage.getItem(STATS_STORAGE_KEY_V3)).not.toBeNull();
-  });
-
-  it("should migrate v2 stats to v3 preserving classic and spatial-flash while resetting reverse and strict", () => {
     localStorage.setItem(
       STATS_STORAGE_KEY_V2,
       JSON.stringify({
         version: 2,
         byMode: {
-          classic: {
-            version: 1,
-            gamesPlayed: 3,
-            bestScore: 31,
-            highestLevel: 3,
-            maxMemorySpan: 5,
-            bestStreak: 3,
-            totalInSequenceTiles: 12,
-            totalOutOfSequenceTiles: 0,
-            recentRuns: [],
-          },
-          reverse: {
-            version: 1,
-            gamesPlayed: 5,
-            bestScore: 52,
-            highestLevel: 4,
-            maxMemorySpan: 6,
-            bestStreak: 4,
-            totalInSequenceTiles: 18,
-            totalOutOfSequenceTiles: 2,
-            recentRuns: [
-              {
-                id: "rev-old",
-                timestamp: 1700000000000,
-                score: 52,
-                level: 4,
-                maxSpan: 6,
-                bestStreak: 4,
-                inSequenceTiles: 18,
-                outOfSequenceTiles: 0,
-              },
-            ],
-          },
-          strict: {
-            version: 1,
-            gamesPlayed: 2,
-            bestScore: 28,
-            highestLevel: 3,
-            maxMemorySpan: 4,
-            bestStreak: 2,
-            totalInSequenceTiles: 7,
-            totalOutOfSequenceTiles: 0,
-            recentRuns: [],
-          },
-          "spatial-flash": {
-            version: 1,
-            gamesPlayed: 2,
-            bestScore: 15,
-            highestLevel: 3,
-            maxMemorySpan: 5,
-            bestStreak: 2,
-            totalInSequenceTiles: 0,
-            totalOutOfSequenceTiles: 9,
-            recentRuns: [],
-          },
+          classic: { version: 1, gamesPlayed: 3, bestScore: 31, highestLevel: 3, maxMemorySpan: 5, bestStreak: 3, totalInSequenceTiles: 12, totalOutOfSequenceTiles: 0, recentRuns: [] },
         },
       })
     );
-
-    const service = TestBed.inject(StatsService);
-    const classicStats = service.statsForMode("classic")();
-    expect(classicStats.gamesPlayed).toBe(3);
-    expect(classicStats.bestScore).toBe(31);
-    expect(classicStats.highestLevel).toBe(3);
-    expect(classicStats.maxMemorySpan).toBe(5);
-    expect(classicStats.bestStreak).toBe(3);
-    expect(classicStats.totalInSequenceTiles).toBe(12);
-    expect(classicStats.totalOutOfSequenceTiles).toBe(0);
-
-    const flashStats = service.statsForMode("spatial-flash")();
-    expect(flashStats.gamesPlayed).toBe(2);
-    expect(flashStats.bestScore).toBe(15);
-    expect(flashStats.totalOutOfSequenceTiles).toBe(9);
-
-    expect(service.statsForMode("reverse")().gamesPlayed).toBe(0);
-    expect(service.statsForMode("reverse")().bestScore).toBe(0);
-    expect(service.statsForMode("reverse")().recentRuns).toEqual([]);
-    expect(service.statsForMode("strict")().gamesPlayed).toBe(0);
-    expect(service.statsForMode("strict")().bestScore).toBe(0);
-
-    const rawV3 = localStorage.getItem(STATS_STORAGE_KEY_V3);
-    expect(rawV3).not.toBeNull();
-    expect(JSON.parse(rawV3!).version).toBe(3);
-
-    // Record a post-migration Reverse run and reload with stale v2 still in storage
-    service.recordRun(
-      { score: 9, level: 1, maxSpan: 3, bestStreak: 1, inSequenceTiles: 3, outOfSequenceTiles: 0 },
-      "reverse"
-    );
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), StatsService],
-    });
-    const reloaded = TestBed.inject(StatsService);
-    expect(reloaded.statsForMode("reverse")().bestScore).toBe(9);
-    expect(reloaded.statsForMode("classic")().bestScore).toBe(31);
-  });
-
-  it("should persist empty v3 store when v2 only contained reverse and strict runs", () => {
     localStorage.setItem(
-      STATS_STORAGE_KEY_V2,
+      STATS_STORAGE_KEY_V3,
       JSON.stringify({
-        version: 2,
+        version: 3,
         byMode: {
-          reverse: {
-            version: 1,
-            gamesPlayed: 1,
-            bestScore: 6,
-            highestLevel: 1,
-            maxMemorySpan: 3,
-            bestStreak: 1,
-            totalInSequenceTiles: 3,
-            totalOutOfSequenceTiles: 0,
-            recentRuns: [],
-          },
-          strict: {
-            version: 1,
-            gamesPlayed: 1,
-            bestScore: 6,
-            highestLevel: 1,
-            maxMemorySpan: 3,
-            bestStreak: 1,
-            totalInSequenceTiles: 3,
-            totalOutOfSequenceTiles: 0,
-            recentRuns: [],
-          },
+          classic: { version: 1, gamesPlayed: 5, bestScore: 55, highestLevel: 5, maxMemorySpan: 7, bestStreak: 4, totalInSequenceTiles: 20, totalOutOfSequenceTiles: 0, recentRuns: [] },
+          reverse: { version: 1, gamesPlayed: 2, bestScore: 27, highestLevel: 3, maxMemorySpan: 5, bestStreak: 2, totalInSequenceTiles: 9, totalOutOfSequenceTiles: 0, recentRuns: [] },
+          strict: { version: 1, gamesPlayed: 2, bestScore: 28, highestLevel: 3, maxMemorySpan: 4, bestStreak: 2, totalInSequenceTiles: 7, totalOutOfSequenceTiles: 0, recentRuns: [] },
+          "spatial-flash": { version: 1, gamesPlayed: 2, bestScore: 15, highestLevel: 3, maxMemorySpan: 5, bestStreak: 2, totalInSequenceTiles: 0, totalOutOfSequenceTiles: 9, recentRuns: [] },
         },
       })
     );
 
     const service = TestBed.inject(StatsService);
+    expect(service.statsForMode("classic")().gamesPlayed).toBe(0);
     expect(service.statsForMode("reverse")().gamesPlayed).toBe(0);
     expect(service.statsForMode("strict")().gamesPlayed).toBe(0);
-    expect(localStorage.getItem(STATS_STORAGE_KEY_V3)).not.toBeNull();
+    expect(service.statsForMode("spatial-flash")().gamesPlayed).toBe(0);
+    expect(localStorage.getItem(STATS_STORAGE_KEY_V4)).toBeNull();
   });
 
-  it("should prefer v3 stats over stale v2 stats when both exist", () => {
+  it("should prefer v4 stats over stale v3 stats when both exist", () => {
     localStorage.setItem(
-      STATS_STORAGE_KEY_V2,
+      STATS_STORAGE_KEY_V3,
       JSON.stringify({
-        version: 2,
+        version: 3,
         byMode: {
           classic: {
             version: 1,
@@ -390,9 +294,9 @@ describe("StatsService", () => {
       })
     );
     localStorage.setItem(
-      STATS_STORAGE_KEY_V3,
+      STATS_STORAGE_KEY_V4,
       JSON.stringify({
-        version: 3,
+        version: 4,
         byMode: {
           classic: {
             version: 1,
@@ -428,11 +332,11 @@ describe("StatsService", () => {
   it("should partition recorded runs and resets by mode", () => {
     const service = TestBed.inject(StatsService);
     service.recordRun(
-      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0 },
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false },
       "classic"
     );
     service.recordRun(
-      { score: 24, level: 3, maxSpan: 4, bestStreak: 2, inSequenceTiles: 8, outOfSequenceTiles: 0 },
+      { score: 24, level: 3, maxSpan: 4, bestStreak: 2, inSequenceTiles: 8, outOfSequenceTiles: 0, usedReplay: true },
       "reverse"
     );
 

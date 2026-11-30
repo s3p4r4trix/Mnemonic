@@ -261,7 +261,13 @@
               @for (run of selectedStats().recentRuns; track run.id) {
                 <tr>
                   <td class="run-date">{{ run.timestamp | date: 'MMM d, HH:mm' }}</td>
-                  <td class="run-score">{{ run.score }}</td>
+                  <td class="run-score">
+                    {{ run.score }}
+                    @if (run.usedReplay) {
+                      <span class="replay-tag" aria-hidden="true" title="Used 1x sequence replay">R</span>
+                      <span class="sr-only"> (replay used)</span>
+                    }
+                  </td>
                   <td>{{ run.level }}</td>
                   <td>{{ run.maxSpan }}</td>
                   <td>{{ runOrderPercent(run) }}</td>

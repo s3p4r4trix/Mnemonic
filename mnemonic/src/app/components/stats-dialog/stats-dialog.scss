@@ -276,6 +276,20 @@
 
 .run-score {
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.replay-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.3;
+  vertical-align: middle;
+  background: var(--game-accent-bg);
+  color: var(--game-accent-text);
 }
 
 .stats-dialog-actions,

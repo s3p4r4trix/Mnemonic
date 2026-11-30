@@ -5,12 +5,13 @@ import {
   EMPTY_PLAYER_STATS,
   PlayerStats,
   RunRecord,
-  StatsStoreV3,
+  StatsStoreV4,
 } from "../models/stats.model";
 
 export const STATS_STORAGE_KEY = "mnemonic:stats:v1";
 export const STATS_STORAGE_KEY_V2 = "mnemonic:stats:v2";
 export const STATS_STORAGE_KEY_V3 = "mnemonic:stats:v3";
+export const STATS_STORAGE_KEY_V4 = "mnemonic:stats:v4";
 const MAX_RECENT_RUNS = 10;
 
 export type NewRunInput = Omit<RunRecord, "id" | "timestamp">;
@@ -20,7 +21,7 @@ export type NewRunInput = Omit<RunRecord, "id" | "timestamp">;
 })
 export class StatsService {
   readonly activeMode = signal<GameMode>("classic");
-  readonly #store = signal<StatsStoreV3>(this.#loadStore());
+  readonly #store = signal<StatsStoreV4>(this.#loadStore());
 
   readonly stats = computed(() => this.#store().byMode[this.activeMode()]);
 
@@ -68,6 +69,7 @@ export class StatsService {
       bestStreak: this.#nonNegInt(input.bestStreak),
       inSequenceTiles: this.#nonNegInt(input.inSequenceTiles),
       outOfSequenceTiles: this.#nonNegInt(input.outOfSequenceTiles),
+      usedReplay: Boolean(input.usedReplay),
     };
 
     const nextModeStats: PlayerStats = {
@@ -82,8 +84,8 @@ export class StatsService {
       recentRuns: [record, ...prev.recentRuns].slice(0, MAX_RECENT_RUNS),
     };
 
-    const nextStore: StatsStoreV3 = {
-      version: 3,
+    const nextStore: StatsStoreV4 = {
+      version: 4,
       byMode: {
         ...store.byMode,
         [mode]: nextModeStats,
@@ -100,6 +102,7 @@ export class StatsService {
       this.#store.set(createEmptyStatsStore());
       try {
         if (typeof localStorage !== "undefined") {
+          localStorage.removeItem(STATS_STORAGE_KEY_V4);
           localStorage.removeItem(STATS_STORAGE_KEY_V3);
           localStorage.removeItem(STATS_STORAGE_KEY_V2);
           localStorage.removeItem(STATS_STORAGE_KEY);
@@ -111,8 +114,8 @@ export class StatsService {
     }
 
     const store = this.#store();
-    const nextStore: StatsStoreV3 = {
-      version: 3,
+    const nextStore: StatsStoreV4 = {
+      version: 4,
       byMode: {
         ...store.byMode,
         [mode]: EMPTY_PLAYER_STATS,
@@ -122,49 +125,13 @@ export class StatsService {
     this.#saveStore(nextStore);
   }
 
-  #loadStore(): StatsStoreV3 {
+  #loadStore(): StatsStoreV4 {
     try {
       if (typeof localStorage === "undefined") return createEmptyStatsStore();
 
-      const rawV3 = localStorage.getItem(STATS_STORAGE_KEY_V3);
-      if (rawV3) {
-        return this.#parseStore(JSON.parse(rawV3), 3);
-      }
-
-      const rawV2 = localStorage.getItem(STATS_STORAGE_KEY_V2);
-      if (rawV2) {
-        const v2Store = this.#parseStore(JSON.parse(rawV2), 2);
-        const migrated: StatsStoreV3 = {
-          version: 3,
-          byMode: {
-            ...createEmptyStatsStore().byMode,
-            classic: v2Store.byMode.classic,
-            "spatial-flash": v2Store.byMode["spatial-flash"],
-          },
-        };
-        const hadAnyV2Stats = GAME_MODE_IDS.some(
-          m => v2Store.byMode[m].gamesPlayed > 0 || v2Store.byMode[m].bestScore > 0
-        );
-        if (hadAnyV2Stats) {
-          this.#saveStore(migrated);
-        }
-        return migrated;
-      }
-
-      const rawV1 = localStorage.getItem(STATS_STORAGE_KEY);
-      if (rawV1) {
-        const classic = this.#parseStatsV1(JSON.parse(rawV1));
-        const migrated: StatsStoreV3 = {
-          version: 3,
-          byMode: {
-            ...createEmptyStatsStore().byMode,
-            classic,
-          },
-        };
-        if (classic.gamesPlayed > 0 || classic.bestScore > 0) {
-          this.#saveStore(migrated);
-        }
-        return migrated;
+      const rawV4 = localStorage.getItem(STATS_STORAGE_KEY_V4);
+      if (rawV4) {
+        return this.#parseStore(JSON.parse(rawV4));
       }
 
       return createEmptyStatsStore();
@@ -173,10 +140,10 @@ export class StatsService {
     }
   }
 
-  #parseStore(value: unknown, expectedVersion: 2 | 3): StatsStoreV3 {
+  #parseStore(value: unknown): StatsStoreV4 {
     if (!value || typeof value !== "object") return createEmptyStatsStore();
     const obj = value as Record<string, unknown>;
-    if (obj["version"] !== expectedVersion) return createEmptyStatsStore();
+    if (obj["version"] !== 4) return createEmptyStatsStore();
     const rawByMode = obj["byMode"];
     if (!rawByMode || typeof rawByMode !== "object") return createEmptyStatsStore();
 
@@ -185,7 +152,7 @@ export class StatsService {
     for (const mode of GAME_MODE_IDS) {
       byMode[mode] = this.#parseStatsV1(modeMap[mode]);
     }
-    return { version: 3, byMode };
+    return { version: 4, byMode };
   }
 
   #parseStatsV1(value: unknown): PlayerStats {
@@ -231,6 +198,7 @@ export class StatsService {
       bestStreak: this.#nonNegInt(obj["bestStreak"]),
       inSequenceTiles: this.#nonNegInt(obj["inSequenceTiles"]),
       outOfSequenceTiles: this.#nonNegInt(obj["outOfSequenceTiles"]),
+      usedReplay: obj["usedReplay"] === true,
     };
   }
 
@@ -239,10 +207,10 @@ export class StatsService {
     return Math.floor(value);
   }
 
-  #saveStore(store: StatsStoreV3): void {
+  #saveStore(store: StatsStoreV4): void {
     try {
       if (typeof localStorage !== "undefined") {
-        localStorage.setItem(STATS_STORAGE_KEY_V3, JSON.stringify(store));
+        localStorage.setItem(STATS_STORAGE_KEY_V4, JSON.stringify(store));
       }
     } catch {
       // Ignore storage quota / privacy mode errors
