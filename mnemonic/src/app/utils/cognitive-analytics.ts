@@ -1,6 +1,7 @@
 import { RunRecord } from '../models/stats.model';
 
 export const ROLLING_MEDIAN_WINDOW = 5;
+export const DENSE_MARKER_THRESHOLD = 20;
 
 const CHART_W = 320;
 const CHART_H = 116;
@@ -22,6 +23,10 @@ export interface ChartTick {
   readonly pos: number;
 }
 
+export interface XAxisTick extends ChartTick {
+  readonly anchor: 'start' | 'middle' | 'end';
+}
+
 export interface ChartPlotPoint {
   readonly runNumber: number;
   readonly x: number;
@@ -34,14 +39,18 @@ export interface CognitiveProgressPlot {
   readonly timedRunCount: number;
   readonly trend: readonly CognitiveTrendPoint[];
   readonly points: readonly ChartPlotPoint[];
+  readonly spanMarkers: readonly ChartPlotPoint[];
+  readonly paceMarkers: readonly ChartPlotPoint[];
   readonly gridPath: string;
   readonly spanLinePath: string | null;
   readonly paceLinePath: string | null;
   readonly spanYTicks: readonly ChartTick[];
   readonly paceYTicks: readonly ChartTick[];
-  readonly xLabels: readonly ChartTick[];
+  readonly xLabels: readonly XAxisTick[];
   readonly latestMedianSpan: number | null;
   readonly latestMedianRecallMs: number | null;
+  readonly baselineMedianSpan: number | null;
+  readonly baselineMedianRecallMs: number | null;
 }
 
 /**
@@ -136,6 +145,8 @@ export function buildCognitiveProgressPlot(
       timedRunCount: 0,
       trend,
       points: [],
+      spanMarkers: [],
+      paceMarkers: [],
       gridPath,
       spanLinePath: null,
       paceLinePath: null,
@@ -144,13 +155,15 @@ export function buildCognitiveProgressPlot(
       xLabels: [],
       latestMedianSpan: null,
       latestMedianRecallMs: null,
+      baselineMedianSpan: null,
+      baselineMedianRecallMs: null,
     };
   }
 
   const spanValues = trend.map(t => t.rollingMedianSpan);
   const rawMinSpan = Math.min(...spanValues);
   const rawMaxSpan = Math.max(...spanValues);
-  let minSpanDomain =
+  const minSpanDomain =
     rawMinSpan === rawMaxSpan
       ? Math.max(0, Math.floor(rawMinSpan) - 1)
       : Math.max(0, Math.floor(rawMinSpan));
@@ -233,25 +246,44 @@ export function buildCognitiveProgressPlot(
       ? pacePoints.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.paceY}`).join(' ')
       : null;
 
-  const xLabels: ChartTick[] = [];
+  const spanMarkers: readonly ChartPlotPoint[] =
+    runCount > DENSE_MARKER_THRESHOLD ? [points[runCount - 1]] : points;
+  const paceMarkers: readonly ChartPlotPoint[] =
+    timedRunCount < 2
+      ? []
+      : timedRunCount > DENSE_MARKER_THRESHOLD
+        ? [pacePoints[pacePoints.length - 1]]
+        : pacePoints;
+
+  const xLabels: XAxisTick[] = [];
   if (runCount >= 2) {
-    xLabels.push({ label: '#1', pos: points[0].x });
+    xLabels.push({ label: '#1', pos: points[0].x, anchor: 'start' });
     if (runCount >= 3) {
       const midIdx = Math.floor((runCount - 1) / 2);
-      xLabels.push({ label: `#${midIdx + 1}`, pos: points[midIdx].x });
+      xLabels.push({ label: `#${midIdx + 1}`, pos: points[midIdx].x, anchor: 'middle' });
     }
-    xLabels.push({ label: `#${runCount}`, pos: points[runCount - 1].x });
+    xLabels.push({ label: `#${runCount}`, pos: points[runCount - 1].x, anchor: 'end' });
   }
 
   const latestMedianSpan = trend[runCount - 1].rollingMedianSpan;
   const latestMedianRecallMs =
     timedTrend.length > 0 ? timedTrend[timedTrend.length - 1].rollingMedianRecallMs : null;
 
+  const baselineMedianSpan = median(trend.map(t => t.maxSpan));
+  const rawTimedValues = trend
+    .map(t => t.recallMsPerTile)
+    .filter((v): v is number => v !== null && Number.isFinite(v) && v > 0);
+  const rawBaselinePace = median(rawTimedValues);
+  const baselineMedianRecallMs =
+    rawBaselinePace !== null ? Math.round(rawBaselinePace) : null;
+
   return {
     runCount,
     timedRunCount,
     trend,
     points,
+    spanMarkers,
+    paceMarkers,
     gridPath,
     spanLinePath,
     paceLinePath,
@@ -260,5 +292,7 @@ export function buildCognitiveProgressPlot(
     xLabels,
     latestMedianSpan,
     latestMedianRecallMs,
+    baselineMedianSpan,
+    baselineMedianRecallMs,
   };
 }

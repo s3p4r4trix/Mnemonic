@@ -96,29 +96,29 @@ describe("StatsService", () => {
     expect(JSON.parse(rawV6!).version).toBe(6);
   });
 
-  it("should cap recentRuns at 20 entries", () => {
+  it("should cap recentRuns at 100 entries", () => {
     const service = TestBed.inject(StatsService);
-    expect(MAX_RECENT_RUNS).toBe(20);
-    for (let i = 1; i <= 24; i++) {
+    expect(MAX_RECENT_RUNS).toBe(100);
+    for (let i = 1; i <= 105; i++) {
       service.recordRun({
         score: i * 5,
         level: i,
-        maxSpan: i + 2,
+        maxSpan: (i % 6) + 3,
         bestStreak: 1,
         inSequenceTiles: 3,
         outOfSequenceTiles: 0,
         usedReplay: i % 2 === 0,
         usedDecoys: i % 3 === 0,
-        recallMsPerTile: 400 + i * 10,
+        recallMsPerTile: 400 + i * 5,
       });
     }
-    expect(service.recentRuns().length).toBe(20);
-    expect(service.recentRuns()[0].score).toBe(120);
-    expect(service.recentRuns()[0].usedReplay).toBeTrue();
+    expect(service.recentRuns().length).toBe(100);
+    expect(service.recentRuns()[0].score).toBe(525);
+    expect(service.recentRuns()[0].usedReplay).toBeFalse();
     expect(service.recentRuns()[0].usedDecoys).toBeTrue();
-    expect(service.recentRuns()[0].recallMsPerTile).toBe(640);
-    expect(service.recentRuns()[19].score).toBe(25);
-    expect(service.recentRuns()[19].recallMsPerTile).toBe(450);
+    expect(service.recentRuns()[0].recallMsPerTile).toBe(925);
+    expect(service.recentRuns()[99].score).toBe(30);
+    expect(service.recentRuns()[99].recallMsPerTile).toBe(430);
   });
 
   it("should fall back to empty stats when mnemonic:stats:v6 contains corrupt JSON or unsupported version", () => {

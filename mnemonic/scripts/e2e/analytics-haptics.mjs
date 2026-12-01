@@ -430,6 +430,119 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
   await sleep(250);
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
+
+  // 5. Seed 100 progressive Classic runs, play 1 live run (101st stays capped at 100), and verify 100-run chart
+  await cdp.eval(`(() => {
+    const now = Date.now();
+    const runs = [];
+    for (let i = 100; i >= 1; i--) {
+      // Chronological run i (1 = oldest, 100 = newest): gradual span gain & faster recall pace
+      const progress = (i - 1) / 99;
+      const wave = (i % 5 === 0 ? 1 : i % 4 === 0 ? -1 : 0);
+      const maxSpan = Math.max(3, Math.min(8, Math.round(3 + progress * 4 + wave * 0.6)));
+      const recallMsPerTile = Math.max(380, Math.round(780 - progress * 320 + ((i % 3) - 1) * 28));
+      runs.push({
+        id: 'seed-' + i,
+        timestamp: now - (101 - i) * 3600_000,
+        score: maxSpan * 8,
+        level: Math.max(2, maxSpan - 1),
+        maxSpan,
+        bestStreak: Math.max(1, maxSpan - 2),
+        inSequenceTiles: maxSpan * 2,
+        outOfSequenceTiles: 1,
+        usedReplay: i % 9 === 0,
+        usedDecoys: i % 4 === 0,
+        recallMsPerTile,
+      });
+    }
+    const store = {
+      version: 6,
+      byMode: {
+        classic: {
+          version: 1,
+          gamesPlayed: 100,
+          bestScore: 64,
+          highestLevel: 7,
+          maxMemorySpan: 8,
+          bestStreak: 6,
+          totalInSequenceTiles: 1000,
+          totalOutOfSequenceTiles: 100,
+          recentRuns: runs,
+        },
+        reverse: { version: 1, gamesPlayed: 0, bestScore: 0, highestLevel: 0, maxMemorySpan: 0, bestStreak: 0, totalInSequenceTiles: 0, totalOutOfSequenceTiles: 0, recentRuns: [] },
+        strict: { version: 1, gamesPlayed: 0, bestScore: 0, highestLevel: 0, maxMemorySpan: 0, bestStreak: 0, totalInSequenceTiles: 0, totalOutOfSequenceTiles: 0, recentRuns: [] },
+        'spatial-flash': { version: 1, gamesPlayed: 0, bestScore: 0, highestLevel: 0, maxMemorySpan: 0, bestStreak: 0, totalInSequenceTiles: 0, totalOutOfSequenceTiles: 0, recentRuns: [] },
+      },
+    };
+    localStorage.setItem('mnemonic:stats:v6', JSON.stringify(store));
+  })()`);
+  await reloadAndWait(cdp, '#haptics-toggle-button');
+  await ensureLightThemeAndClassicSpeed(cdp);
+
+  await playRankedClassicClearLvl1FailLvl2(cdp);
+  const cappedV6 = await cdp.eval(`JSON.parse(localStorage.getItem('mnemonic:stats:v6') || '{}')`);
+  assert.equal(cappedV6.byMode?.classic?.gamesPlayed, 101);
+  assert.equal(cappedV6.byMode?.classic?.recentRuns?.length, 100, 'recentRuns must cap at 100');
+
+  await cdp.eval(`document.querySelector('#stats-button')?.click()`);
+  await sleep(250);
+
+  const chart100Probe = await cdp.eval(`(() => {
+    const svg = document.querySelector('app-progress-chart svg.chart-svg');
+    const paths = [...(svg?.querySelectorAll('path') || [])];
+    const xTexts = [...(svg?.querySelectorAll('text[y="108"]') || [])].map((t) => ({
+      text: t.textContent.trim(),
+      anchor: t.getAttribute('text-anchor'),
+    }));
+    return {
+      spanPoints: svg?.querySelectorAll('.chart-span-point').length ?? 0,
+      pacePoints: svg?.querySelectorAll('.chart-pace-point').length ?? 0,
+      emptyPaths: paths.filter((p) => !(p.getAttribute('d') || '').trim()).length,
+      xTexts,
+      caption: document.querySelector('app-progress-chart .chart-caption')?.textContent?.replace(/\\s+/g, ' ').trim() || '',
+    };
+  })()`);
+  assert.equal(chart100Probe.spanPoints, 1, '100-run chart should render endpoint-only span marker');
+  assert.equal(chart100Probe.pacePoints, 1, '100-run chart should render endpoint-only pace marker');
+  assert.equal(chart100Probe.emptyPaths, 0);
+  assert.deepEqual(chart100Probe.xTexts, [
+    { text: '#1', anchor: 'start' },
+    { text: '#50', anchor: 'middle' },
+    { text: '#100', anchor: 'end' },
+  ]);
+  assert.match(chart100Probe.caption, /5-run median span: .+ · recall pace: \d+ ms\/tile\s+Base \(100 runs\): span /);
+
+  const light100Contrast = await verifyProgressChartContrast(cdp, 'light-100');
+  const light100Viewports = await verifyModalAcrossViewports(
+    cdp,
+    'app-stats-dialog',
+    screenshotsDir,
+    '34_analytics_100runs_light'
+  );
+
+  await cdp.eval(
+    `[...document.querySelectorAll('app-stats-dialog button')].find((b) => b.textContent.trim() === 'Close')?.click()`
+  );
+  await sleep(250);
+  await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+  await sleep(350);
+  await cdp.eval(`document.querySelector('#stats-button')?.click()`);
+  await sleep(250);
+
+  const dark100Contrast = await verifyProgressChartContrast(cdp, 'dark-100');
+  const dark100Viewports = await verifyModalAcrossViewports(
+    cdp,
+    'app-stats-dialog',
+    screenshotsDir,
+    '35_analytics_100runs_dark'
+  );
+
+  await cdp.eval(
+    `[...document.querySelectorAll('app-stats-dialog button')].find((b) => b.textContent.trim() === 'Close')?.click()`
+  );
+  await sleep(250);
+  await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+  await sleep(350);
   await cdp.eval(`(() => {
     localStorage.removeItem('mnemonic:stats:v5');
     localStorage.removeItem('mnemonic:stats:v6');
@@ -442,9 +555,14 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
     hapticsPatternsVerified: true,
     v5ToV6Migrated: true,
     chartCaption: chartProbe.caption,
+    chart100Caption: chart100Probe.caption,
     lightChartContrast,
     darkChartContrast,
     lightChartViewports,
     darkChartViewports,
+    light100Contrast,
+    dark100Contrast,
+    light100Viewports,
+    dark100Viewports,
   };
 }

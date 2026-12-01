@@ -46,10 +46,12 @@
         <text class="chart-axis-text chart-axis-pace" x="284" [attr.y]="tick.pos + 3" text-anchor="start">{{ tick.label }}</text>
       }
       @for (lbl of p.xLabels; track lbl.label) {
-        <text class="chart-axis-text" [attr.x]="lbl.pos" y="108" text-anchor="middle">{{ lbl.label }}</text>
+        <text class="chart-axis-text" [attr.x]="lbl.pos" y="108" [attr.text-anchor]="lbl.anchor">{{ lbl.label }}</text>
       }
-      @for (pt of p.points; track pt.runNumber) {
+      @for (pt of p.spanMarkers; track pt.runNumber) {
         <circle class="chart-span-point" [attr.cx]="pt.x" [attr.cy]="pt.spanY" r="3" />
+      }
+      @for (pt of p.paceMarkers; track pt.runNumber) {
         @if (pt.paceY !== null) {
           <circle class="chart-pace-point" [attr.cx]="pt.x" [attr.cy]="pt.paceY" r="3.2" />
         }
@@ -60,6 +62,11 @@
       <span>
         5-run median span: {{ formatSpan(p.latestMedianSpan) }}@if (p.timedRunCount >= 2 && p.latestMedianRecallMs !== null) { &middot; recall pace: {{ p.latestMedianRecallMs }} ms/tile}@else if (p.timedRunCount === 1 && p.latestMedianRecallMs !== null) { &middot; baseline pace: {{ p.latestMedianRecallMs }} ms/tile (1 more timed run to plot pace)}@else { &middot; play 2 timed runs to plot recall pace}
       </span>
+      @if (p.runCount > 5 && p.baselineMedianSpan !== null) {
+        <span class="chart-baseline">
+          Base ({{ p.runCount }} runs): span {{ formatSpan(p.baselineMedianSpan) }}@if (p.timedRunCount >= 2 && p.baselineMedianRecallMs !== null) { &middot; {{ p.baselineMedianRecallMs }} ms/tile}
+        </span>
+      }
     </figcaption>
   </figure>
 }

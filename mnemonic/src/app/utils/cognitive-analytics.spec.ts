@@ -101,4 +101,29 @@ describe('cognitive-analytics', () => {
     expect(plot.gridPath.length).toBeGreaterThan(0);
     expect(plot.xLabels.map(l => l.label)).toEqual(['#1', '#2']);
   });
+
+  it('computes 100-run longitudinal baseline and uses endpoint-only markers above 20 runs', () => {
+    // Newest-first: runs 51..100 have span 6 & pace 500; runs 1..50 have span 4 & pace 700
+    const newestFirst: RunRecord[] = [];
+    for (let r = 100; r >= 1; r--) {
+      newestFirst.push(makeRun(r, r > 50 ? 6 : 4, r > 50 ? 500 : 700));
+    }
+
+    const plot = buildCognitiveProgressPlot(newestFirst);
+    expect(plot.runCount).toBe(100);
+    expect(plot.timedRunCount).toBe(100);
+    expect(plot.latestMedianSpan).toBe(6);
+    expect(plot.latestMedianRecallMs).toBe(500);
+    expect(plot.baselineMedianSpan).toBe(5);
+    expect(plot.baselineMedianRecallMs).toBe(600);
+    expect(plot.spanMarkers.length).toBe(1);
+    expect(plot.spanMarkers[0].runNumber).toBe(100);
+    expect(plot.paceMarkers.length).toBe(1);
+    expect(plot.paceMarkers[0].runNumber).toBe(100);
+    expect(plot.xLabels.map(l => [l.label, l.anchor])).toEqual([
+      ['#1', 'start'],
+      ['#50', 'middle'],
+      ['#100', 'end'],
+    ]);
+  });
 });

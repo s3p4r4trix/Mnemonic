@@ -14,7 +14,7 @@ export const STATS_STORAGE_KEY_V3 = 'mnemonic:stats:v3';
 export const STATS_STORAGE_KEY_V4 = 'mnemonic:stats:v4';
 export const STATS_STORAGE_KEY_V5 = 'mnemonic:stats:v5';
 export const STATS_STORAGE_KEY_V6 = 'mnemonic:stats:v6';
-export const MAX_RECENT_RUNS = 20;
+export const MAX_RECENT_RUNS = 100;
 
 export type NewRunInput = Omit<RunRecord, 'id' | 'timestamp' | 'recallMsPerTile'> & {
   readonly recallMsPerTile?: number | null;

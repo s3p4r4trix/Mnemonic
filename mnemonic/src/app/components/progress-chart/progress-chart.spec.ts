@@ -106,4 +106,21 @@ describe('ProgressChartComponent', () => {
     expect(svg.querySelectorAll('path').length).toBe(2);
     expect(el.querySelector('.chart-caption')?.textContent).toContain('play 2 timed runs to plot recall pace');
   });
+
+  it('renders endpoint-only markers and full-history baseline comparison for 100 runs', () => {
+    const newestFirst: RunRecord[] = [];
+    for (let r = 100; r >= 1; r--) {
+      newestFirst.push(makeRun(r, r > 50 ? 7 : 3, r > 50 ? 480 : 760));
+    }
+    host.runs.set(newestFirst);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const svg = el.querySelector('svg.chart-svg') as SVGSVGElement;
+    expect(svg.querySelectorAll('.chart-span-point').length).toBe(1);
+    expect(svg.querySelectorAll('.chart-pace-point').length).toBe(1);
+    const caption = el.querySelector('.chart-caption')?.textContent ?? '';
+    expect(caption).toContain('5-run median span: 7 · recall pace: 480 ms/tile');
+    expect(caption).toContain('Base (100 runs): span 5 · 620 ms/tile');
+  });
 });
