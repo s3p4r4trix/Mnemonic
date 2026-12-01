@@ -254,7 +254,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
     'Replay must stay disabled on Level 3 once used'
   );
 
-  // 5. Fail Level 3 -> Game Over dialog shows Replay lifeline: Used, v5 storage records usedReplay: true
+  // 5. Fail Level 3 -> Game Over dialog shows Replay lifeline: Used, v6 storage records usedReplay: true
   const wrong3 = await cdp.eval(`
     [...document.querySelectorAll('button[data-tile-id]')]
       .map(b => Number(b.dataset.tileId))
@@ -273,9 +273,9 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   );
   assert.equal(gameOverReplayText, 'Replay lifeline: Used');
 
-  const storedV5 = await cdp.eval(`JSON.parse(localStorage.getItem('mnemonic:stats:v5') || '{}')`);
-  assert.equal(storedV5.version, 5);
-  assert.equal(storedV5.byMode?.classic?.recentRuns?.[0]?.usedReplay, true);
+  const storedV6 = await cdp.eval(`JSON.parse(localStorage.getItem('mnemonic:stats:v6') || '{}')`);
+  assert.equal(storedV6.version, 6);
+  assert.equal(storedV6.byMode?.classic?.recentRuns?.[0]?.usedReplay, true);
 
   await cdp.eval(
     `[...document.querySelectorAll('app-game-over-dialog button')].find(b => b.textContent.trim() === 'Close')?.click()`
@@ -337,7 +337,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   });
   await cdp.screenshot(screenshotsDir, '24_stats_replay_tag_dark.png');
 
-  // Clean up Classic v5 stats and return to light mode
+  // Clean up Classic v6 stats and return to light mode
   await cdp.eval(`document.querySelector('#reset-stats-button')?.click()`);
   await sleep(120);
   await cdp.eval(`document.querySelector('#confirm-reset-stats')?.click()`);

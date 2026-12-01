@@ -3,12 +3,14 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialogRef} from '@angular/material/dialog';
 import {DAILY_STORAGE_KEY_V1, DailyChallengeService} from '../../services/daily-challenge.service';
 import {DECOYS_STORAGE_KEY, GameService} from '../../services/game.service';
+import {HAPTICS_STORAGE_KEY} from '../../services/haptics.service';
 import {
   STATS_STORAGE_KEY,
   STATS_STORAGE_KEY_V2,
   STATS_STORAGE_KEY_V3,
   STATS_STORAGE_KEY_V4,
   STATS_STORAGE_KEY_V5,
+  STATS_STORAGE_KEY_V6,
 } from '../../services/stats.service';
 
 import {GameOverDialogComponent} from './game-over-dialog';
@@ -25,11 +27,13 @@ describe('GameOverDialogComponent', () => {
     originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(DECOYS_STORAGE_KEY);
+    localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
     dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
@@ -56,11 +60,13 @@ describe('GameOverDialogComponent', () => {
     }
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(DECOYS_STORAGE_KEY);
+    localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
   });
 
   it('should create', () => {
@@ -243,5 +249,24 @@ describe('GameOverDialogComponent', () => {
     fixture.detectChanges();
     expect(host.querySelector('#game-over-replay-status')).toBeNull();
     expect(host.querySelector('#game-over-decoys-status')).toBeNull();
+  });
+
+  it('shows Avg recall pace only when lastRunRecallMsPerTile is non-null across ranked, Daily, and Retry runs', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('#game-over-recall-pace')).toBeNull();
+
+    gameService.lastRunRecallMsPerTile.set(530);
+    fixture.detectChanges();
+    expect(host.querySelector('#game-over-recall-pace')?.textContent?.trim()).toBe('Avg recall pace: 530 ms/tile');
+
+    gameService.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
+    gameService.lastRunRecallMsPerTile.set(610);
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    expect(host.querySelector('#game-over-recall-pace')?.textContent?.trim()).toBe('Avg recall pace: 610 ms/tile');
+
+    gameService.lastRunRecallMsPerTile.set(null);
+    fixture.detectChanges();
+    expect(host.querySelector('#game-over-recall-pace')).toBeNull();
   });
 });

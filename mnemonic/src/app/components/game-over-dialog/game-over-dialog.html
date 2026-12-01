@@ -51,6 +51,9 @@
     <p>Level: {{ gameService.currentLevel() }}</p>
     <p>Max cleared span: {{ gameService.maxClearedSpan() }}</p>
     <p>Best streak: {{ gameService.bestRunStreak() }}</p>
+    @if (gameService.lastRunRecallMsPerTile(); as pace) {
+      <p id="game-over-recall-pace">Avg recall pace: {{ pace }} ms/tile</p>
+    }
     @if (gameService.runKind() === 'ranked' && !gameService.isUnrankedRetry()) {
       <p id="game-over-replay-status">Replay lifeline: {{ gameService.usedReplay() ? 'Used' : 'Unused' }}</p>
       <p id="game-over-decoys-status">Decoys: {{ gameService.runUsedDecoys() ? 'On (+25%)' : 'Off' }}</p>

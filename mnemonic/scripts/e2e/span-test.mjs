@@ -123,7 +123,7 @@ export async function verifySpanTest(cdp, screenshotsDir) {
   }
 
   const storageSnapshot = await cdp.eval(`({
-    statsV5: localStorage.getItem('mnemonic:stats:v5'),
+    statsV6: localStorage.getItem('mnemonic:stats:v6'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
 
@@ -368,11 +368,11 @@ export async function verifySpanTest(cdp, screenshotsDir) {
 
   const persisted = await cdp.eval(`({
     spanRaw: localStorage.getItem('mnemonic:span-test'),
-    statsV5: localStorage.getItem('mnemonic:stats:v5'),
+    statsV6: localStorage.getItem('mnemonic:stats:v6'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
   assert.ok(persisted.spanRaw, 'Span Test result must persist in localStorage');
-  assert.equal(persisted.statsV5, storageSnapshot.statsV5, 'Span Test must not alter StatsService storage');
+  assert.equal(persisted.statsV6, storageSnapshot.statsV6, 'Span Test must not alter StatsService storage');
   assert.equal(persisted.dailyV1, storageSnapshot.dailyV1, 'Span Test must not alter DailyChallengeService storage');
   const parsedSpan = JSON.parse(persisted.spanRaw);
   assert.equal(parsedSpan.bestSpan, 3);

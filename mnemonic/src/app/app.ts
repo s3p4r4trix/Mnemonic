@@ -6,6 +6,7 @@ import {GameComponent} from './components/game/game';
 import {IconComponent} from './components/icon/icon';
 import {StatsDialogComponent} from './components/stats-dialog/stats-dialog';
 import {GameService} from './services/game.service';
+import {HapticsService} from './services/haptics.service';
 import {PwaUpdateService} from './services/pwa-update.service';
 import {SoundService} from './services/sound.service';
 
@@ -25,6 +26,7 @@ export class App implements OnInit {
   protected title = 'mnemonic';
   private document: Document = inject(DOCUMENT);
   readonly gameService = inject(GameService);
+  readonly hapticsService = inject(HapticsService);
   readonly pwaUpdate = inject(PwaUpdateService);
   readonly soundService = inject(SoundService);
   readonly #dialog = inject(MatDialog);
@@ -62,6 +64,10 @@ export class App implements OnInit {
 
   toggleMute(): void {
     this.soundService.toggleMute();
+  }
+
+  toggleHaptics(): void {
+    this.hapticsService.toggle();
   }
 
   openStats(): void {
@@ -111,6 +117,10 @@ export class App implements OnInit {
 
   get muteAriaLabel(): string {
     return this.soundService.muted() ? 'Unmute sound' : 'Mute sound';
+  }
+
+  get hapticsAriaLabel(): string {
+    return this.hapticsService.enabled() ? 'Disable haptics' : 'Enable haptics';
   }
 
   get themeAriaLabel(): string {

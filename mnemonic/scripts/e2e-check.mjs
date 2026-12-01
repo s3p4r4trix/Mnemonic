@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyAnalyticsAndHaptics } from './e2e/analytics-haptics.mjs';
 import { verifyModeBriefingsAndGuide } from './e2e/briefings.mjs';
 import {
   CdpClient,
@@ -265,7 +266,7 @@ async function main() {
     await sleep(80);
     const overReducedMotion = await cdp.eval(`(() => {
       const rootStyle = getComputedStyle(document.documentElement);
-      const sels = ['body', '#theme-toggle-button', '.mode-pill', '.practice-toggle', '.decoys-toggle', '.switch-track', '.switch-thumb', '.tile'];
+      const sels = ['body', '#theme-toggle-button', '#haptics-toggle-button', '.mode-pill', '.practice-toggle', '.decoys-toggle', '.switch-track', '.switch-thumb', '.tile'];
       const out = {};
       for (const s of sels) {
         const el = document.querySelector(s);
@@ -287,6 +288,7 @@ async function main() {
       };
     })()`);
     for (const [sel, dur] of Object.entries(overReducedMotion.durations)) {
+      if (sel === '#haptics-toggle-button' && dur === null) continue;
       assert.equal(dur, '0s', `Expected 0s transitionDuration on ${sel} under reduced motion, got ${dur}`);
     }
     assert.deepEqual(overReducedMotion.tokens, { quick: '0ms', fast: '0ms', emphasis: '0ms' });
@@ -353,11 +355,13 @@ async function main() {
     await sleep(150);
     const statsAfterReset = await cdp.eval(`({
       stored: localStorage.getItem('mnemonic:stats:v1'),
-      v5ClassicGames: JSON.parse(localStorage.getItem('mnemonic:stats:v5') || '{}')?.byMode?.classic?.gamesPlayed ?? 0,
+      v5Stored: localStorage.getItem('mnemonic:stats:v5'),
+      v6ClassicGames: JSON.parse(localStorage.getItem('mnemonic:stats:v6') || '{}')?.byMode?.classic?.gamesPlayed ?? 0,
       dialogText: document.querySelector('app-stats-dialog')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
     })`);
     assert.equal(statsAfterReset.stored, null);
-    assert.equal(statsAfterReset.v5ClassicGames, 0);
+    assert.equal(statsAfterReset.v5Stored, null);
+    assert.equal(statsAfterReset.v6ClassicGames, 0);
     assert.match(statsAfterReset.dialogText, /No ranked runs recorded yet/i);
 
     await cdp.eval(
@@ -371,6 +375,7 @@ async function main() {
     const spanTest = await verifySpanTest(cdp, screenshotsDir);
     const replay = await verifyReplayLifeline(cdp, screenshotsDir);
     const decoys = await verifyDecoys(cdp, screenshotsDir);
+    const analyticsHaptics = await verifyAnalyticsAndHaptics(cdp, screenshotsDir);
     if (!providedUrl) {
       assert.equal(existsSync(resolve(DOCS_DIR, 'ngsw.json')), true, 'Built docs/ missing ngsw.json');
     }
@@ -422,6 +427,7 @@ async function main() {
               spanTest,
               replay,
               decoys,
+              analyticsHaptics,
             },
             pwa,
             inlineIconCountAfterReload: reloadIconCheck,

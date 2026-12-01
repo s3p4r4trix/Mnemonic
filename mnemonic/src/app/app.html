@@ -25,6 +25,22 @@
           <app-icon name="volume-on" aria-hidden="true" />
         }
       </button>
+      @if (hapticsService.supported()) {
+        <button
+          mat-icon-button
+          id="haptics-toggle-button"
+          type="button"
+          [attr.aria-label]="hapticsAriaLabel"
+          [attr.title]="hapticsAriaLabel"
+          [attr.aria-pressed]="hapticsService.enabled()"
+          (click)="toggleHaptics()">
+          @if (hapticsService.enabled()) {
+            <app-icon name="vibrate-on" aria-hidden="true" />
+          } @else {
+            <app-icon name="vibrate-off" aria-hidden="true" />
+          }
+        </button>
+      }
       <button
         mat-icon-button
         id="theme-toggle-button"

@@ -12,12 +12,13 @@ import { SpanTestService } from '../../services/span-test.service';
 import { StatsService } from '../../services/stats.service';
 import { formatRoundOutcomes } from '../../utils/daily-rng';
 import { IconComponent } from '../icon/icon';
+import { ProgressChartComponent } from '../progress-chart/progress-chart';
 
 export type StatsTab = GameMode | "daily" | "span";
 
 @Component({
   selector: "app-stats-dialog",
-  imports: [DatePipe, IconComponent, MatDialogModule, MatButtonModule],
+  imports: [DatePipe, IconComponent, MatDialogModule, MatButtonModule, ProgressChartComponent],
   templateUrl: "./stats-dialog.html",
   styleUrls: ["./stats-dialog.scss"],
   changeDetection: ChangeDetectionStrategy.OnPush,

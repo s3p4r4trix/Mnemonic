@@ -12,12 +12,14 @@ import {
   decoyCountForLevel,
   GameService,
   interleaveDecoys,
+  MAX_RECALL_MS_PER_TILE,
   SPEED_PRESET_STORAGE_KEY,
   streakMultiplier,
 } from './game.service';
 import { computePlaybackTimings } from '../models/speed-preset.model';
 import { SPAN_TEST_STORAGE_KEY } from '../models/span-test.model';
 import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from './daily-challenge.service';
+import { HAPTICS_STORAGE_KEY, HapticsService } from './haptics.service';
 import { SoundService } from './sound.service';
 import { SpanTestService } from './span-test.service';
 import {
@@ -26,12 +28,14 @@ import {
   STATS_STORAGE_KEY_V3,
   STATS_STORAGE_KEY_V4,
   STATS_STORAGE_KEY_V5,
+  STATS_STORAGE_KEY_V6,
   StatsService,
 } from './stats.service';
 
 describe("GameService", () => {
   let service: GameService;
   let statsService: StatsService;
+  let hapticsService: HapticsService;
   let soundService: SoundService;
   let dailyService: DailyChallengeService;
   let spanTestService: SpanTestService;
@@ -42,9 +46,11 @@ describe("GameService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
+    localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -53,6 +59,7 @@ describe("GameService", () => {
         provideZonelessChangeDetection(),
         GameService,
         StatsService,
+        HapticsService,
         SoundService,
         DailyChallengeService,
         SpanTestService,
@@ -60,6 +67,7 @@ describe("GameService", () => {
     });
     service = TestBed.inject(GameService);
     statsService = TestBed.inject(StatsService);
+    hapticsService = TestBed.inject(HapticsService);
     soundService = TestBed.inject(SoundService);
     dailyService = TestBed.inject(DailyChallengeService);
     spanTestService = TestBed.inject(SpanTestService);
@@ -71,9 +79,11 @@ describe("GameService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
+    localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
     localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
@@ -994,7 +1004,7 @@ describe("GameService", () => {
         expect(service.score()).toBeGreaterThan(scoreBeforeClear);
       }
 
-      // Finish the spatial-flash run and verify usedReplay persists in StatsService (v5)
+      // Finish the spatial-flash run and verify usedReplay persists in StatsService (v6)
       service.advanceToNextRound();
       const seq3 = [...service.getSequence()];
       const wrong = service.tiles().find(t => !seq3.includes(t.id))!;
@@ -1007,10 +1017,10 @@ describe("GameService", () => {
       expect(flashRuns.length).toBe(1);
       expect(flashRuns[0].usedReplay).toBeTrue();
       expect(flashRuns[0].usedDecoys).toBeFalse();
-      const rawV5 = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY_V5) || "{}");
-      expect(rawV5.version).toBe(5);
-      expect(rawV5.byMode["spatial-flash"].recentRuns[0].usedReplay).toBeTrue();
-      expect(rawV5.byMode["spatial-flash"].recentRuns[0].usedDecoys).toBeFalse();
+      const rawV6 = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY_V6) || "{}");
+      expect(rawV6.version).toBe(6);
+      expect(rawV6.byMode["spatial-flash"].recentRuns[0].usedReplay).toBeTrue();
+      expect(rawV6.byMode["spatial-flash"].recentRuns[0].usedDecoys).toBeFalse();
     });
 
     it("excludes replay from Daily Challenge, Practice, Span Test, and unranked Retry Level", () => {
@@ -1228,6 +1238,102 @@ describe("GameService", () => {
       expectValidInterleaving(service.getPlaybackSteps(), seq, decoys);
       service.completeSequencePlayback();
       expect(service.gameState()).toBe("input");
+    });
+  });
+
+  describe("Recall timing and haptics integration", () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(1_700_000_000_000));
+    });
+
+    afterEach(() => {
+      jasmine.clock().uninstall();
+    });
+
+    it("measures cleared-round recall pace, resets timer on 1x Replay, caps outliers, and leaves Level 1 misses null", () => {
+      service.startGame();
+      const seq1 = [...service.getSequence()];
+      // Replay waits for playback and resets start time on completeSequencePlayback()
+      jasmine.clock().tick(1500);
+      service.completeSequencePlayback();
+      jasmine.clock().tick(500);
+      expect(service.replaySequence()).toBeTrue();
+      jasmine.clock().tick(2000);
+      service.completeSequencePlayback();
+
+      // Clear 3 tiles in 1200 ms -> 400 ms/tile
+      jasmine.clock().tick(1200);
+      seq1.forEach(id => service.handlePlayerTileClick(id));
+      expect(service.lastRunRecallMsPerTile()).toBe(400);
+
+      // Advance to Level 2 (4 tiles); simulate 60 s idle pause -> capped at 4 * 10,000 = 40,000 ms
+      service.advanceToNextRound();
+      const seq2 = [...service.getSequence()];
+      service.completeSequencePlayback();
+      jasmine.clock().tick(60_000);
+      seq2.forEach(id => service.handlePlayerTileClick(id));
+      // Total capped ms = 1200 + 40000 = 41200 over 7 tiles = 5886 ms/tile
+      const expectedTwoRoundPace = Math.round((1200 + 4 * MAX_RECALL_MS_PER_TILE) / 7);
+      expect(service.lastRunRecallMsPerTile()).toBe(expectedTwoRoundPace);
+
+      // Fail Level 3 slowly (5000 ms) -> failed round must NOT alter pace
+      service.advanceToNextRound();
+      const seq3 = [...service.getSequence()];
+      const wrong3 = service.tiles().find(t => !seq3.includes(t.id))!;
+      service.completeSequencePlayback();
+      jasmine.clock().tick(5000);
+      seq3.slice(0, seq3.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong3.id);
+
+      expect(service.gameState()).toBe("over");
+      expect(service.lastRunRecallMsPerTile()).toBe(expectedTwoRoundPace);
+      expect(statsService.recentRuns()[0].recallMsPerTile).toBe(expectedTwoRoundPace);
+
+      // Unranked Retry resets recall pace and keeps Level 1 failure null
+      service.retryLastLevel();
+      expect(service.lastRunRecallMsPerTile()).toBeNull();
+      const retrySeq = [...service.getSequence()];
+      const wrongRetry = service.tiles().find(t => !retrySeq.includes(t.id))!;
+      service.completeSequencePlayback();
+      jasmine.clock().tick(900);
+      retrySeq.slice(0, retrySeq.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrongRetry.id);
+      expect(service.lastRunRecallMsPerTile()).toBeNull();
+    });
+
+    it("triggers haptics on accepted non-terminal taps and round outcomes, never during playback", () => {
+      const tapSpy = spyOn(hapticsService, "playTap");
+      const clearedSpy = spyOn(hapticsService, "playRoundCleared");
+      const errorSpy = spyOn(hapticsService, "playError");
+
+      service.startGame();
+      const seq1 = [...service.getSequence()];
+      // Flashes / taps during sequence playback must not fire haptics
+      service.setLitTiles([seq1[0]]);
+      service.handlePlayerTileClick(seq1[0]);
+      expect(tapSpy).not.toHaveBeenCalled();
+
+      service.completeSequencePlayback();
+      service.handlePlayerTileClick(seq1[0]);
+      service.handlePlayerTileClick(seq1[1]);
+      expect(tapSpy).toHaveBeenCalledTimes(2);
+      expect(clearedSpy).not.toHaveBeenCalled();
+
+      // Terminal tap invokes playRoundCleared once without firing playTap
+      service.handlePlayerTileClick(seq1[2]);
+      expect(tapSpy).toHaveBeenCalledTimes(2);
+      expect(clearedSpy).toHaveBeenCalledTimes(1);
+
+      // Strict mode terminal wrong tap invokes playError without playTap
+      service.setMode("strict");
+      service.startGame();
+      const seqStrict = [...service.getSequence()];
+      const wrongStrict = service.tiles().find(t => t.id !== seqStrict[0])!;
+      service.completeSequencePlayback();
+      service.handlePlayerTileClick(wrongStrict.id);
+      expect(tapSpy).toHaveBeenCalledTimes(2);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

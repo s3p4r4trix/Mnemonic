@@ -1,0 +1,121 @@
+:host {
+  display: block;
+}
+
+.chart-figure {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--mat-sys-surface-container);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chart-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mat-sys-on-surface);
+}
+
+.chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.72rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+}
+
+.legend-swatch.is-span {
+  border-top: 2.5px solid var(--mat-sys-primary);
+}
+
+.legend-swatch.is-pace {
+  border-top: 2.5px dashed var(--mat-sys-secondary);
+}
+
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-grid {
+  fill: none;
+  stroke: var(--mat-sys-outline-variant);
+  stroke-width: 1;
+}
+
+.chart-span-line {
+  fill: none;
+  stroke: var(--mat-sys-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-pace-line {
+  fill: none;
+  stroke: var(--mat-sys-secondary);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-span-point {
+  fill: var(--mat-sys-primary);
+}
+
+.chart-pace-point {
+  fill: var(--mat-sys-surface-container);
+  stroke: var(--mat-sys-secondary);
+  stroke-width: 1.75;
+}
+
+.chart-axis-text {
+  fill: var(--mat-sys-on-surface-variant);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-axis-span {
+  fill: var(--mat-sys-primary);
+}
+
+.chart-axis-pace {
+  fill: var(--mat-sys-secondary);
+}
+
+.chart-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--mat-sys-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}

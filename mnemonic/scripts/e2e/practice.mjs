@@ -205,7 +205,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   // Reload cleanly into idle state while keeping existing stats/daily localStorage intact
   await reloadAndWait(cdp, '#practice-toggle-button');
   const storageSnapshot = await cdp.eval(`({
-    statsV5: localStorage.getItem('mnemonic:stats:v5'),
+    statsV6: localStorage.getItem('mnemonic:stats:v6'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
 
@@ -410,13 +410,13 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     hasSetup: Boolean(document.querySelector('.setup-panel')),
     hasBoard: Boolean(document.querySelector('.board-stage')),
     practiceOpen: document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked'),
-    statsV5: localStorage.getItem('mnemonic:stats:v5'),
+    statsV6: localStorage.getItem('mnemonic:stats:v6'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
   assert.equal(afterEndPractice.hasSetup, true);
   assert.equal(afterEndPractice.hasBoard, false);
   assert.equal(afterEndPractice.practiceOpen, 'true');
-  assert.equal(afterEndPractice.statsV5, storageSnapshot.statsV5, 'Practice must not write StatsService storage');
+  assert.equal(afterEndPractice.statsV6, storageSnapshot.statsV6, 'Practice must not write StatsService storage');
   assert.equal(afterEndPractice.dailyV1, storageSnapshot.dailyV1, 'Practice must not write DailyChallengeService storage');
 
   return {
