@@ -25,6 +25,43 @@ import { measureContrastProbes } from './theme.mjs';
 
 const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
+function signalProcessTree(child, signal) {
+  if (!(child?.pid > 0)) return;
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      // Ignore ESRCH when process group has already exited
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // Ignore when main process has already exited
+  }
+}
+
+async function removeTempDir(dirPath) {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    try {
+      rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      return;
+    } catch (err) {
+      const code = err?.code;
+      if (code !== 'ENOTEMPTY' && code !== 'EBUSY' && code !== 'EPERM') {
+        console.warn(`Warning: unable to remove temporary Chrome profile ${dirPath}:`, err?.message || err);
+        return;
+      }
+      await sleep(100);
+    }
+  }
+  try {
+    rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  } catch (err) {
+    console.warn(`Warning: unable to remove temporary Chrome profile ${dirPath}:`, err?.message || err);
+  }
+}
+
 function sha1Hex(text) {
   return createHash('sha1').update(text, 'utf8').digest('hex');
 }
@@ -113,6 +150,7 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
   const userDataDir = mkdtempSync(join(tmpdir(), 'mnemonic-pwa-e2e-'));
   let chrome = null;
   let ws = null;
+  let cdp = null;
 
   try {
     await waitForHttp(subpathUrl);
@@ -166,6 +204,7 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
     // 2. Launch isolated Chrome against /Mnemonic/
     const debugPort = await pickFreePort();
     const chromeBin = findChromeBinary();
+    let launchError = null;
     chrome = spawn(
       chromeBin,
       [
@@ -177,17 +216,22 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
         '--window-size=430,820',
         subpathUrl,
       ],
-      { stdio: 'ignore' }
+      { stdio: 'ignore', detached: process.platform !== 'win32' }
     );
+    chrome.on('error', (err) => {
+      launchError = err;
+    });
+    if (launchError) throw launchError;
 
     const wsUrl = await waitForCdp(debugPort);
+    if (launchError) throw launchError;
     ws = new WebSocket(wsUrl);
     await new Promise((resolveOpen, rejectOpen) => {
       ws.addEventListener('open', resolveOpen);
       ws.addEventListener('error', rejectOpen);
     });
 
-    const cdp = new CdpClient(ws);
+    cdp = new CdpClient(ws);
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
     await cdp.send('Network.enable');
@@ -542,28 +586,52 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
       reducedMotion,
     };
   } finally {
+    const sentGracefulClose = Boolean(cdp && ws?.readyState === WebSocket.OPEN);
+    if (sentGracefulClose) {
+      let closeTimeoutId = null;
+      await Promise.race([
+        cdp.send('Browser.close').catch(() => {}),
+        new Promise((resolveTimeout) => {
+          closeTimeoutId = setTimeout(resolveTimeout, 500);
+        }),
+      ]);
+      clearTimeout(closeTimeoutId);
+    }
     if (ws) ws.close();
     if (chrome) {
-      const exited = new Promise((resolveExit) => {
-        if (chrome.exitCode !== null || chrome.killed) {
-          resolveExit();
-          return;
-        }
-        const timer = setTimeout(() => {
-          try {
-            chrome.kill('SIGKILL');
-          } catch {}
-          resolveExit();
-        }, 1500);
-        chrome.once('close', () => {
-          clearTimeout(timer);
-          resolveExit();
+      if (chrome.exitCode === null && chrome.signalCode === null) {
+        await new Promise((resolveExit) => {
+          let settled = false;
+          let termTimer = null;
+          let killTimer = null;
+          let giveUpTimer = null;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            chrome.off('close', finish);
+            clearTimeout(termTimer);
+            clearTimeout(killTimer);
+            clearTimeout(giveUpTimer);
+            resolveExit();
+          };
+          chrome.once('close', finish);
+          const termDelayMs = sentGracefulClose ? 1000 : 0;
+          termTimer = setTimeout(() => {
+            if (chrome.exitCode === null && chrome.signalCode === null) {
+              signalProcessTree(chrome, 'SIGTERM');
+            }
+          }, termDelayMs);
+          killTimer = setTimeout(() => {
+            if (chrome.exitCode === null && chrome.signalCode === null) {
+              signalProcessTree(chrome, 'SIGKILL');
+            }
+          }, termDelayMs + 1500);
+          giveUpTimer = setTimeout(finish, termDelayMs + 2500);
         });
-      });
-      chrome.kill('SIGTERM');
-      await exited;
+      }
+      signalProcessTree(chrome, 'SIGKILL');
     }
     await new Promise((resolveClose) => server.close(resolveClose));
-    rmSync(userDataDir, { recursive: true, force: true });
+    await removeTempDir(userDataDir);
   }
 }
