@@ -16,7 +16,7 @@ import {
 import { ModeBriefingService } from "../../services/mode-briefing.service";
 import { SoundService } from "../../services/sound.service";
 import { SpanTestService } from "../../services/span-test.service";
-import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3 } from "../../services/stats.service";
+import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3, STATS_STORAGE_KEY_V4 } from "../../services/stats.service";
 
 describe("GameComponent", () => {
   let fixture: ComponentFixture<GameComponent>;
@@ -30,6 +30,7 @@ describe("GameComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
@@ -59,6 +60,7 @@ describe("GameComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
@@ -488,5 +490,150 @@ describe("GameComponent", () => {
     expect(gameService.gameState()).toBe("sequence");
     expect(gameService.spanTestRound()).toBe(1);
     expect(gameService.spanTestCurrentSpan()).toBe(4);
+  });
+
+  it("renders Replay (1) in ranked runs, locks after first tap, re-enables on Level 2, handles R shortcut guards, and replays sequence", async () => {
+    const host = fixture.nativeElement as HTMLElement;
+    gameService.startGame();
+    fixture.detectChanges();
+
+    const replayBtn = () => host.querySelector("#replay-sequence-button") as HTMLButtonElement | null;
+    expect(replayBtn()).not.toBeNull();
+    expect(replayBtn()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Replay (1)");
+    expect(replayBtn()?.disabled).toBeTrue();
+    expect(replayBtn()?.getAttribute("aria-keyshortcuts")).toBeNull();
+    expect(replayBtn()?.getAttribute("aria-label")).toBe(
+      "Replay (1), available during input before first tap"
+    );
+    expect(replayBtn()?.querySelector('app-icon[data-icon="retry"] svg')).not.toBeNull();
+
+    const seq1 = [...gameService.getSequence()];
+    gameService.completeSequencePlayback();
+    fixture.detectChanges();
+
+    expect(replayBtn()?.disabled).toBeFalse();
+    expect(replayBtn()?.getAttribute("aria-keyshortcuts")).toBe("r");
+    expect(replayBtn()?.getAttribute("aria-label")).toBe(
+      "Replay (1), resets streak, shortcut R"
+    );
+
+    // Ignored modifier / repeat / editable target / open dialog shortcuts
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", ctrlKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", altKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", repeat: true, bubbles: true }));
+    const tempInput = document.createElement("input");
+    host.appendChild(tempInput);
+    tempInput.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    tempInput.remove();
+    expect(gameService.gameState()).toBe("input");
+    expect(gameService.replaysRemaining()).toBe(1);
+
+    // Open dialog blocks R shortcut
+    const guideDialog = fixture.componentInstance.dialog.open(
+      (await import("../mode-briefing-dialog/mode-briefing-dialog")).ModeBriefingDialogComponent,
+      { data: { mode: "guide", activeTopic: "classic" } }
+    );
+    fixture.detectChanges();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    expect(gameService.replaysRemaining()).toBe(1);
+    guideDialog.close();
+    jasmine.clock().tick(300);
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    // First tap disables Replay button
+    gameService.handlePlayerTileClick(seq1[0]);
+    fixture.detectChanges();
+    expect(replayBtn()?.disabled).toBeTrue();
+    expect(replayBtn()?.getAttribute("aria-keyshortcuts")).toBeNull();
+
+    // Finish Level 1 -> Streak 1, then advance to Level 2
+    seq1.slice(1).forEach(id => gameService.handlePlayerTileClick(id));
+    fixture.detectChanges();
+    expect(host.querySelector(".streak-badge")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Streak 1");
+
+    jasmine.clock().tick(800);
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(gameService.currentLevel()).toBe(2);
+
+    const seq2 = [...gameService.getSequence()];
+    gameService.completeSequencePlayback();
+    fixture.detectChanges();
+    expect(replayBtn()?.disabled).toBeFalse();
+
+    // Trigger Replay via R shortcut
+    const replaySpy = spyOn(gameService, "replaySequence").and.callThrough();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "R", bubbles: true }));
+    fixture.detectChanges();
+
+    expect(replaySpy).toHaveBeenCalledTimes(1);
+    expect(gameService.gameState()).toBe("sequence");
+    expect(host.querySelector(".message")?.textContent?.trim()).toBe("Replaying sequence...");
+    expect(host.querySelector(".streak-badge")).toBeNull();
+    expect(replayBtn()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Replay Used");
+    expect(replayBtn()?.disabled).toBeTrue();
+    expect(gameService.getSequence()).toEqual(seq2);
+
+    // Complete replayed sequence playback at Normal speed (4 * (700+300) + 1000 = 5000ms)
+    for (let i = 0; i < 4; i++) {
+      jasmine.clock().tick(700);
+      await Promise.resolve();
+      jasmine.clock().tick(300);
+      await Promise.resolve();
+    }
+    jasmine.clock().tick(1000);
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("input");
+    expect(replayBtn()?.disabled).toBeTrue();
+    expect(replayBtn()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Replay Used");
+    expect(replayBtn()?.getAttribute("aria-label")).toBe("Replay Used");
+
+    // Start a fresh run and trigger Replay directly via button click
+    gameService.startGame();
+    const freshSeq = [...gameService.getSequence()];
+    gameService.completeSequencePlayback();
+    fixture.detectChanges();
+    expect(replayBtn()?.disabled).toBeFalse();
+
+    replayBtn()?.click();
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("sequence");
+    expect(gameService.isReplayingSequence()).toBeTrue();
+    expect(gameService.usedReplay()).toBeTrue();
+    expect(gameService.getSequence()).toEqual(freshSeq);
+    expect(replayBtn()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Replay Used");
+  });
+
+  it("hides #replay-sequence-button in Daily Challenge, Practice, Span Test, and Retry Level", () => {
+    const host = fixture.nativeElement as HTMLElement;
+
+    gameService.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
+    fixture.detectChanges();
+    expect(host.querySelector("#replay-sequence-button")).toBeNull();
+
+    gameService.startPractice();
+    fixture.detectChanges();
+    expect(host.querySelector("#replay-sequence-button")).toBeNull();
+
+    gameService.startSpanTest();
+    fixture.detectChanges();
+    expect(host.querySelector("#replay-sequence-button")).toBeNull();
+
+    gameService.setMode("classic");
+    gameService.startGame();
+    const seq = [...gameService.getSequence()];
+    const wrong = gameService.tiles().find(t => !seq.includes(t.id))!;
+    gameService.completeSequencePlayback();
+    seq.slice(0, seq.length - 1).forEach(id => gameService.handlePlayerTileClick(id));
+    gameService.handlePlayerTileClick(wrong.id);
+    fixture.detectChanges();
+    expect(host.querySelector("#replay-sequence-button")).toBeNull();
+
+    gameService.retryLastLevel();
+    fixture.detectChanges();
+    expect(host.querySelector("#replay-sequence-button")).toBeNull();
   });
 });

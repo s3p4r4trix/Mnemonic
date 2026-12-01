@@ -3,7 +3,7 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialogRef} from '@angular/material/dialog';
 import {DAILY_STORAGE_KEY_V1, DailyChallengeService} from '../../services/daily-challenge.service';
 import {GameService} from '../../services/game.service';
-import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3} from '../../services/stats.service';
+import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3, STATS_STORAGE_KEY_V4} from '../../services/stats.service';
 
 import {GameOverDialogComponent} from './game-over-dialog';
 
@@ -21,6 +21,7 @@ describe('GameOverDialogComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
@@ -49,6 +50,7 @@ describe('GameOverDialogComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
   });
 
   it('should create', () => {
@@ -198,5 +200,31 @@ describe('GameOverDialogComponent', () => {
     await component.onCopyDailyResult();
     fixture.detectChanges();
     expect(host.querySelector('#copy-daily-result-button app-icon[data-icon="check"] svg')).not.toBeNull();
+  });
+
+  it('shows Replay lifeline status for ranked runs and hides it on unranked retry and Daily Challenge', () => {
+    const host = fixture.nativeElement as HTMLElement;
+
+    gameService.startGame();
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    expect(host.querySelector('#game-over-replay-status')?.textContent?.trim()).toBe('Replay lifeline: Unused');
+
+    gameService.startGame();
+    gameService.gameState.set('input');
+    expect(gameService.replaySequence()).toBeTrue();
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    expect(host.querySelector('#game-over-replay-status')?.textContent?.trim()).toBe('Replay lifeline: Used');
+
+    gameService.retryLastLevel();
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    expect(host.querySelector('#game-over-replay-status')).toBeNull();
+
+    gameService.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    expect(host.querySelector('#game-over-replay-status')).toBeNull();
   });
 });

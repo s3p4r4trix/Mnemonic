@@ -11,7 +11,7 @@ import {SPAN_TEST_STORAGE_KEY} from '../../models/span-test.model';
 import {DAILY_STORAGE_KEY_V1} from '../../services/daily-challenge.service';
 import {GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
 import {ModeBriefingService} from '../../services/mode-briefing.service';
-import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3} from '../../services/stats.service';
+import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3, STATS_STORAGE_KEY_V4} from '../../services/stats.service';
 import {SetupPanelComponent} from './setup-panel';
 
 describe('SetupPanelComponent', () => {
@@ -23,6 +23,7 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
@@ -46,6 +47,7 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);

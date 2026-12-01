@@ -20,6 +20,7 @@ import {
   STATS_STORAGE_KEY,
   STATS_STORAGE_KEY_V2,
   STATS_STORAGE_KEY_V3,
+  STATS_STORAGE_KEY_V4,
   StatsService,
 } from "./stats.service";
 
@@ -34,6 +35,7 @@ describe("GameService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
@@ -60,6 +62,7 @@ describe("GameService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
+    localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
@@ -911,6 +914,132 @@ describe("GameService", () => {
       // retryLastLevel is a no-op in span-test
       service.retryLastLevel();
       expect(service.gameState()).toBe("over");
+    });
+  });
+
+  describe("1x Replay lifeline", () => {
+    it("initializes 1 replay on startGame, disables after first tap, and re-enables on next round if unused", () => {
+      service.startGame();
+      expect(service.replaysRemaining()).toBe(1);
+      expect(service.usedReplay()).toBeFalse();
+      expect(service.showReplayAction()).toBeTrue();
+      expect(service.canUseReplay()).toBeFalse();
+
+      service.completeSequencePlayback();
+      expect(service.gameState()).toBe("input");
+      expect(service.canUseReplay()).toBeTrue();
+
+      const seq1 = [...service.getSequence()];
+      service.handlePlayerTileClick(seq1[0]);
+      expect(service.selectedCount()).toBe(1);
+      expect(service.canUseReplay()).toBeFalse();
+      expect(service.replaySequence()).toBeFalse();
+
+      seq1.slice(1).forEach(id => service.handlePlayerTileClick(id));
+      expect(service.gameState()).toBe("round-cleared");
+      expect(service.canUseReplay()).toBeFalse();
+
+      service.advanceToNextRound();
+      expect(service.gameState()).toBe("sequence");
+      expect(service.replaysRemaining()).toBe(1);
+      service.completeSequencePlayback();
+      expect(service.canUseReplay()).toBeTrue();
+    });
+
+    it("replays exact sequence once across all ranked modes, resets streak to 0, awards 1x, and persists usedReplay in v4 stats", () => {
+      for (const mode of ["classic", "reverse", "strict", "spatial-flash"] as const) {
+        service.setMode(mode);
+        service.startGame();
+        const seq1 = [...service.getSequence()];
+        service.completeSequencePlayback();
+        const inputSeq1 = mode === "reverse" ? [...seq1].reverse() : seq1;
+        inputSeq1.forEach(id => service.handlePlayerTileClick(id));
+        expect(service.streak()).toBe(1);
+
+        service.advanceToNextRound();
+        const seq2 = [...service.getSequence()];
+        service.completeSequencePlayback();
+        expect(service.canUseReplay()).toBeTrue();
+
+        expect(service.replaySequence()).toBeTrue();
+        expect(service.gameState()).toBe("sequence");
+        expect(service.replaysRemaining()).toBe(0);
+        expect(service.usedReplay()).toBeTrue();
+        expect(service.isReplayingSequence()).toBeTrue();
+        expect(service.streak()).toBe(0);
+        expect(service.getSequence()).toEqual(seq2);
+        expect(service.canUseReplay()).toBeFalse();
+
+        service.completeSequencePlayback();
+        expect(service.isReplayingSequence()).toBeFalse();
+        expect(service.gameState()).toBe("input");
+        expect(service.canUseReplay()).toBeFalse();
+        expect(service.replaySequence()).toBeFalse();
+
+        const scoreBeforeClear = service.score();
+        const inputSeq2 = mode === "reverse" ? [...seq2].reverse() : seq2;
+        inputSeq2.forEach(id => service.handlePlayerTileClick(id));
+        expect(service.gameState()).toBe("round-cleared");
+        expect(service.lastRoundMultiplier()).toBe(1);
+        expect(service.streak()).toBe(1);
+        expect(service.score()).toBeGreaterThan(scoreBeforeClear);
+      }
+
+      // Finish the spatial-flash run and verify usedReplay persists in StatsService (v4)
+      service.advanceToNextRound();
+      const seq3 = [...service.getSequence()];
+      const wrong = service.tiles().find(t => !seq3.includes(t.id))!;
+      service.completeSequencePlayback();
+      seq3.slice(0, seq3.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong.id);
+
+      expect(service.gameState()).toBe("over");
+      const flashRuns = statsService.statsForMode("spatial-flash")().recentRuns;
+      expect(flashRuns.length).toBe(1);
+      expect(flashRuns[0].usedReplay).toBeTrue();
+      const rawV4 = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY_V4) || "{}");
+      expect(rawV4.version).toBe(4);
+      expect(rawV4.byMode["spatial-flash"].recentRuns[0].usedReplay).toBeTrue();
+    });
+
+    it("excludes replay from Daily Challenge, Practice, Span Test, and unranked Retry Level", () => {
+      service.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
+      service.completeSequencePlayback();
+      expect(service.replaysRemaining()).toBe(0);
+      expect(service.showReplayAction()).toBeFalse();
+      expect(service.canUseReplay()).toBeFalse();
+      expect(service.replaySequence()).toBeFalse();
+
+      service.startPractice();
+      service.completeSequencePlayback();
+      expect(service.replaysRemaining()).toBe(0);
+      expect(service.showReplayAction()).toBeFalse();
+      expect(service.canUseReplay()).toBeFalse();
+      expect(service.replaySequence()).toBeFalse();
+
+      service.startSpanTest();
+      service.completeSequencePlayback();
+      expect(service.replaysRemaining()).toBe(0);
+      expect(service.showReplayAction()).toBeFalse();
+      expect(service.canUseReplay()).toBeFalse();
+      expect(service.replaySequence()).toBeFalse();
+
+      service.setMode("classic");
+      service.startGame();
+      const seq1 = [...service.getSequence()];
+      const wrong = service.tiles().find(t => !seq1.includes(t.id))!;
+      service.completeSequencePlayback();
+      seq1.slice(0, seq1.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong.id);
+      expect(service.gameState()).toBe("over");
+
+      service.retryLastLevel();
+      service.completeSequencePlayback();
+      expect(service.isUnrankedRetry()).toBeTrue();
+      expect(service.replaysRemaining()).toBe(0);
+      expect(service.showReplayAction()).toBeFalse();
+      expect(service.canUseReplay()).toBeFalse();
+      expect(service.replaySequence()).toBeFalse();
     });
   });
 });

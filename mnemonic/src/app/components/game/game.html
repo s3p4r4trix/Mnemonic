@@ -4,6 +4,7 @@
   [class.is-playing]="gameService.gameState() !== 'idle' && gameService.gameState() !== 'over'"
   [class.is-practice]="gameService.isPractice()"
   [class.is-span-test]="gameService.isSpanTest()"
+  [class.has-replay-action]="gameService.showReplayAction()"
   [class.is-practice-review]="gameService.gameState() === 'practice-review'"
   [class.is-over]="gameService.gameState() === 'over'">
   <div class="hud-panel">
@@ -116,7 +117,7 @@
       aria-live="polite"
       [class.is-empty]="gameService.gameState() === 'idle' || gameService.gameState() === 'over'">
       @if (gameService.gameState() === 'sequence') {
-        <span>Memorize the sequence...</span>
+        <span>{{ gameService.isReplayingSequence() ? 'Replaying sequence...' : 'Memorize the sequence...' }}</span>
       } @else if (gameService.gameState() === 'input') {
         <span>{{ gameService.modeConfig().inputHint }}</span>
       } @else if (gameService.gameState() === 'checking') {
@@ -181,6 +182,20 @@
       <div class="practice-actions">
         <button matButton id="end-span-test-button" type="button" (click)="endSpanTest()">
           End Test
+        </button>
+      </div>
+    } @else if (gameService.showReplayAction()) {
+      <div class="practice-actions">
+        <button
+          matButton="tonal"
+          id="replay-sequence-button"
+          type="button"
+          [disabled]="!gameService.canUseReplay()"
+          [attr.aria-keyshortcuts]="gameService.canUseReplay() ? 'r' : null"
+          [attr.aria-label]="replayButtonAriaLabel()"
+          (click)="replaySequence()">
+          <app-icon matButtonIcon name="retry" aria-hidden="true" />
+          {{ gameService.replaysRemaining() > 0 ? 'Replay (1)' : 'Replay Used' }}
         </button>
       </div>
     }

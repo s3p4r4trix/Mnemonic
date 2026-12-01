@@ -121,6 +121,23 @@ export class GameService {
   bestRunStreak = signal(0);
   maxClearedSpan = signal(0);
   isUnrankedRetry = signal(false);
+  replaysRemaining = signal(0);
+  usedReplay = signal(false);
+  isReplayingSequence = signal(false);
+  readonly showReplayAction = computed(
+    () =>
+      this.runKind() === 'ranked' &&
+      !this.isUnrankedRetry() &&
+      this.gameState() !== 'idle' &&
+      this.gameState() !== 'over'
+  );
+  readonly canUseReplay = computed(
+    () =>
+      this.showReplayAction() &&
+      this.gameState() === 'input' &&
+      this.selectedCount() === 0 &&
+      this.replaysRemaining() > 0
+  );
   lastRoundPoints = signal(0);
   lastRoundMultiplier = signal(1);
   lastRunWasNewBest = signal(false);
@@ -190,6 +207,7 @@ export class GameService {
     this.activeDailyDateKey.set(null);
     this.#rng = Math.random;
     this.#resetRunState();
+    this.replaysRemaining.set(1);
     this.nextRound();
   }
 
@@ -273,6 +291,9 @@ export class GameService {
     this.bestRunStreak.set(0);
     this.maxClearedSpan.set(0);
     this.isUnrankedRetry.set(false);
+    this.replaysRemaining.set(0);
+    this.usedReplay.set(false);
+    this.isReplayingSequence.set(false);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
     this.lastRunWasNewBest.set(false);
@@ -294,6 +315,8 @@ export class GameService {
     this.#playerInput = []; // Clear previous input
     this.selectedCount.set(0);
     this.isUnrankedRetry.set(true);
+    this.replaysRemaining.set(0);
+    this.isReplayingSequence.set(false);
     this.streak.set(0);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
@@ -310,10 +333,25 @@ export class GameService {
   nextRound(): void {
     this.#playerInput = [];
     this.selectedCount.set(0);
+    this.isReplayingSequence.set(false);
     this.tiles.update(tiles => tiles.map(t => this.#createDefaultTile(t.id)));
     this.#generateSequence();
     // Logic to display a sequence will be handled by components observing state
     this.gameState.set('sequence');
+  }
+
+  /**
+   * Replays the current sequence once per ranked run before any tile tap, resetting streak to 0.
+   */
+  replaySequence(): boolean {
+    if (!this.canUseReplay()) return false;
+    this.replaysRemaining.set(0);
+    this.usedReplay.set(true);
+    this.isReplayingSequence.set(true);
+    this.streak.set(0);
+    this.clearLitTiles();
+    this.gameState.set('sequence');
+    return true;
   }
 
   advanceToNextRound(): void {
@@ -354,6 +392,7 @@ export class GameService {
   completeSequencePlayback(): void {
     if (this.gameState() === "sequence") {
       this.clearLitTiles();
+      this.isReplayingSequence.set(false);
       this.gameState.set("input");
     }
   }
@@ -545,6 +584,7 @@ export class GameService {
           bestStreak: this.bestRunStreak(),
           inSequenceTiles: this.correctlyClickedTilesInSequence(),
           outOfSequenceTiles: this.correctlyClickedTilesNotInSequence(),
+          usedReplay: this.usedReplay(),
         },
         this.mode()
       );

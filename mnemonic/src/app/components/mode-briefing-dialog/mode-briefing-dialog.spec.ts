@@ -87,4 +87,14 @@ describe('ModeBriefingDialogComponent', () => {
     expect(dialogRefSpy.close).toHaveBeenCalledWith(false);
     fixture.destroy();
   });
+
+  it('documents 1x Replay and shortcut R in all 4 ranked mode briefings', () => {
+    for (const topic of ['classic', 'reverse', 'strict', 'spatial-flash'] as const) {
+      const fixture = createDialog({ mode: 'guide', activeTopic: topic });
+      const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+      expect(text).toContain('1x Replay');
+      expect(text).toContain('press R');
+      fixture.destroy();
+    }
+  });
 });

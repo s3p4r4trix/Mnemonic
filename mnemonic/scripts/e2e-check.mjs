@@ -27,6 +27,7 @@ import {
 import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
 import { verifyPracticeSandbox } from './e2e/practice.mjs';
+import { verifyReplayLifeline } from './e2e/replay.mjs';
 import { verifySpanTest } from './e2e/span-test.mjs';
 import {
   verifyModalAcrossViewports,
@@ -376,11 +377,11 @@ async function main() {
     await sleep(150);
     const statsAfterReset = await cdp.eval(`({
       stored: localStorage.getItem('mnemonic:stats:v1'),
-      v3ClassicGames: JSON.parse(localStorage.getItem('mnemonic:stats:v3') || '{}')?.byMode?.classic?.gamesPlayed ?? 0,
+      v4ClassicGames: JSON.parse(localStorage.getItem('mnemonic:stats:v4') || '{}')?.byMode?.classic?.gamesPlayed ?? 0,
       dialogText: document.querySelector('app-stats-dialog')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
     })`);
     assert.equal(statsAfterReset.stored, null);
-    assert.equal(statsAfterReset.v3ClassicGames, 0);
+    assert.equal(statsAfterReset.v4ClassicGames, 0);
     assert.match(statsAfterReset.dialogText, /No ranked runs recorded yet/i);
 
     await cdp.eval(
@@ -391,6 +392,7 @@ async function main() {
     const daily = await verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir);
     const practice = await verifyPracticeSandbox(cdp, screenshotsDir);
     const spanTest = await verifySpanTest(cdp, screenshotsDir);
+    const replay = await verifyReplayLifeline(cdp, screenshotsDir);
 
     assert.deepEqual(cdp.consoleErrors, [], `Unexpected console errors: ${cdp.consoleErrors.join('; ')}`);
 
@@ -433,6 +435,7 @@ async function main() {
               dailyStatsDialog: daily.dailyStatsModalChecks,
               practice,
               spanTest,
+              replay,
             },
             inlineIconCountAfterReload: reloadIconCheck,
             review,
