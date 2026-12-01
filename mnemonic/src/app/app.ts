@@ -1,10 +1,12 @@
-import {ChangeDetectionStrategy, Component, inject, OnInit, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, OnInit, signal} from '@angular/core';
 import {DOCUMENT} from '@angular/common';
-import {MatIconButton} from '@angular/material/button';
+import {MatButton, MatIconButton} from '@angular/material/button';
 import {MatDialog, MatDialogModule} from '@angular/material/dialog';
 import {GameComponent} from './components/game/game';
 import {IconComponent} from './components/icon/icon';
 import {StatsDialogComponent} from './components/stats-dialog/stats-dialog';
+import {GameService} from './services/game.service';
+import {PwaUpdateService} from './services/pwa-update.service';
 import {SoundService} from './services/sound.service';
 
 const THEME_COLORS = {
@@ -14,7 +16,7 @@ const THEME_COLORS = {
 
 @Component({
   selector: 'app-root',
-  imports: [GameComponent, IconComponent, MatDialogModule, MatIconButton],
+  imports: [GameComponent, IconComponent, MatButton, MatDialogModule, MatIconButton],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.scss'
@@ -22,9 +24,22 @@ const THEME_COLORS = {
 export class App implements OnInit {
   protected title = 'mnemonic';
   private document: Document = inject(DOCUMENT);
+  readonly gameService = inject(GameService);
+  readonly pwaUpdate = inject(PwaUpdateService);
   readonly soundService = inject(SoundService);
   readonly #dialog = inject(MatDialog);
   currentTheme = signal<'light' | 'dark'>('light');
+
+  readonly showUpdateBanner = computed(() => {
+    const state = this.gameService.gameState();
+    return this.pwaUpdate.hasPendingUpdate() && (state === 'idle' || state === 'over');
+  });
+
+  readonly updateBannerMessage = computed(() =>
+    this.pwaUpdate.updateKind() === 'unrecoverable'
+      ? 'Cached app files need a reload.'
+      : 'A new version is ready.'
+  );
 
   ngOnInit(): void {
     const storedTheme = this.#readStoredTheme();
@@ -55,6 +70,14 @@ export class App implements OnInit {
       maxWidth: 'min(92vw, 480px)',
       maxHeight: '92dvh',
     });
+  }
+
+  applyPwaUpdate(): void {
+    void this.pwaUpdate.applyUpdate();
+  }
+
+  dismissPwaUpdate(): void {
+    this.pwaUpdate.dismiss();
   }
 
   #applyTheme(): void {

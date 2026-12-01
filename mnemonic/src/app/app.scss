@@ -43,6 +43,53 @@ main {
   }
 }
 
+.pwa-update-wrap {
+  width: 100%;
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  padding: 0 max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+}
+
+.pwa-update-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background-color: var(--game-card-bg);
+  border: 1px solid var(--game-card-border);
+  box-shadow: var(--game-tile-shadow);
+  color: var(--mat-sys-on-surface);
+  animation: banner-reveal var(--motion-dur-quick) var(--motion-ease-out);
+}
+
+.pwa-update-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.pwa-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@keyframes banner-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 #theme-toggle-button app-icon,
 #mute-toggle-button app-icon {
   animation: icon-swap-in var(--motion-dur-quick) var(--motion-ease-out);
@@ -63,6 +110,21 @@ main {
   .app-header {
     padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
   }
+
+  .pwa-update-wrap {
+    padding: 0 max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
+  }
+
+  .pwa-update-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .pwa-update-actions {
+    justify-content: flex-end;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -72,5 +134,22 @@ main {
 
   .app-title {
     font-size: 1.15rem;
+  }
+
+  .pwa-update-wrap {
+    padding: 0 max(16px, env(safe-area-inset-right)) 2px max(16px, env(safe-area-inset-left));
+  }
+
+  .pwa-update-banner {
+    padding: 3px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #theme-toggle-button app-icon,
+  #mute-toggle-button app-icon,
+  .pwa-update-banner {
+    animation: none;
+    transition: none;
   }
 }
