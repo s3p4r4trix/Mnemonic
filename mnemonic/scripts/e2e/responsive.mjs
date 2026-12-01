@@ -4,6 +4,7 @@ import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './icons.mjs';
 
 export const RESPONSIVE_VIEWPORTS = [
   { key: 'mobile320', width: 320, height: 568, mobile: true },
+  { key: 'mobile390', width: 390, height: 664, mobile: true },
   { key: 'landscape667', width: 667, height: 375, mobile: true },
   { key: 'desktop1440', width: 1440, height: 900, mobile: false },
 ];
@@ -46,75 +47,106 @@ export async function assertMinTouchTargets(cdp, contextLabel, selectors) {
   );
 }
 
-export async function verifyModalAcrossViewports(cdp, tagName, screenshotsDir, shotPrefix) {
+/**
+ * Verifies a dialog surface stays within viewport bounds without overflow or clipped actions.
+ */
+export async function assertDialogSurfaceAtCurrentViewport(
+  cdp,
+  tagName,
+  contextLabel,
+  { requireScrollCheck = true, checkActionOverflow = true } = {}
+) {
+  const probe = await cdp.eval(`(() => {
+    const dialog = document.querySelector(${JSON.stringify(tagName)});
+    const surface = dialog?.closest('.mat-mdc-dialog-surface');
+    const content = dialog?.querySelector('.mat-mdc-dialog-content');
+    const actions = [...(dialog?.querySelectorAll('.mat-mdc-dialog-actions button') || [])];
+    if (!dialog || !surface || !content) return null;
+    const sr = surface.getBoundingClientRect();
+    const actionChecks = actions.map((btn) => {
+      const br = btn.getBoundingClientRect();
+      return {
+        text: btn.textContent.trim(),
+        insideSurface:
+          br.top >= sr.top - 0.5 &&
+          br.bottom <= sr.bottom + 0.5 &&
+          br.left >= sr.left - 0.5 &&
+          br.right <= sr.right + 0.5,
+        insideViewport:
+          br.top >= 0 &&
+          br.bottom <= window.innerHeight + 0.5 &&
+          br.left >= 0 &&
+          br.right <= window.innerWidth + 0.5,
+        overflowX: btn.scrollWidth > btn.clientWidth + 1,
+        wrappedTall: br.height > 50,
+      };
+    });
+    const prevTop = content.scrollTop;
+    let canScroll = false;
+    if (content.scrollHeight > content.clientHeight + 1) {
+      content.scrollTop = 32;
+      canScroll = content.scrollTop > 0;
+      content.scrollTop = prevTop;
+    }
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      docOverflowX: document.documentElement.scrollWidth > window.innerWidth,
+      surface: { top: sr.top, left: sr.left, bottom: sr.bottom, right: sr.right },
+      contentScrollable: content.scrollHeight <= content.clientHeight + 1 || canScroll,
+      contentHasOverflowY: content.scrollHeight > content.clientHeight + 1,
+      contentOverflowX: content.scrollWidth > content.clientWidth + 1,
+      actionChecks,
+    };
+  })()`);
+
+  assert.ok(probe, `${contextLabel}: ${tagName} missing`);
+  assert.equal(probe.docOverflowX, false, `${contextLabel}: horizontal document overflow`);
+  assert.equal(probe.contentOverflowX, false, `${contextLabel}: horizontal content overflow`);
+  assert.ok(
+    probe.surface.top >= -0.5 &&
+      probe.surface.left >= -0.5 &&
+      probe.surface.bottom <= probe.innerHeight + 0.5 &&
+      probe.surface.right <= probe.innerWidth + 0.5,
+    `${contextLabel}: surface clipped outside viewport: ${JSON.stringify(probe.surface)}`
+  );
+  if (requireScrollCheck) {
+    assert.equal(probe.contentScrollable, true, `${contextLabel}: dialog content failed scroll check`);
+  }
+  for (const ac of probe.actionChecks) {
+    assert.ok(
+      ac.insideSurface && ac.insideViewport,
+      `${contextLabel}: action "${ac.text}" clipped: ${JSON.stringify(ac)}`
+    );
+    if (checkActionOverflow) {
+      assert.equal(ac.overflowX, false, `${contextLabel}: action "${ac.text}" overflowed horizontally`);
+      assert.equal(ac.wrappedTall, false, `${contextLabel}: action "${ac.text}" wrapped too tall`);
+    }
+  }
+
+  return {
+    surface: probe.surface,
+    contentHasOverflowY: probe.contentHasOverflowY,
+  };
+}
+
+export async function verifyModalAcrossViewports(
+  cdp,
+  tagName,
+  screenshotsDir,
+  shotPrefix,
+  { viewports = RESPONSIVE_VIEWPORTS, extraChecks } = {}
+) {
   const results = {};
-  for (const vp of RESPONSIVE_VIEWPORTS) {
+  for (const vp of viewports) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     await sleep(80);
-    const probe = await cdp.eval(`(() => {
-      const dialog = document.querySelector(${JSON.stringify(tagName)});
-      const surface = dialog?.closest('.mat-mdc-dialog-surface');
-      const content = dialog?.querySelector('.mat-mdc-dialog-content');
-      const actions = [...(dialog?.querySelectorAll('.mat-mdc-dialog-actions button') || [])];
-      if (!dialog || !surface || !content) return null;
-      const sr = surface.getBoundingClientRect();
-      const actionChecks = actions.map((btn) => {
-        const br = btn.getBoundingClientRect();
-        return {
-          text: btn.textContent.trim(),
-          insideSurface:
-            br.top >= sr.top - 0.5 &&
-            br.bottom <= sr.bottom + 0.5 &&
-            br.left >= sr.left - 0.5 &&
-            br.right <= sr.right + 0.5,
-          insideViewport:
-            br.top >= 0 &&
-            br.bottom <= window.innerHeight + 0.5 &&
-            br.left >= 0 &&
-            br.right <= window.innerWidth + 0.5,
-        };
-      });
-      const prevTop = content.scrollTop;
-      let canScroll = false;
-      if (content.scrollHeight > content.clientHeight + 1) {
-        content.scrollTop = 32;
-        canScroll = content.scrollTop > 0;
-        content.scrollTop = prevTop;
-      }
-      return {
-        innerWidth: window.innerWidth,
-        innerHeight: window.innerHeight,
-        docOverflowX: document.documentElement.scrollWidth > window.innerWidth,
-        surface: { top: sr.top, left: sr.left, bottom: sr.bottom, right: sr.right },
-        contentScrollable: content.scrollHeight <= content.clientHeight + 1 || canScroll,
-        contentHasOverflowY: content.scrollHeight > content.clientHeight + 1,
-        contentOverflowX: content.scrollWidth > content.clientWidth + 1,
-        actionChecks,
-      };
-    })()`);
-
-    assert.ok(probe, `${tagName} missing at ${vp.key}`);
-    assert.equal(probe.docOverflowX, false, `${tagName} caused horizontal overflow at ${vp.key}`);
-    assert.equal(probe.contentOverflowX, false, `${tagName} content horizontal overflow at ${vp.key}`);
-    assert.ok(
-      probe.surface.top >= -0.5 &&
-        probe.surface.left >= -0.5 &&
-        probe.surface.bottom <= probe.innerHeight + 0.5 &&
-        probe.surface.right <= probe.innerWidth + 0.5,
-      `${tagName} clipped outside ${vp.key} viewport: ${JSON.stringify(probe.surface)}`
-    );
-    assert.equal(probe.contentScrollable, true, `${tagName} content failed scroll check at ${vp.key}`);
+    const probe = await assertDialogSurfaceAtCurrentViewport(cdp, tagName, `${tagName}@${vp.key}`);
     if (tagName === 'app-game-over-dialog' && vp.key === 'desktop1440') {
       assert.equal(probe.contentHasOverflowY, false, 'GameOverDialog must not show an unnecessary scrollbar at 1440x900');
     }
     if (tagName === 'app-stats-dialog' && vp.key === 'landscape667') {
       assert.equal(probe.contentHasOverflowY, true, 'StatsDialog should scroll internally at 667x375');
-    }
-    for (const ac of probe.actionChecks) {
-      assert.ok(
-        ac.insideSurface && ac.insideViewport,
-        `${tagName} action "${ac.text}" clipped at ${vp.key}: ${JSON.stringify(ac)}`
-      );
     }
 
     await assertMinTouchTargets(cdp, `${tagName}@${vp.key}`, [
@@ -154,6 +186,10 @@ export async function verifyModalAcrossViewports(cdp, tagName, screenshotsDir, s
       assert.ok(tabsProbe, 'Missing .stats-mode-tabs at mobile320');
       assert.equal(tabsProbe.scrollable && tabsProbe.scrolled, true, 'Stats tabs must scroll horizontally at 320px');
       assert.deepEqual(tabsProbe.truncated, [], `Stats tab labels truncated at 320px: ${JSON.stringify(tabsProbe.truncated)}`);
+    }
+
+    if (extraChecks) {
+      await extraChecks(cdp, vp);
     }
 
     await cdp.screenshot(screenshotsDir, `${shotPrefix}_${vp.key}.png`);
@@ -233,22 +269,25 @@ export async function verifyResponsiveGameOverReview(cdp, screenshotsDir) {
   return results;
 }
 
+const IDLE_SHOT_NAMES = {
+  light: {
+    mobile320: '7_idle_320.png',
+    mobile390: 'idle_light_mobile390.png',
+    landscape667: '8_idle_landscape_667.png',
+    desktop1440: '9_idle_desktop_1440.png',
+  },
+  dark: {
+    mobile320: 'idle_dark_mobile320.png',
+    mobile390: 'idle_dark_mobile390.png',
+    landscape667: 'idle_dark_landscape667.png',
+    desktop1440: 'idle_dark_desktop1440.png',
+  },
+};
+
 export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light') {
   const results = {};
-  const specs =
-    theme === 'dark'
-      ? [
-          { key: 'mobile320', width: 320, height: 568, mobile: true, shot: 'idle_dark_mobile320.png' },
-          { key: 'landscape667', width: 667, height: 375, mobile: true, shot: 'idle_dark_landscape667.png' },
-          { key: 'desktop1440', width: 1440, height: 900, mobile: false, shot: 'idle_dark_desktop1440.png' },
-        ]
-      : [
-          { key: 'mobile320', width: 320, height: 568, mobile: true, shot: '7_idle_320.png' },
-          { key: 'landscape667', width: 667, height: 375, mobile: true, shot: '8_idle_landscape_667.png' },
-          { key: 'desktop1440', width: 1440, height: 900, mobile: false, shot: '9_idle_desktop_1440.png' },
-        ];
 
-  for (const vp of specs) {
+  for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     const m = await cdp.eval(`(() => {
       const header = document.querySelector('.app-header');
@@ -321,7 +360,10 @@ export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light')
       '.practice-toggle, .span-test-trigger, .rules-guide-trigger, .game-actions button'
     );
 
-    await cdp.screenshot(screenshotsDir, vp.shot);
+    const shotName = IDLE_SHOT_NAMES[theme]?.[vp.key];
+    if (shotName) {
+      await cdp.screenshot(screenshotsDir, shotName);
+    }
     results[vp.key] = {
       scroll: `${m.scrollWidth}x${m.scrollHeight}`,
       statsWidth: Math.round(m.statsRect.width),
@@ -332,15 +374,17 @@ export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light')
   return results;
 }
 
+const GAMEPLAY_SHOT_NAMES = {
+  mobile320: '10_play_320.png',
+  mobile390: 'play_mobile390.png',
+  landscape667: '11_play_landscape_667.png',
+  desktop1440: '12_play_desktop_1440.png',
+};
+
 export async function verifyResponsiveGameplay(cdp, screenshotsDir) {
   const results = {};
-  const specs = [
-    { key: 'mobile320', width: 320, height: 568, mobile: true, shot: '10_play_320.png' },
-    { key: 'landscape667', width: 667, height: 375, mobile: true, shot: '11_play_landscape_667.png' },
-    { key: 'desktop1440', width: 1440, height: 900, mobile: false, shot: '12_play_desktop_1440.png' },
-  ];
 
-  for (const vp of specs) {
+  for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     const m = await cdp.eval(`(() => {
       const tileRect = document.querySelector('button.tile')?.getBoundingClientRect();
@@ -383,7 +427,10 @@ export async function verifyResponsiveGameplay(cdp, screenshotsDir) {
       iconFreeSelectors: ['.app-title', '.stats', 'button.tile'],
     });
 
-    await cdp.screenshot(screenshotsDir, vp.shot);
+    const shotName = GAMEPLAY_SHOT_NAMES[vp.key];
+    if (shotName) {
+      await cdp.screenshot(screenshotsDir, shotName);
+    }
     results[vp.key] = {
       scroll: `${m.scrollWidth}x${m.scrollHeight}`,
       tilePx: Math.round(m.tileW),

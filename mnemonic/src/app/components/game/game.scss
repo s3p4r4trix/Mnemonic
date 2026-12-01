@@ -66,8 +66,12 @@
   color: var(--mat-sys-on-surface);
 }
 
-.stat-tick {
-  animation: stat-tick var(--motion-dur-quick) var(--motion-ease-out);
+.stat-tick-a {
+  animation: stat-tick-a var(--motion-dur-quick) var(--motion-ease-out);
+}
+
+.stat-tick-b {
+  animation: stat-tick-b var(--motion-dur-quick) var(--motion-ease-out);
 }
 
 .message {
@@ -168,7 +172,16 @@
   border: 1px solid var(--mat-sys-outline-variant);
 }
 
-@keyframes stat-tick {
+@keyframes stat-tick-a {
+  from {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes stat-tick-b {
   from {
     transform: scale(1.12);
   }

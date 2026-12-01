@@ -13,16 +13,22 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyModeBriefingsAndGuide } from './e2e/briefings.mjs';
 import {
   CdpClient,
+  clearAndTrigger,
+  disconnectSequenceRecorder,
+  dismissBriefingIfOpen,
   findChromeBinary,
+  installSequenceRecorder,
   parseArgs,
   pickFreePort,
+  reloadAndWait,
   sleep,
   startStaticServer,
+  waitAndReadSequence,
   waitForCdp,
   waitForHttp,
-  waitForMessage,
 } from './e2e/cdp.mjs';
 import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
@@ -144,37 +150,16 @@ async function main() {
     assert.deepEqual(speedSelected, { presetChecked: 'true', hint: '450 ms' });
 
     // 3. Start game (confirm first-time Classic briefing) and record the flashed sequence via MutationObserver
-    await cdp.eval(`
-      window.__recordedSeq = [];
-      const obs = new MutationObserver(() => {
-        const lit = [...document.querySelectorAll('button.tile.lit')].map(b => Number(b.dataset.tileId));
-        if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
-          window.__recordedSeq.push(lit[0]);
-        }
-      });
-      obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
-      document.querySelector('#start-primary-button')?.click();
-    `);
-    for (let i = 0; i < 20; i++) {
-      if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) break;
-      await sleep(80);
-    }
-    await cdp.eval(`
-      (() => {
-        const cb = document.querySelector('#briefing-dont-show');
-        if (cb && !cb.checked) cb.click();
-        document.querySelector('#briefing-start-button')?.click();
-      })()
-    `);
+    await installSequenceRecorder(cdp);
+    await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click();`);
+    await dismissBriefingIfOpen(cdp, { waitForOpen: true });
 
     const darkLitProbe = await measureSettledLitTile(cdp, 250);
     assert.notEqual(darkLitProbe.gridBg, 'rgba(0, 0, 0, 0)', 'Grid tray must have an explicit background');
     const darkLitCr = contrastRatio(darkLitProbe.litBg, darkLitProbe.idleBg);
     assert.ok(darkLitCr >= 3.0, `Dark lit tile contrast was ${darkLitCr}:1 (< 3.0:1)`);
 
-    await waitForMessage(cdp, 'Your turn');
-    const seq1 = await cdp.eval(`window.__recordedSeq`);
-    assert.equal(seq1.length, 3, `Expected 3 flashed tiles on level 1, got ${JSON.stringify(seq1)}`);
+    const seq1 = await waitAndReadSequence(cdp, 3, { label: 'Level 1' });
 
     // 4. Verify 2D arrow-key focus navigation
     const arrowFocus = await cdp.eval(`(() => {
@@ -209,8 +194,7 @@ async function main() {
 
     await cdp.eval(`document.querySelector('button[data-tile-id="${seq1[1]}"]')?.click()`);
     // Clear sequence buffer before finishing Level 1 so Level 2's first flash is never missed if checks take >800ms
-    await cdp.eval(`window.__recordedSeq = [];`);
-    await cdp.eval(`document.querySelector('button[data-tile-id="${seq1[2]}"]')?.click()`);
+    await clearAndTrigger(cdp, `document.querySelector('button[data-tile-id="${seq1[2]}"]')?.click();`);
     await sleep(150);
     const clearedBanner = await cdp.eval(`document.querySelector('.round-cleared-banner')?.textContent?.trim()`);
     const streakBadge = await cdp.eval(`document.querySelector('.streak-badge')?.textContent?.replace(/\\s+/g, ' ').trim()`);
@@ -224,9 +208,8 @@ async function main() {
     await cdp.screenshot(screenshotsDir, '3_round_cleared.png');
 
     // 6. Wait for Level 2 input phase and trigger Game Over to verify board review overlays + stats persistence
-    await waitForMessage(cdp, 'Your turn');
-    const seq2 = await cdp.eval(`window.__recordedSeq`);
-    assert.equal(seq2.length, 4, `Expected 4 flashed tiles on level 2, got ${JSON.stringify(seq2)}`);
+    const seq2 = await waitAndReadSequence(cdp, 4, { label: 'Level 2' });
+    await disconnectSequenceRecorder(cdp);
 
     const hudLevel2 = await cdp.eval(`document.querySelector('.stats')?.innerText?.replace(/\\s+/g, ' ').trim()`);
     assert.match(hudLevel2, /LEVEL 2.*SCORE 6.*BEST 0.*TILES 0 \/ 4/i);
@@ -322,17 +305,7 @@ async function main() {
 
     // 7. Reload page to verify localStorage persistence, then open Stats dialog and test two-step Reset Stats
     const reloadRequestStart = cdp.networkRequests.length;
-    await cdp.eval(`window.__beforeReload = true`);
-    await cdp.send('Page.reload', { ignoreCache: true });
-    for (let i = 0; i < 40; i++) {
-      try {
-        const ready = await cdp.eval(`!window.__beforeReload && Boolean(document.querySelector('#stats-button'))`);
-        if (ready) break;
-      } catch {
-        // Ignore transient execution-context destruction during reload navigation
-      }
-      await sleep(150);
-    }
+    await reloadAndWait(cdp, '#stats-button');
     const reloadIconCheck = await verifyInlineIcons(cdp, 'after-reload', {
       minCount: 6,
       iconFreeSelectors: ['.app-title', '.stats', '.mode-pill'],
@@ -391,6 +364,7 @@ async function main() {
 
     const daily = await verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir);
     const practice = await verifyPracticeSandbox(cdp, screenshotsDir);
+    const briefings = await verifyModeBriefingsAndGuide(cdp, screenshotsDir);
     const spanTest = await verifySpanTest(cdp, screenshotsDir);
     const replay = await verifyReplayLifeline(cdp, screenshotsDir);
 
@@ -434,6 +408,7 @@ async function main() {
               dailyGameOverDialog: daily.dailyGameOverModalChecks,
               dailyStatsDialog: daily.dailyStatsModalChecks,
               practice,
+              briefings,
               spanTest,
               replay,
             },

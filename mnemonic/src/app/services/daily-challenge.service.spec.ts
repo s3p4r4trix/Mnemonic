@@ -1,10 +1,10 @@
-import { provideZonelessChangeDetection } from "@angular/core";
-import { TestBed } from "@angular/core/testing";
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   DAILY_STORAGE_KEY_V1,
   DailyChallengeService,
-} from "./daily-challenge.service";
-import { shiftDateKey, toLocalDateKey } from "../utils/daily-rng";
+} from './daily-challenge.service';
+import { shiftDateKey, toLocalDateKey } from '../utils/daily-rng';
 
 describe("DailyChallengeService", () => {
   let originalClipboardDescriptor: PropertyDescriptor | undefined;

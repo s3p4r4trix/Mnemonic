@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { sleep, waitForMessage } from './cdp.mjs';
+import {
+  clearAndTrigger,
+  disconnectSequenceRecorder,
+  dismissBriefingIfOpen,
+  installSequenceRecorder,
+  sleep,
+  triggerAndCaptureSequence,
+  waitAndReadSequence,
+  waitForMessage,
+} from './cdp.mjs';
 import { verifyInlineIcons } from './icons.mjs';
 import { verifyModalAcrossViewports } from './responsive.mjs';
 import { contrastRatio, measureSettledLitTile } from './theme.mjs';
@@ -31,38 +40,16 @@ export async function verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir) 
   const isLightForDaily = await cdp.eval(`document.documentElement.classList.contains('light')`);
   assert.equal(isLightForDaily, true, 'Expected <html> to have light class before Daily Challenge');
 
-  await cdp.eval(`
-    window.__recordedSeq = [];
-    if (window.__dailyObs) window.__dailyObs.disconnect();
-    window.__dailyObs = new MutationObserver(() => {
-      const lit = [...document.querySelectorAll('button.tile.lit')].map(b => Number(b.dataset.tileId));
-      if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
-        window.__recordedSeq.push(lit[0]);
-      }
-    });
-    window.__dailyObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
-    document.querySelector('#daily-challenge-button')?.click();
-  `);
-  for (let i = 0; i < 20; i++) {
-    if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) break;
-    await sleep(80);
-  }
-  await cdp.eval(`
-    (() => {
-      const cb = document.querySelector('#briefing-dont-show');
-      if (cb && !cb.checked) cb.click();
-      document.querySelector('#briefing-start-button')?.click();
-    })()
-  `);
+  await installSequenceRecorder(cdp);
+  await clearAndTrigger(cdp, `document.querySelector('#daily-challenge-button')?.click();`);
+  await dismissBriefingIfOpen(cdp, { waitForOpen: true });
 
   const lightLitProbe = await measureSettledLitTile(cdp, 280);
   assert.notEqual(lightLitProbe.gridBg, 'rgba(0, 0, 0, 0)', 'Light grid tray must have an explicit background');
   const lightLitCr = contrastRatio(lightLitProbe.litBg, lightLitProbe.idleBg);
   assert.ok(lightLitCr >= 3.0, `Light lit tile contrast was ${lightLitCr}:1 (< 3.0:1)`);
 
-  await waitForMessage(cdp, 'Your turn');
-  const dailySeq1 = await cdp.eval(`window.__recordedSeq`);
-  assert.equal(dailySeq1.length, 3, `Expected 3 flashed tiles in Daily Lvl 1, got ${JSON.stringify(dailySeq1)}`);
+  const dailySeq1 = await waitAndReadSequence(cdp, 3, { label: 'Daily Lvl 1' });
 
   await cdp.eval(`document.querySelector('button[data-tile-id="${dailySeq1[0]}"]')?.click()`);
   await sleep(250);
@@ -79,13 +66,10 @@ export async function verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir) 
   assert.notEqual(lightSelProbe.selectedBg, lightLitProbe.litBg, 'Light selected tile must be distinct from lit tile');
 
   await cdp.eval(`document.querySelector('button[data-tile-id="${dailySeq1[1]}"]')?.click()`);
-  await cdp.eval(`document.querySelector('button[data-tile-id="${dailySeq1[2]}"]')?.click()`);
+  await clearAndTrigger(cdp, `document.querySelector('button[data-tile-id="${dailySeq1[2]}"]')?.click();`);
 
   await waitForMessage(cdp, 'Round Cleared!');
-  await cdp.eval(`window.__recordedSeq = [];`);
-  await waitForMessage(cdp, 'Your turn');
-  const dailySeq2 = await cdp.eval(`window.__recordedSeq`);
-  assert.equal(dailySeq2.length, 4, `Expected 4 flashed tiles in Daily Lvl 2, got ${JSON.stringify(dailySeq2)}`);
+  const dailySeq2 = await waitAndReadSequence(cdp, 4, { label: 'Daily Lvl 2' });
 
   const dailyWrong2 = await cdp.eval(`
     [...document.querySelectorAll('button[data-tile-id]')]
@@ -142,12 +126,13 @@ export async function verifyDailyChallengeAndReducedMotion(cdp, screenshotsDir) 
   assert.equal(afterDailyClose.hasDoneIcon, true, 'Daily Done button must swap to calendar-check icon');
 
   // Unranked replay: must reproduce exact same Level 1 sequence and show Unranked Replay badge
-  await cdp.eval(`
-    window.__recordedSeq = [];
-    document.querySelector('#daily-challenge-button')?.click();
-  `);
-  await waitForMessage(cdp, 'Your turn');
-  const replaySeq1 = await cdp.eval(`window.__recordedSeq`);
+  const replaySeq1 = await triggerAndCaptureSequence(
+    cdp,
+    `document.querySelector('#daily-challenge-button')?.click();`,
+    null,
+    { label: 'Daily replay Lvl 1' }
+  );
+  await disconnectSequenceRecorder(cdp);
   assert.deepEqual(replaySeq1, dailySeq1, 'Daily Challenge replay must reproduce identical sequence');
   const unrankedBadge = await cdp.eval(`document.querySelector('.unranked-badge')?.textContent?.trim() || ''`);
   assert.equal(unrankedBadge, 'Unranked Replay');

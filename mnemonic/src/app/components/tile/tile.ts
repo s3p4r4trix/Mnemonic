@@ -1,7 +1,7 @@
-import {ChangeDetectionStrategy, Component, computed, inject, input, output} from "@angular/core";
-import {GameService} from "../../services/game.service";
+import {ChangeDetectionStrategy, Component, computed, inject, input, output} from '@angular/core';
+import {GameService} from '../../services/game.service';
 import {Tile} from '../../models/tile.model';
-import {IconComponent} from "../icon/icon";
+import {IconComponent} from '../icon/icon';
 
 @Component({
   selector: "app-tile",

@@ -1,4 +1,4 @@
-import { DailyDateKey, DailyRunResult } from "../models/daily.model";
+import { DailyDateKey, DailyRunResult } from '../models/daily.model';
 import {
   buildHeatmapGrid,
   buildShareText,
@@ -9,7 +9,7 @@ import {
   isValidDateKey,
   shiftDateKey,
   toLocalDateKey,
-} from "./daily-rng";
+} from './daily-rng';
 
 function makeResult(
   date: DailyDateKey,

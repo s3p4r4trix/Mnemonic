@@ -10,5 +10,17 @@ Planned improvements ordered by priority. Completed Phase 1 work (responsive gri
 ## Phase 5: Platform, Accessibility, and Analytics
 
 - **Accessibility tile patterns.** Colorblind-safe tile patterns for hit, miss, and wrong states (complementary to sequence numbers and badges).
-- **PWA and offline support.** Add `@angular/pwa` (web manifest and service worker) for home-screen install and offline play.
+- **Web launch and link metadata.** Add `<meta name="description">`, Open Graph tags, and a preview image to `mnemonic/src/index.html` so shared links render cleanly in chat apps and forums. Optionally attach a custom domain and privacy-friendly, zero-cookie analytics to measure Day-7 return rate before building any backend.
+- **PWA and offline support.** Add `@angular/pwa` (web manifest and service worker) for home-screen install and offline play. Verify service worker scope and cache invalidation against GitHub Pages or custom-domain subpath hosting before shipping.
 - **Haptics and cognitive analytics.** Optional `navigator.vibrate()` on mobile taps and a lightweight progress chart tracking rolling median working-memory span and recall time per tile across sessions.
+
+## Phase 6: Global Percentiles, Store Packaging, and Optional Support
+
+Start Phase 6 only after the live web app shows recurring daily players.
+
+- **Anonymized percentile API.** Add a thin HTTP backend, such as Cloudflare Workers with D1 SQLite or a single Firebase HTTPS Cloud Function, to return global percentiles and score distributions for Daily Challenge, Span Test, and ranked modes. Skip named top-100 leaderboards because client-side cheating spoils top ranks and names require user accounts, moderation, and GDPR deletion flows.
+  - **Client boundary.** Send completed run summaries through a fire-and-forget native `fetch()` service with no login, no PII, and no Firebase client SDK. This keeps the Angular bundle within the `1 MB` initial budget and degrades silently when offline.
+  - **Core server shape.** Aggregate runs into bucket counters keyed by `(runKind, mode, dateKeyOrAll, scoreBucket)` with a `count` value so percentile lookups stay fast without scanning raw per-user rows.
+  - **Server boundary checks.** Reject submissions where `score` exceeds the mathematical maximum for `level`, where `elapsedMs` is below the minimum possible playback plus tap duration, or where one IP exceeds a tight rate limit. Keep client gameplay and local stats unaffected when a submission fails or times out.
+- **Google Play packaging via TWA.** Wrap the live HTTPS PWA as an Android Trusted Web Activity using Bubblewrap and `/.well-known/assetlinks.json`. This keeps one Angular codebase with automatic web updates and a one-time USD 25 Play Console fee. Plan for the personal developer account closed-test requirement of 12 opted-in testers for 14 consecutive days before production access, and treat Google Play as an install option rather than an organic discovery channel. Defer the Apple App Store unless Mnemonic adds native-only functionality that clears Apple App Review Guideline 4.2 and justifies the annual USD 99 fee.
+- **Optional supporter cosmetics and cross-device sync.** Only after Mnemonic reaches thousands of monthly active players, consider optional, ad-free monetization that never affects scores or percentiles. Start with a zero-SDK tip link such as Ko-fi or GitHub Sponsors. If demand warrants more, offer a one-time USD 3 to USD 5 supporter unlock for alternate color themes that pass the WCAG contrast gates, alternate Web Audio sound packs, or opt-in cloud sync for stats, daily streaks, and Span Test history. Keep every gameplay feature free, skip rewarded video ads and ad-consent walls, and preserve account-free offline play.

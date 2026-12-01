@@ -1,6 +1,43 @@
 import assert from 'node:assert/strict';
 import { sleep } from './cdp.mjs';
 
+const EFFECTIVE_BG_BROWSER_FN = `
+  function parse(str) {
+    const m = str && str.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+    return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
+  }
+  function blend(fg, bg) {
+    const a = fg.a;
+    return {
+      r: Math.round(fg.r * a + bg.r * (1 - a)),
+      g: Math.round(fg.g * a + bg.g * (1 - a)),
+      b: Math.round(fg.b * a + bg.b * (1 - a)),
+      a: 1,
+    };
+  }
+  function effectiveBg(el) {
+    const layers = [];
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
+      let bg = parse(getComputedStyle(cur).backgroundColor);
+      if (
+        (!bg || bg.a === 0) &&
+        cur.classList.contains('active') &&
+        cur.parentElement
+      ) {
+        bg = parse(getComputedStyle(cur.parentElement, '::before').backgroundColor);
+      }
+      if (bg && bg.a > 0) layers.push(bg);
+      cur = cur.parentElement;
+    }
+    let out = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) {
+      out = layers[i].a >= 0.99 ? layers[i] : blend(layers[i], out);
+    }
+    return 'rgb(' + out.r + ', ' + out.g + ', ' + out.b + ')';
+  }
+`;
+
 export function parseRgbString(str) {
   const match = str && str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
   if (!match) return null;
@@ -29,87 +66,95 @@ export function contrastRatio(rgbA, rgbB) {
   return Number(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(2));
 }
 
-export async function verifyIdleThemeContrast(cdp, expectedMode) {
-  const expectedMeta = expectedMode === 'dark' ? '#11101a' : '#f8f7fc';
-  const snapshot = await cdp.eval(`(() => {
-    function parse(str) {
-      const m = str && str.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
-      return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
-    }
-    function blend(fg, bg) {
-      const a = fg.a;
-      return {
-        r: Math.round(fg.r * a + bg.r * (1 - a)),
-        g: Math.round(fg.g * a + bg.g * (1 - a)),
-        b: Math.round(fg.b * a + bg.b * (1 - a)),
-        a: 1,
-      };
-    }
-    function effectiveBg(el) {
-      const layers = [];
-      let cur = el;
-      while (cur && cur.nodeType === 1) {
-        let bg = parse(getComputedStyle(cur).backgroundColor);
-        if (
-          (!bg || bg.a === 0) &&
-          cur.classList.contains('active') &&
-          cur.parentElement
-        ) {
-          bg = parse(getComputedStyle(cur.parentElement, '::before').backgroundColor);
-        }
-        if (bg && bg.a > 0) layers.push(bg);
-        cur = cur.parentElement;
+/**
+ * Evaluates contrast ratios for a list of { key, selector, bgSelector?, colorProp?, minRatio?, label? } probes.
+ */
+export async function measureContrastProbes(cdp, probes) {
+  const evaluated = await cdp.eval(`(() => {
+    ${EFFECTIVE_BG_BROWSER_FN}
+    const probes = ${JSON.stringify(probes)};
+    return probes.map((p) => {
+      const el = document.querySelector(p.selector);
+      if (!el) return { key: p.key, label: p.label || p.selector, fg: null, bg: null };
+      const fg = getComputedStyle(el)[p.colorProp || 'color'];
+      let bg;
+      if (p.bgSelector === 'body') {
+        bg = getComputedStyle(document.body).backgroundColor;
+      } else if (p.bgSelector) {
+        const bgEl = el.closest(p.bgSelector) || document.querySelector(p.bgSelector);
+        bg = bgEl ? effectiveBg(bgEl) : null;
+      } else {
+        bg = effectiveBg(el);
       }
-      let out = { r: 255, g: 255, b: 255, a: 1 };
-      for (let i = layers.length - 1; i >= 0; i--) {
-        out = layers[i].a >= 0.99 ? layers[i] : blend(layers[i], out);
-      }
-      return 'rgb(' + out.r + ', ' + out.g + ', ' + out.b + ')';
-    }
-    const selectors = [
-      '.app-title',
-      '.stat-value',
-      '.mode-pill.active',
-      '.mode-pill:not(.active)',
-      '.speed-pill.active .speed-pill-hint',
-      '.speed-pill:not(.active) .speed-pill-hint',
-      'button.practice-toggle',
-      '.game-actions button:first-child',
-      '#daily-challenge-button',
-    ];
-    return {
-      colorScheme: getComputedStyle(document.documentElement).colorScheme,
-      themeMeta: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
-      bodyBg: getComputedStyle(document.body).backgroundColor,
-      practiceBorder: getComputedStyle(document.querySelector('button.practice-toggle')).borderTopColor,
-      textProbes: selectors.map((sel) => {
-        const el = document.querySelector(sel);
-        return el
-          ? { sel, fg: getComputedStyle(el).color, bg: effectiveBg(el) }
-          : { sel, fg: null, bg: null };
-      }),
-    };
+      return { key: p.key, label: p.label || p.selector, minRatio: p.minRatio ?? null, fg, bg };
+    });
   })()`);
 
-  assert.equal(snapshot.colorScheme, expectedMode, `Expected html colorScheme=${expectedMode}`);
-  assert.equal(snapshot.themeMeta, expectedMeta, `Expected meta[name="theme-color"]=${expectedMeta}`);
-
   const ratios = {};
-  for (const probe of snapshot.textProbes) {
-    assert.ok(probe.fg && probe.bg, `Missing element for contrast probe: ${probe.sel}`);
-    const cr = contrastRatio(probe.fg, probe.bg);
-    ratios[probe.sel] = cr;
-    assert.ok(cr >= 4.5, `${expectedMode} text contrast for ${probe.sel} was ${cr}:1 (< 4.5:1)`);
+  for (const item of evaluated) {
+    assert.ok(item.fg && item.bg, `Missing element for contrast probe: ${item.label}`);
+    const cr = contrastRatio(item.fg, item.bg);
+    ratios[item.key] = cr;
+    if (item.minRatio !== null) {
+      assert.ok(
+        cr >= item.minRatio,
+        `Contrast for ${item.label} was ${cr}:1 (< ${item.minRatio}:1)`
+      );
+    }
   }
-
-  const toggleBorderCr = contrastRatio(snapshot.practiceBorder, snapshot.bodyBg);
-  ratios['.practice-toggle:border'] = toggleBorderCr;
-  assert.ok(
-    toggleBorderCr >= 3.0,
-    `${expectedMode} .practice-toggle border contrast was ${toggleBorderCr}:1 (< 3.0:1)`
-  );
-
   return ratios;
+}
+
+export async function measureElementContrast(
+  cdp,
+  selector,
+  { bgSelector = null, colorProp = 'color', minRatio = null, label = selector } = {}
+) {
+  const ratios = await measureContrastProbes(cdp, [
+    { key: 'value', selector, bgSelector, colorProp, minRatio, label },
+  ]);
+  return ratios.value;
+}
+
+export async function verifyIdleThemeContrast(cdp, expectedMode) {
+  const expectedMeta = expectedMode === 'dark' ? '#11101a' : '#f8f7fc';
+  const meta = await cdp.eval(`({
+    colorScheme: getComputedStyle(document.documentElement).colorScheme,
+    themeMeta: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
+  })`);
+  assert.equal(meta.colorScheme, expectedMode, `Expected html colorScheme=${expectedMode}`);
+  assert.equal(meta.themeMeta, expectedMeta, `Expected meta[name="theme-color"]=${expectedMeta}`);
+
+  const textSelectors = [
+    '.app-title',
+    '.stat-value',
+    '.mode-pill.active',
+    '.mode-pill:not(.active)',
+    '.speed-pill.active .speed-pill-hint',
+    '.speed-pill:not(.active) .speed-pill-hint',
+    'button.practice-toggle',
+    '.game-actions button:first-child',
+    '#daily-challenge-button',
+  ];
+
+  const probes = [
+    ...textSelectors.map((sel) => ({
+      key: sel,
+      selector: sel,
+      minRatio: 4.5,
+      label: `${expectedMode} ${sel}`,
+    })),
+    {
+      key: '.practice-toggle:border',
+      selector: 'button.practice-toggle',
+      bgSelector: 'body',
+      colorProp: 'borderTopColor',
+      minRatio: 3.0,
+      label: `${expectedMode} .practice-toggle border`,
+    },
+  ];
+
+  return measureContrastProbes(cdp, probes);
 }
 
 export async function measureSettledLitTile(cdp, settleMs = 250) {

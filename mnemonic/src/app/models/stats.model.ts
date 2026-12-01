@@ -1,4 +1,4 @@
-import { GAME_MODE_IDS, GameMode } from "./game-mode.model";
+import { GAME_MODE_IDS, GameMode } from './game-mode.model';
 
 export interface RunRecord {
   readonly id: string;

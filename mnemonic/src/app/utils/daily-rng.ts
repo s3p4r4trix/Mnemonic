@@ -3,7 +3,7 @@ import {
   DailyRunResult,
   HeatmapCell,
   RoundOutcome,
-} from "../models/daily.model";
+} from '../models/daily.model';
 
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

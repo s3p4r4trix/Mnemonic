@@ -13,13 +13,14 @@ import {IconComponent} from '../icon/icon';
 import {SetupPanelComponent} from '../setup-panel/setup-panel';
 import {SpanRoundDialogComponent} from '../span-round-dialog/span-round-dialog';
 import {SpanTestDialogComponent} from '../span-test-dialog/span-test-dialog';
+import {StatTickDirective} from '../../directives/stat-tick.directive';
 
 const ROUND_CLEARED_MS = 800;
 const SPAN_ROUND_DIALOG_DELAY_MS = 450;
 
 @Component({
   selector: 'app-game',
-  imports: [GridComponent, IconComponent, SetupPanelComponent, MatDialogModule, MatButtonModule],
+  imports: [GridComponent, IconComponent, SetupPanelComponent, StatTickDirective, MatDialogModule, MatButtonModule],
   templateUrl: './game.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./game.scss'],

@@ -1,73 +1,23 @@
 import assert from 'node:assert/strict';
-import { setViewport, sleep, waitForMessage } from './cdp.mjs';
+import {
+  clearAndTrigger,
+  disconnectSequenceRecorder,
+  dismissBriefingIfOpen,
+  installSequenceRecorder,
+  reloadAndWait,
+  setViewport,
+  sleep,
+  triggerAndCaptureSequence,
+  waitAndReadSequence,
+  waitForMessage,
+} from './cdp.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './icons.mjs';
 import { RESPONSIVE_VIEWPORTS, assertMinTouchTargets } from './responsive.mjs';
-import { contrastRatio } from './theme.mjs';
-
-const REPLAY_VIEWPORTS = [
-  ...RESPONSIVE_VIEWPORTS,
-  { key: 'mobile390', width: 390, height: 664, mobile: true },
-];
-
-async function dismissBriefingIfOpen(cdp) {
-  await sleep(120);
-  if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) {
-    await cdp.eval(`(() => {
-      const cb = document.querySelector('#briefing-dont-show');
-      if (cb && !cb.checked) cb.click();
-      document.querySelector('#briefing-start-button')?.click();
-    })()`);
-    for (let i = 0; i < 20; i++) {
-      if (await cdp.eval(`!document.querySelector('app-mode-briefing-dialog')`)) break;
-      await sleep(50);
-    }
-  }
-  await waitForMessage(cdp, 'Memorize');
-}
-
-async function measureButtonContrast(cdp, selector) {
-  const probe = await cdp.eval(`(() => {
-    function parse(str) {
-      const m = str && str.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
-      return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
-    }
-    function blend(fg, bg) {
-      const a = fg.a;
-      return {
-        r: Math.round(fg.r * a + bg.r * (1 - a)),
-        g: Math.round(fg.g * a + bg.g * (1 - a)),
-        b: Math.round(fg.b * a + bg.b * (1 - a)),
-        a: 1,
-      };
-    }
-    function effectiveBg(el) {
-      const layers = [];
-      let cur = el;
-      while (cur && cur.nodeType === 1) {
-        const bg = parse(getComputedStyle(cur).backgroundColor);
-        if (bg && bg.a > 0) layers.push(bg);
-        cur = cur.parentElement;
-      }
-      let out = { r: 255, g: 255, b: 255, a: 1 };
-      for (let i = layers.length - 1; i >= 0; i--) {
-        out = layers[i].a >= 0.99 ? layers[i] : blend(layers[i], out);
-      }
-      return 'rgb(' + out.r + ', ' + out.g + ', ' + out.b + ')';
-    }
-    const el = document.querySelector(${JSON.stringify(selector)});
-    if (!el) return null;
-    return {
-      fg: getComputedStyle(el).color,
-      bg: effectiveBg(el),
-    };
-  })()`);
-  assert.ok(probe, `Missing element for contrast check: ${selector}`);
-  return contrastRatio(probe.fg, probe.bg);
-}
+import { measureElementContrast } from './theme.mjs';
 
 async function verifyActiveReplayLayout(cdp, theme, screenshotsDir) {
   const results = {};
-  for (const vp of REPLAY_VIEWPORTS) {
+  for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     await sleep(60);
     const m = await cdp.eval(`(() => {
@@ -134,19 +84,7 @@ async function verifyActiveReplayLayout(cdp, theme, screenshotsDir) {
  * Verifies the ranked 1x Replay Sequence lifeline, R shortcut, Game Over readout, Stats tag, and mode exclusions.
  */
 export async function verifyReplayLifeline(cdp, screenshotsDir) {
-  await cdp.eval(`window.__beforeReplayInit = true`);
-  await cdp.send('Page.reload', { ignoreCache: true });
-  for (let i = 0; i < 40; i++) {
-    try {
-      const ready = await cdp.eval(
-        `!window.__beforeReplayInit && Boolean(document.querySelector('#start-primary-button'))`
-      );
-      if (ready) break;
-    } catch {
-      // Ignore transient navigation errors
-    }
-    await sleep(150);
-  }
+  await reloadAndWait(cdp, '#start-primary-button');
 
   // Ensure light theme, Classic mode, Practice OFF, Speed preset (450 ms)
   const isDark = await cdp.eval(`document.documentElement.classList.contains('dark')`);
@@ -181,19 +119,9 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   await sleep(200);
 
   // 2. Start Classic ranked run and verify Replay button during sequence playback and input
-  await cdp.eval(`
-    window.__recordedSeq = [];
-    window.__replaySeqObs?.disconnect();
-    window.__replaySeqObs = new MutationObserver(() => {
-      const lit = [...document.querySelectorAll('button.tile.lit')].map(b => Number(b.dataset.tileId));
-      if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
-        window.__recordedSeq.push(lit[0]);
-      }
-    });
-    window.__replaySeqObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
-    document.querySelector('#start-primary-button')?.click();
-  `);
-  await dismissBriefingIfOpen(cdp);
+  await installSequenceRecorder(cdp);
+  await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click();`);
+  await dismissBriefingIfOpen(cdp, { waitForOpen: true, waitForMemorize: true });
 
   const duringSequence = await cdp.eval(`(() => {
     const btn = document.querySelector('#replay-sequence-button');
@@ -211,9 +139,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   assert.equal(duringSequence.shortcuts, null);
   assert.equal(duringSequence.hasIcon, true);
 
-  await waitForMessage(cdp, 'Your turn');
-  const seq1 = await cdp.eval(`window.__recordedSeq`);
-  assert.equal(seq1.length, 3, `Expected 3 tiles on Level 1, got ${JSON.stringify(seq1)}`);
+  const seq1 = await waitAndReadSequence(cdp, 3, { label: 'Replay Level 1' });
 
   const enabledBtn = await cdp.eval(`(() => {
     const btn = document.querySelector('#replay-sequence-button');
@@ -230,14 +156,18 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   assert.match(enabledBtn.ariaLabel, /shortcut R/i);
 
   // Light & dark contrast + 4-viewport checks while Replay is enabled
-  const lightReplayCr = await measureButtonContrast(cdp, '#replay-sequence-button');
-  assert.ok(lightReplayCr >= 4.5, `Light #replay-sequence-button contrast ${lightReplayCr}:1 < 4.5:1`);
+  const lightReplayCr = await measureElementContrast(cdp, '#replay-sequence-button', {
+    minRatio: 4.5,
+    label: 'Light #replay-sequence-button',
+  });
   const lightViewports = await verifyActiveReplayLayout(cdp, 'light', screenshotsDir);
 
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
-  const darkReplayCr = await measureButtonContrast(cdp, '#replay-sequence-button');
-  assert.ok(darkReplayCr >= 4.5, `Dark #replay-sequence-button contrast ${darkReplayCr}:1 < 4.5:1`);
+  const darkReplayCr = await measureElementContrast(cdp, '#replay-sequence-button', {
+    minRatio: 4.5,
+    label: 'Dark #replay-sequence-button',
+  });
   const darkViewports = await verifyActiveReplayLayout(cdp, 'dark', screenshotsDir);
 
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
@@ -254,8 +184,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   assert.equal(afterFirstTap.shortcuts, null);
 
   await cdp.eval(`document.querySelector('button[data-tile-id="${seq1[1]}"]')?.click()`);
-  await cdp.eval(`window.__recordedSeq = [];`);
-  await cdp.eval(`document.querySelector('button[data-tile-id="${seq1[2]}"]')?.click()`);
+  await clearAndTrigger(cdp, `document.querySelector('button[data-tile-id="${seq1[2]}"]')?.click();`);
   await sleep(120);
   const streakLevel1 = await cdp.eval(
     `document.querySelector('.streak-badge')?.textContent?.replace(/\\s+/g, ' ').trim() || ''`
@@ -263,9 +192,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   assert.equal(streakLevel1, 'Streak 1');
 
   // 4. Level 2: Replay re-enables; Ctrl+R is ignored; plain R triggers replay of identical seq2 and resets streak
-  await waitForMessage(cdp, 'Your turn');
-  const seq2 = await cdp.eval(`window.__recordedSeq`);
-  assert.equal(seq2.length, 4, `Expected 4 tiles on Level 2, got ${JSON.stringify(seq2)}`);
+  const seq2 = await waitAndReadSequence(cdp, 4, { label: 'Replay Level 2' });
   assert.equal(
     await cdp.eval(`document.querySelector('#replay-sequence-button')?.disabled`),
     false,
@@ -282,36 +209,41 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
     'Ctrl+R must not trigger sequence replay'
   );
 
-  await cdp.eval(`
-    window.__recordedSeq = [];
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
-  `);
-  await sleep(80);
-  const duringReplay = await cdp.eval(`({
-    message: document.querySelector('.message')?.textContent?.trim() || '',
-    hasStreak: Boolean(document.querySelector('.streak-badge')),
-    btnText: document.querySelector('#replay-sequence-button')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
-    btnDisabled: document.querySelector('#replay-sequence-button')?.disabled ?? false,
-  })`);
-  assert.equal(duringReplay.message, 'Replaying sequence...');
-  assert.equal(duringReplay.hasStreak, false, 'Replay must reset active streak badge');
-  assert.equal(duringReplay.btnText, 'Replay Used');
-  assert.equal(duringReplay.btnDisabled, true);
-
-  await waitForMessage(cdp, 'Your turn');
-  const replayedSeq2 = await cdp.eval(`window.__recordedSeq`);
+  const replayedSeq2 = await triggerAndCaptureSequence(
+    cdp,
+    `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));`,
+    null,
+    {
+      label: 'Replay Level 2 after R',
+      afterTrigger: async () => {
+        await sleep(80);
+        const duringReplay = await cdp.eval(`({
+          message: document.querySelector('.message')?.textContent?.trim() || '',
+          hasStreak: Boolean(document.querySelector('.streak-badge')),
+          btnText: document.querySelector('#replay-sequence-button')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
+          btnDisabled: document.querySelector('#replay-sequence-button')?.disabled ?? false,
+        })`);
+        assert.equal(duringReplay.message, 'Replaying sequence...');
+        assert.equal(duringReplay.hasStreak, false, 'Replay must reset active streak badge');
+        assert.equal(duringReplay.btnText, 'Replay Used');
+        assert.equal(duringReplay.btnDisabled, true);
+      },
+    }
+  );
   assert.deepEqual(replayedSeq2, seq2, 'Replayed sequence must match original Level 2 sequence identically');
 
   // Clear Level 2 -> awards 1x (6 + 8 = 14) and restarts streak at 1
   await cdp.eval(`document.querySelector('button[data-tile-id="${seq2[0]}"]')?.click()`);
   await cdp.eval(`document.querySelector('button[data-tile-id="${seq2[1]}"]')?.click()`);
   await cdp.eval(`document.querySelector('button[data-tile-id="${seq2[2]}"]')?.click()`);
-  await cdp.eval(`window.__recordedSeq = [];`);
-  await cdp.eval(`document.querySelector('button[data-tile-id="${seq2[3]}"]')?.click()`);
+  const seq3 = await triggerAndCaptureSequence(
+    cdp,
+    `document.querySelector('button[data-tile-id="${seq2[3]}"]')?.click();`,
+    5,
+    { label: 'Replay Level 3' }
+  );
+  await disconnectSequenceRecorder(cdp);
 
-  await waitForMessage(cdp, 'Your turn');
-  const seq3 = await cdp.eval(`window.__recordedSeq`);
-  assert.equal(seq3.length, 5);
   const hudLevel3 = await cdp.eval(
     `document.querySelector('.stats')?.innerText?.replace(/\\s+/g, ' ').trim() || ''`
   );
@@ -369,10 +301,12 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   assert.equal(statsTagProbe.srText, '(replay used)');
   assert.equal(statsTagProbe.svgCount, 0);
 
-  const lightTagCr = await measureButtonContrast(cdp, '.runs-table .replay-tag');
-  assert.ok(lightTagCr >= 4.5, `Light .replay-tag contrast ${lightTagCr}:1 < 4.5:1`);
+  const lightTagCr = await measureElementContrast(cdp, '.runs-table .replay-tag', {
+    minRatio: 4.5,
+    label: 'Light .replay-tag',
+  });
 
-  for (const vp of REPLAY_VIEWPORTS) {
+  for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     await sleep(60);
     const statsLayout = await cdp.eval(`(() => {
@@ -397,8 +331,10 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   await sleep(350);
   await cdp.eval(`document.querySelector('#stats-button')?.click()`);
   await sleep(250);
-  const darkTagCr = await measureButtonContrast(cdp, '.runs-table .replay-tag');
-  assert.ok(darkTagCr >= 4.5, `Dark .replay-tag contrast ${darkTagCr}:1 < 4.5:1`);
+  const darkTagCr = await measureElementContrast(cdp, '.runs-table .replay-tag', {
+    minRatio: 4.5,
+    label: 'Dark .replay-tag',
+  });
   await cdp.screenshot(screenshotsDir, '24_stats_replay_tag_dark.png');
 
   // Clean up Classic v4 stats and return to light mode
@@ -413,10 +349,6 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
 
-  await cdp.eval(`
-    window.__replaySeqObs?.disconnect();
-  `);
-
   // 7. Verify exclusions (Retry Level, Daily, Practice, Span Test), direct button click, and reduced motion
   await cdp.eval(
     `[...document.querySelectorAll('.game-actions button')].find(b => b.textContent.trim() === 'Retry Level')?.click()`
@@ -430,22 +362,10 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   assert.equal(retryState.hasReplay, false, 'Unranked Retry Level must hide #replay-sequence-button');
 
   // Reload to idle to verify Daily, Practice, and Span Test hide #replay-sequence-button, plus direct click & reduced motion
-  await cdp.eval(`window.__beforeReplayExclusions = true`);
-  await cdp.send('Page.reload', { ignoreCache: true });
-  for (let i = 0; i < 40; i++) {
-    try {
-      const ready = await cdp.eval(
-        `!window.__beforeReplayExclusions && Boolean(document.querySelector('#start-primary-button'))`
-      );
-      if (ready) break;
-    } catch {
-      // Ignore transient navigation errors
-    }
-    await sleep(150);
-  }
+  await reloadAndWait(cdp, '#start-primary-button');
 
   await cdp.eval(`document.querySelector('#daily-challenge-button')?.click()`);
-  await dismissBriefingIfOpen(cdp);
+  await dismissBriefingIfOpen(cdp, { waitForOpen: true, waitForMemorize: true });
   const dailyState = await cdp.eval(`({
     hasDailyBadge: Boolean(document.querySelector('.daily-badge')),
     hasReplay: Boolean(document.querySelector('#replay-sequence-button')),
@@ -454,24 +374,12 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   assert.equal(dailyState.hasReplay, false, 'Daily Challenge must hide #replay-sequence-button');
 
   // Reload to test Practice and Span Test
-  await cdp.eval(`window.__beforePracticeCheck = true`);
-  await cdp.send('Page.reload', { ignoreCache: true });
-  for (let i = 0; i < 40; i++) {
-    try {
-      const ready = await cdp.eval(
-        `!window.__beforePracticeCheck && Boolean(document.querySelector('#practice-toggle-button'))`
-      );
-      if (ready) break;
-    } catch {
-      // Ignore transient navigation errors
-    }
-    await sleep(150);
-  }
+  await reloadAndWait(cdp, '#practice-toggle-button');
 
   await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
   await sleep(80);
   await cdp.eval(`document.querySelector('#start-primary-button')?.click()`);
-  await dismissBriefingIfOpen(cdp);
+  await dismissBriefingIfOpen(cdp, { waitForOpen: true, waitForMemorize: true });
   const practiceState = await cdp.eval(`({
     hasEndPractice: Boolean(document.querySelector('#end-practice-button')),
     hasReplay: Boolean(document.querySelector('#replay-sequence-button')),
@@ -487,7 +395,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   await sleep(80);
 
   await cdp.eval(`document.querySelector('#span-test-button')?.click()`);
-  await dismissBriefingIfOpen(cdp);
+  await dismissBriefingIfOpen(cdp, { waitForMemorize: true });
   const spanState = await cdp.eval(`({
     hasEndSpan: Boolean(document.querySelector('#end-span-test-button')),
     hasReplay: Boolean(document.querySelector('#replay-sequence-button')),
@@ -502,7 +410,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
 
   // Start ranked game, wait for input, click #replay-sequence-button directly, and verify reduced motion
   await cdp.eval(`document.querySelector('#start-primary-button')?.click()`);
-  await dismissBriefingIfOpen(cdp);
+  await dismissBriefingIfOpen(cdp, { waitForMemorize: true });
   await waitForMessage(cdp, 'Your turn');
   await cdp.eval(`document.querySelector('#replay-sequence-button')?.click()`);
   await sleep(60);

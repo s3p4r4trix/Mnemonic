@@ -1,28 +1,28 @@
-import { provideZonelessChangeDetection } from "@angular/core";
-import { TestBed } from "@angular/core/testing";
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   DEFAULT_PRACTICE_LEVEL,
   MAX_PRACTICE_LEVEL,
   MIN_PRACTICE_LEVEL,
   PRACTICE_LEVEL_STORAGE_KEY,
-} from "../models/practice.model";
+} from '../models/practice.model';
 import {
   GameService,
   SPEED_PRESET_STORAGE_KEY,
   streakMultiplier,
-} from "./game.service";
-import { computePlaybackTimings } from "../models/speed-preset.model";
-import { SPAN_TEST_STORAGE_KEY } from "../models/span-test.model";
-import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from "./daily-challenge.service";
-import { SoundService } from "./sound.service";
-import { SpanTestService } from "./span-test.service";
+} from './game.service';
+import { computePlaybackTimings } from '../models/speed-preset.model';
+import { SPAN_TEST_STORAGE_KEY } from '../models/span-test.model';
+import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from './daily-challenge.service';
+import { SoundService } from './sound.service';
+import { SpanTestService } from './span-test.service';
 import {
   STATS_STORAGE_KEY,
   STATS_STORAGE_KEY_V2,
   STATS_STORAGE_KEY_V3,
   STATS_STORAGE_KEY_V4,
   StatsService,
-} from "./stats.service";
+} from './stats.service';
 
 describe("GameService", () => {
   let service: GameService;

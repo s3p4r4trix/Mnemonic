@@ -1,12 +1,12 @@
-import { computed, Injectable, Signal, signal } from "@angular/core";
-import { GAME_MODE_IDS, GameMode } from "../models/game-mode.model";
+import { computed, Injectable, Signal, signal } from '@angular/core';
+import { GAME_MODE_IDS, GameMode } from '../models/game-mode.model';
 import {
   createEmptyStatsStore,
   EMPTY_PLAYER_STATS,
   PlayerStats,
   RunRecord,
   StatsStoreV4,
-} from "../models/stats.model";
+} from '../models/stats.model';
 
 export const STATS_STORAGE_KEY = "mnemonic:stats:v1";
 export const STATS_STORAGE_KEY_V2 = "mnemonic:stats:v2";

@@ -26,8 +26,10 @@ After playback finishes, select the tiles that lit up:
   - `src/app/services/` holds `GameService` (signals and round state), `DailyChallengeService` (daily challenge history and streaks), `ModeBriefingService` (dismissed first-run briefings), `SoundService` (Web Audio pentatonic tones), `SpanTestService` (diagnostic span history and age bracket preference), and `StatsService` (`mnemonic:stats:v4` `localStorage` history per ranked mode).
   - `src/app/models/` defines `DailyRunResult`, `GameMode`, `LevelConfig`, `ModeBriefing`, `RunKind`, `SpanTestRecord`, `SpeedPreset`, `Tile`, and stats types.
   - `src/app/utils/daily-rng.ts` provides the seeded PRNG, daily streak calculation, heatmap grid builder, and share text formatting.
+  - `src/app/directives/` holds `StatTickDirective` for DOM-preserving HUD counter tick animations.
   - `src/app/components/` holds `GameComponent`, `SetupPanelComponent`, `GridComponent`, `TileComponent`, `IconComponent`, `GameOverDialogComponent`, `ModeBriefingDialogComponent`, `SpanRoundDialogComponent`, `SpanTestDialogComponent`, and `StatsDialogComponent`.
-  - `scripts/e2e-check.mjs` and `scripts/e2e/` (`daily.mjs`, `icons.mjs`, `practice.mjs`, `replay.mjs`, `responsive.mjs`, `span-test.mjs`, `theme.mjs`) run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
+  - `scripts/guardrails-check.mjs` runs fast static checks for CSS tokens, `documentElement` theme scoping, `@for` array literals, and single-quoted TypeScript imports.
+  - `scripts/e2e-check.mjs` and `scripts/e2e/` (`briefings.mjs`, `cdp.mjs`, `daily.mjs`, `icons.mjs`, `practice.mjs`, `replay.mjs`, `responsive.mjs`, `span-test.mjs`, `theme.mjs`) run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.
 - [AGENTS.md](AGENTS.md) defines repository rules for coding agents.
@@ -50,6 +52,12 @@ Start the development server at `http://localhost:4200/`:
 npm start
 ```
 
+Run the repository guardrails check:
+
+```bash
+npm run check:guardrails
+```
+
 Run the unit tests once in headless Chrome:
 
 ```bash
@@ -68,7 +76,7 @@ Run the live-browser E2E check against the built bundle, or pass `--url http://1
 npm run test:e2e
 ```
 
-Run the full verification suite (`test:ci`, `build`, and `test:e2e`) in one command:
+Run the full verification suite (`check:guardrails`, `test:ci`, `build`, and `test:e2e`) in one command:
 
 ```bash
 npm run verify
@@ -76,7 +84,7 @@ npm run verify
 
 ## CI and deployment
 
-On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run test:ci`, `npm run build`, and `npm run test:e2e`. Pushes to `main` also deploy the built `docs/` artifact to GitHub Pages.
+On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails`, `npm run test:ci`, `npm run build`, and `npm run test:e2e`. Pushes to `main` also deploy the built `docs/` artifact to GitHub Pages.
 
 ## License
 

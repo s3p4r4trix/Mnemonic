@@ -10,64 +10,54 @@
   <div class="hud-panel">
     <div class="stats" aria-label="Game statistics">
       @if (gameService.isSpanTest()) {
+        @let roundText = gameService.spanTestRound() + ' / ' + gameService.spanTestTotalRounds();
+        @let spanValue = gameService.spanTestCurrentSpan();
+        @let bestSpanText = spanTestService.bestSpan() !== null ? spanTestService.bestSpan()!.toFixed(1) : '—';
         <div class="stat-item">
           <span class="stat-label">Round</span>
-          @for (val of [gameService.spanTestRound() + ' / ' + gameService.spanTestTotalRounds()]; track val) {
-            <span class="stat-value stat-tick">{{ val }}</span>
-          }
+          <span class="stat-value" [appStatTick]="roundText">{{ roundText }}</span>
         </div>
         <div class="stat-item">
           <span class="stat-label">Span</span>
-          @for (val of [gameService.spanTestCurrentSpan()]; track val) {
-            <span class="stat-value stat-tick">{{ val }}</span>
-          }
+          <span class="stat-value" [appStatTick]="spanValue">{{ spanValue }}</span>
         </div>
         <div class="stat-item">
           <span class="stat-label">Best</span>
-          @for (val of [spanTestService.bestSpan() !== null ? spanTestService.bestSpan()!.toFixed(1) : '—']; track val) {
-            <span class="stat-value stat-tick">{{ val }}</span>
-          }
+          <span class="stat-value" [appStatTick]="bestSpanText">{{ bestSpanText }}</span>
         </div>
       } @else {
+        @let levelValue = gameService.displayLevel();
+        @let scoreValue = gameService.score();
         <div class="stat-item">
           <span class="stat-label">Level</span>
-          @for (val of [gameService.displayLevel()]; track val) {
-            <span class="stat-value stat-tick">{{ val }}</span>
-          }
+          <span class="stat-value" [appStatTick]="levelValue">{{ levelValue }}</span>
         </div>
         @if (gameService.showPracticeHud()) {
+          @let gridText = gameService.displayGridSize() + '×' + gameService.displayGridSize();
           <div class="stat-item">
             <span class="stat-label">Grid</span>
-            @for (val of [gameService.displayGridSize() + '×' + gameService.displayGridSize()]; track val) {
-              <span class="stat-value stat-tick">{{ val }}</span>
-            }
+            <span class="stat-value" [appStatTick]="gridText">{{ gridText }}</span>
           </div>
           <div class="stat-item">
             <span class="stat-label">Score</span>
-            @for (val of [gameService.score()]; track val) {
-              <span class="stat-value stat-tick">{{ val }}</span>
-            }
+            <span class="stat-value" [appStatTick]="scoreValue">{{ scoreValue }}</span>
           </div>
         } @else {
+          @let bestScore = gameService.isDailyChallenge() ? dailyService.bestScore() : statsService.bestScore();
           <div class="stat-item">
             <span class="stat-label">Score</span>
-            @for (val of [gameService.score()]; track val) {
-              <span class="stat-value stat-tick">{{ val }}</span>
-            }
+            <span class="stat-value" [appStatTick]="scoreValue">{{ scoreValue }}</span>
           </div>
           <div class="stat-item">
             <span class="stat-label">Best</span>
-            @for (val of [gameService.isDailyChallenge() ? dailyService.bestScore() : statsService.bestScore()]; track val) {
-              <span class="stat-value stat-tick">{{ val }}</span>
-            }
+            <span class="stat-value" [appStatTick]="bestScore">{{ bestScore }}</span>
           </div>
         }
       }
+      @let tilesText = gameService.selectedCount() + ' / ' + gameService.displayTargetTiles();
       <div class="stat-item">
         <span class="stat-label">Tiles</span>
-        @for (val of [gameService.selectedCount() + ' / ' + gameService.displayTargetTiles()]; track val) {
-          <span class="stat-value stat-tick">{{ val }}</span>
-        }
+        <span class="stat-value" [appStatTick]="tilesText">{{ tilesText }}</span>
       </div>
     </div>
 
