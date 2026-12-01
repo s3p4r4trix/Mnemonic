@@ -13,6 +13,7 @@ import {IconComponent} from '../icon/icon';
       [attr.data-tile-id]="tile().id"
       [class.interactive]="gameService.gameState() === 'input'"
       [class.lit]="tile().lit && !gameService.isReviewState()"
+      [class.decoy]="tile().decoy && !gameService.isReviewState()"
       [class.selected-by-player]="tile().selectedByPlayer && !gameService.isReviewState()"
       [class.round-cleared]="gameService.gameState() === 'round-cleared' && tile().selectedByPlayer"
       [class.correct-clicked]="gameService.isReviewState() && tile().isCorrectAndClicked"
@@ -35,6 +36,10 @@ import {IconComponent} from '../icon/icon';
             <app-icon name="x" [strokeWidth]="2.5" aria-hidden="true" />
           </span>
         }
+      } @else if (tile().decoy) {
+        <span class="tile-badge tile-badge-decoy" aria-hidden="true">
+          <app-icon name="zap" [strokeWidth]="2.5" aria-hidden="true" />
+        </span>
       }
     </button>
   `,
@@ -54,6 +59,8 @@ export class TileComponent {
       if (t.isCorrectAndClicked) return `${base}, correct, sequence step ${t.sequenceOrder}`;
       if (t.isCorrectAndNotClicked) return `${base}, missed target, sequence step ${t.sequenceOrder}`;
       if (t.isIncorrectAndClicked) return `${base}, incorrect selection`;
+    } else if (t.decoy) {
+      return `${base}, decoy`;
     }
     return base;
   });

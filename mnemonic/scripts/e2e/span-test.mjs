@@ -123,7 +123,7 @@ export async function verifySpanTest(cdp, screenshotsDir) {
   }
 
   const storageSnapshot = await cdp.eval(`({
-    statsV4: localStorage.getItem('mnemonic:stats:v4'),
+    statsV5: localStorage.getItem('mnemonic:stats:v5'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
 
@@ -152,12 +152,14 @@ export async function verifySpanTest(cdp, screenshotsDir) {
       assert.ok(m.sw <= m.iw && m.sh <= m.ih, `${label} overflow: ${m.sw}x${m.sh} > ${m.iw}x${m.ih}`);
       await assertMinTouchTargets(cdp, label, [
         '#practice-toggle-button',
+        '#decoys-toggle-button',
         '#span-test-button',
         '#rules-guide-button',
       ]);
       await verifyInlineIcons(cdp, label, {
         minCount: 8,
         requiredSelectors: [
+          '#decoys-toggle-button app-icon[data-icon="zap"] svg',
           '#span-test-button app-icon[data-icon="activity"] svg',
           '#rules-guide-button app-icon[data-icon="help"] svg',
         ],
@@ -166,7 +168,7 @@ export async function verifySpanTest(cdp, screenshotsDir) {
       await assertButtonsNoWrapOrOverflow(
         cdp,
         label,
-        '#practice-toggle-button, #span-test-button, #rules-guide-button'
+        '#practice-toggle-button, #decoys-toggle-button, #span-test-button, #rules-guide-button'
       );
       if (!practiceOpen && vp.key === 'mobile320') {
         await cdp.screenshot(screenshotsDir, '16_span_idle_320.png');
@@ -366,11 +368,11 @@ export async function verifySpanTest(cdp, screenshotsDir) {
 
   const persisted = await cdp.eval(`({
     spanRaw: localStorage.getItem('mnemonic:span-test'),
-    statsV4: localStorage.getItem('mnemonic:stats:v4'),
+    statsV5: localStorage.getItem('mnemonic:stats:v5'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
   assert.ok(persisted.spanRaw, 'Span Test result must persist in localStorage');
-  assert.equal(persisted.statsV4, storageSnapshot.statsV4, 'Span Test must not alter StatsService storage');
+  assert.equal(persisted.statsV5, storageSnapshot.statsV5, 'Span Test must not alter StatsService storage');
   assert.equal(persisted.dailyV1, storageSnapshot.dailyV1, 'Span Test must not alter DailyChallengeService storage');
   const parsedSpan = JSON.parse(persisted.spanRaw);
   assert.equal(parsedSpan.bestSpan, 3);

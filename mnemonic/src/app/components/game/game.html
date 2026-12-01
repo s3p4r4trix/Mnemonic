@@ -61,7 +61,7 @@
       </div>
     </div>
 
-    @if (gameService.streak() > 0 || gameService.isUnrankedRetry() || gameService.isDailyChallenge() || gameService.isPractice() || gameService.isSpanTest()) {
+    @if (gameService.streak() > 0 || gameService.isUnrankedRetry() || gameService.isDailyChallenge() || gameService.isPractice() || gameService.isSpanTest() || gameService.showDecoysBadge()) {
       <div class="badges-row" role="group" aria-label="Active run badges">
         @if (gameService.isDailyChallenge()) {
           <span class="daily-badge">Daily {{ gameService.activeDailyDateKey() }}</span>
@@ -71,6 +71,9 @@
         }
         @if (gameService.isSpanTest()) {
           <span class="unranked-badge span-test-badge">Span Test &middot; Diagnostic</span>
+        }
+        @if (gameService.showDecoysBadge()) {
+          <span class="decoys-badge">{{ gameService.isPractice() ? 'Decoys' : 'Decoys · +25%' }}</span>
         }
         @if (gameService.streak() > 0) {
           <span class="streak-badge" [class.has-multiplier]="gameService.currentMultiplier() > 1">
@@ -108,6 +111,8 @@
       [class.is-empty]="gameService.gameState() === 'idle' || gameService.gameState() === 'over'">
       @if (gameService.gameState() === 'sequence') {
         <span>{{ gameService.isReplayingSequence() ? 'Replaying sequence...' : 'Memorize the sequence...' }}</span>
+      } @else if (gameService.gameState() === 'retention') {
+        <span>Ignore decoys...</span>
       } @else if (gameService.gameState() === 'input') {
         <span>{{ gameService.modeConfig().inputHint }}</span>
       } @else if (gameService.gameState() === 'checking') {
@@ -123,8 +128,12 @@
           @if (gameService.lastRoundPoints() > 0) {
             <span class="round-bonus-detail">
               +{{ gameService.lastRoundPoints() }} pts
-              @if (gameService.lastRoundMultiplier() > 1) {
+              @if (gameService.lastRoundMultiplier() > 1 && gameService.lastRoundUsedDecoys()) {
+                <span>({{ gameService.lastRoundMultiplier() }}x streak &middot; +25% decoys)</span>
+              } @else if (gameService.lastRoundMultiplier() > 1) {
                 <span>({{ gameService.lastRoundMultiplier() }}x streak)</span>
+              } @else if (gameService.lastRoundUsedDecoys()) {
+                <span>(+25% decoys)</span>
               }
             </span>
           }
@@ -140,8 +149,12 @@
           @if (gameService.lastRoundPoints() > 0) {
             <span class="round-bonus-detail">
               +{{ gameService.lastRoundPoints() }} pts
-              @if (gameService.lastRoundMultiplier() > 1) {
+              @if (gameService.lastRoundMultiplier() > 1 && gameService.lastRoundUsedDecoys()) {
+                <span>({{ gameService.lastRoundMultiplier() }}x streak &middot; +25% decoys)</span>
+              } @else if (gameService.lastRoundMultiplier() > 1) {
                 <span>({{ gameService.lastRoundMultiplier() }}x streak)</span>
+              } @else if (gameService.lastRoundUsedDecoys()) {
+                <span>(+25% decoys)</span>
               }
             </span>
           }

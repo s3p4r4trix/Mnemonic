@@ -84,6 +84,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       'header button',
       '.mode-pill',
       'button.practice-toggle',
+      'button.decoys-toggle',
       'button.span-test-trigger',
       'button.rules-guide-trigger',
       '#practice-level-down',
@@ -91,9 +92,10 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `practice-idle-${theme}@${vp.key}`, {
-      minCount: 9,
+      minCount: 10,
       requiredSelectors: [
         '#practice-toggle-button app-icon[data-icon="flask"] svg',
+        '#decoys-toggle-button app-icon[data-icon="zap"] svg',
         '#span-test-button app-icon[data-icon="activity"] svg',
         '#rules-guide-button app-icon[data-icon="help"] svg',
         '#practice-level-down app-icon[data-icon="minus"] svg',
@@ -104,7 +106,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `practice-idle-${theme}@${vp.key}`,
-      '.practice-toggle, .span-test-trigger, .rules-guide-trigger, .stepper-btn, .game-actions button'
+      '.practice-toggle, .decoys-toggle, .span-test-trigger, .rules-guide-trigger, .stepper-btn, .game-actions button'
     );
 
     if (theme === 'light' && vp.key !== 'mobile390') {
@@ -203,7 +205,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   // Reload cleanly into idle state while keeping existing stats/daily localStorage intact
   await reloadAndWait(cdp, '#practice-toggle-button');
   const storageSnapshot = await cdp.eval(`({
-    statsV4: localStorage.getItem('mnemonic:stats:v4'),
+    statsV5: localStorage.getItem('mnemonic:stats:v5'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
 
@@ -408,13 +410,13 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     hasSetup: Boolean(document.querySelector('.setup-panel')),
     hasBoard: Boolean(document.querySelector('.board-stage')),
     practiceOpen: document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked'),
-    statsV4: localStorage.getItem('mnemonic:stats:v4'),
+    statsV5: localStorage.getItem('mnemonic:stats:v5'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
   })`);
   assert.equal(afterEndPractice.hasSetup, true);
   assert.equal(afterEndPractice.hasBoard, false);
   assert.equal(afterEndPractice.practiceOpen, 'true');
-  assert.equal(afterEndPractice.statsV4, storageSnapshot.statsV4, 'Practice must not write StatsService storage');
+  assert.equal(afterEndPractice.statsV5, storageSnapshot.statsV5, 'Practice must not write StatsService storage');
   assert.equal(afterEndPractice.dailyV1, storageSnapshot.dailyV1, 'Practice must not write DailyChallengeService storage');
 
   return {

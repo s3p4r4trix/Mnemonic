@@ -10,6 +10,7 @@ export interface RunRecord {
   readonly inSequenceTiles: number;
   readonly outOfSequenceTiles: number;
   readonly usedReplay: boolean;
+  readonly usedDecoys: boolean;
 }
 
 export interface PlayerStats {
@@ -24,8 +25,8 @@ export interface PlayerStats {
   readonly recentRuns: readonly RunRecord[];
 }
 
-export interface StatsStoreV4 {
-  readonly version: 4;
+export interface StatsStoreV5 {
+  readonly version: 5;
   readonly byMode: Record<GameMode, PlayerStats>;
 }
 
@@ -41,10 +42,10 @@ export const EMPTY_PLAYER_STATS: PlayerStats = {
   recentRuns: [],
 };
 
-export function createEmptyStatsStore(): StatsStoreV4 {
+export function createEmptyStatsStore(): StatsStoreV5 {
   const byMode = {} as Record<GameMode, PlayerStats>;
   for (const mode of GAME_MODE_IDS) {
     byMode[mode] = EMPTY_PLAYER_STATS;
   }
-  return { version: 4, byMode };
+  return { version: 5, byMode };
 }

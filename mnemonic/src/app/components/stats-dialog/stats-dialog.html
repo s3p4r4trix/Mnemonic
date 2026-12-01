@@ -267,6 +267,10 @@
                       <span class="replay-tag" aria-hidden="true" title="Used 1x sequence replay">R</span>
                       <span class="sr-only"> (replay used)</span>
                     }
+                    @if (run.usedDecoys) {
+                      <span class="decoys-tag" aria-hidden="true" title="Played with Decoys (+25%)">D</span>
+                      <span class="sr-only"> (decoys active)</span>
+                    }
                   </td>
                   <td>{{ run.level }}</td>
                   <td>{{ run.maxSpan }}</td>

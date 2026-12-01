@@ -62,6 +62,8 @@ export class GameComponent {
       untracked(() => {
         if (gameState === 'sequence') {
           void this.displaySequence(token);
+        } else if (gameState === 'retention') {
+          void this.displayRetentionDecoys(token);
         } else if (gameState === 'round-cleared') {
           if (this.gameService.isSpanTest()) {
             void this.handleSpanRoundPause(token);
@@ -176,6 +178,28 @@ export class GameComponent {
 
     if (token !== this.#playbackToken) return;
     this.gameService.completeSequencePlayback();
+  }
+
+  async displayRetentionDecoys(token = ++this.#playbackToken): Promise<void> {
+    const decoys = this.gameService.getDecoys();
+    const timings = this.gameService.playbackTimings();
+
+    await this.#delay(timings.retentionLeadMs);
+    for (const decoyId of decoys) {
+      if (token !== this.#playbackToken) return;
+      this.gameService.setDecoyTiles([decoyId]);
+      this.#soundService.playDecoyTone();
+      await this.#delay(timings.decoyLitMs);
+
+      if (token !== this.#playbackToken) return;
+      this.gameService.clearDecoyTiles();
+      await this.#delay(timings.decoyGapMs);
+    }
+
+    if (token !== this.#playbackToken) return;
+    await this.#delay(timings.retentionTailMs);
+    if (token !== this.#playbackToken) return;
+    this.gameService.completeRetentionPhase();
   }
 
   async handleRoundCleared(token: number): Promise<void> {

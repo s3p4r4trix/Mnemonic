@@ -60,6 +60,10 @@ export class SetupPanelComponent {
     this.gameService.setPracticeEnabled(!this.gameService.practiceEnabled());
   }
 
+  toggleDecoys(): void {
+    this.gameService.setDecoysEnabled(!this.gameService.decoysEnabled());
+  }
+
   stepPracticeLevel(delta: number): void {
     this.gameService.stepPracticeLevel(delta);
   }
