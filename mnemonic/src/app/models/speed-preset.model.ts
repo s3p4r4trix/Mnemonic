@@ -4,10 +4,6 @@ export interface PlaybackTimings {
   readonly tileLitMs: number;
   readonly tileGapMs: number;
   readonly allLitMs: number;
-  readonly retentionLeadMs: number;
-  readonly decoyLitMs: number;
-  readonly decoyGapMs: number;
-  readonly retentionTailMs: number;
 }
 
 export interface SpeedPresetConfig extends PlaybackTimings {
@@ -28,10 +24,6 @@ export const SPEED_PRESET_CONFIGS: Record<SpeedPreset, SpeedPresetConfig> = {
     tileLitMs: 950,
     tileGapMs: 400,
     allLitMs: 1300,
-    retentionLeadMs: 550,
-    decoyLitMs: 650,
-    decoyGapMs: 320,
-    retentionTailMs: 700,
   },
   normal: {
     id: "normal",
@@ -39,10 +31,6 @@ export const SPEED_PRESET_CONFIGS: Record<SpeedPreset, SpeedPresetConfig> = {
     tileLitMs: 700,
     tileGapMs: 300,
     allLitMs: 1000,
-    retentionLeadMs: 450,
-    decoyLitMs: 500,
-    decoyGapMs: 250,
-    retentionTailMs: 550,
   },
   speed: {
     id: "speed",
@@ -50,10 +38,6 @@ export const SPEED_PRESET_CONFIGS: Record<SpeedPreset, SpeedPresetConfig> = {
     tileLitMs: 450,
     tileGapMs: 180,
     allLitMs: 650,
-    retentionLeadMs: 350,
-    decoyLitMs: 350,
-    decoyGapMs: 180,
-    retentionTailMs: 400,
   },
 };
 
@@ -74,9 +58,5 @@ export function computePlaybackTimings(preset: SpeedPreset): PlaybackTimings {
     tileLitMs: base.tileLitMs,
     tileGapMs: base.tileGapMs,
     allLitMs: base.allLitMs,
-    retentionLeadMs: base.retentionLeadMs,
-    decoyLitMs: base.decoyLitMs,
-    decoyGapMs: base.decoyGapMs,
-    retentionTailMs: base.retentionTailMs,
   };
 }

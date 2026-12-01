@@ -116,6 +116,43 @@
   }
 }
 
+.setup-switch {
+  padding-inline: 12px 10px;
+
+  &.active .switch-track {
+    background: var(--mat-sys-primary);
+    border-color: var(--mat-sys-primary);
+  }
+
+  &.active .switch-thumb {
+    background: var(--mat-sys-on-primary);
+    transform: translateX(12px);
+  }
+}
+
+.switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-highest);
+  border: 1px solid var(--mat-sys-outline);
+  transition: background-color var(--motion-dur-quick) var(--motion-ease-out), border-color var(--motion-dur-quick) var(--motion-ease-out);
+}
+
+.switch-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mat-sys-outline);
+  transform: translateX(0);
+  transition: transform var(--motion-dur-quick) var(--motion-ease-out), background-color var(--motion-dur-quick) var(--motion-ease-out);
+}
+
 .rules-guide-trigger {
   width: 44px;
   padding: 0;
@@ -250,6 +287,10 @@
     padding: 6px 12px;
   }
 
+  .setup-switch {
+    padding-inline: 11px 9px;
+  }
+
   .game-actions {
     gap: 8px;
     --mat-button-filled-horizontal-padding: 16px;
@@ -271,18 +312,41 @@
   }
 
   .setup-toggles {
-    gap: 6px;
+    gap: 5px;
   }
 
   .practice-toggle,
   .decoys-toggle,
   .span-test-trigger {
-    padding: 6px 10px;
+    padding: 6px 8px;
+    gap: 5px;
+    font-size: 0.78rem;
+  }
+
+  .switch-track {
+    width: 24px;
+    height: 14px;
+  }
+
+  .switch-thumb {
+    width: 8px;
+    height: 8px;
+  }
+
+  .setup-switch.active .switch-thumb {
+    transform: translateX(10px);
   }
 
   .stepper-readout {
     flex-direction: row;
     gap: 8px;
     align-items: baseline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-track,
+  .switch-thumb {
+    transition: none;
   }
 }

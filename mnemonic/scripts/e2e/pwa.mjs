@@ -132,8 +132,8 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
     assert.equal(manifest.scope, './');
     assert.equal(manifest.display, 'standalone');
     assert.equal(manifest.orientation, 'any');
-    assert.equal(manifest.theme_color, '#f8f7fc');
-    assert.equal(manifest.background_color, '#f8f7fc');
+    assert.equal(manifest.theme_color, '#11101a');
+    assert.equal(manifest.background_color, '#11101a');
     assert.equal(manifest.icons.length, 4);
 
     const expectedIcons = [
@@ -200,11 +200,13 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
     );
 
     const linkHrefs = await cdp.eval(`({
+      colorSchemeMeta: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content'),
       manifest: document.querySelector('link[rel="manifest"]')?.getAttribute('href'),
       apple: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href'),
       svgIcon: document.querySelector('link[rel="icon"][type="image/svg+xml"]')?.getAttribute('href'),
     })`);
     assert.deepEqual(linkHrefs, {
+      colorSchemeMeta: 'light dark',
       manifest: 'manifest.webmanifest',
       apple: 'icons/apple-touch-icon.png',
       svgIcon: 'icons/icon.svg',

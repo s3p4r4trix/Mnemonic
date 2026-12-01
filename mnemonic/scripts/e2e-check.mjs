@@ -32,7 +32,7 @@ import {
   waitForHttp,
 } from './e2e/cdp.mjs';
 import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
-import { verifyDecoysRetention } from './e2e/decoys.mjs';
+import { verifyDecoys } from './e2e/decoys.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
 import { verifyPracticeSandbox } from './e2e/practice.mjs';
 import { verifyPwaSubpathOfflineAndUpdates } from './e2e/pwa.mjs';
@@ -265,7 +265,7 @@ async function main() {
     await sleep(80);
     const overReducedMotion = await cdp.eval(`(() => {
       const rootStyle = getComputedStyle(document.documentElement);
-      const sels = ['body', '#theme-toggle-button', '.mode-pill', '.practice-toggle', '.decoys-toggle', '.tile'];
+      const sels = ['body', '#theme-toggle-button', '.mode-pill', '.practice-toggle', '.decoys-toggle', '.switch-track', '.switch-thumb', '.tile'];
       const out = {};
       for (const s of sels) {
         const el = document.querySelector(s);
@@ -370,7 +370,7 @@ async function main() {
     const briefings = await verifyModeBriefingsAndGuide(cdp, screenshotsDir);
     const spanTest = await verifySpanTest(cdp, screenshotsDir);
     const replay = await verifyReplayLifeline(cdp, screenshotsDir);
-    const decoys = await verifyDecoysRetention(cdp, screenshotsDir);
+    const decoys = await verifyDecoys(cdp, screenshotsDir);
     if (!providedUrl) {
       assert.equal(existsSync(resolve(DOCS_DIR, 'ngsw.json')), true, 'Built docs/ missing ngsw.json');
     }

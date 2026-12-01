@@ -5,31 +5,69 @@ import {
   dismissBriefingIfOpen,
   installSequenceRecorder,
   readRecordedDecoys,
+  readRecordedTimeline,
   reloadAndWait,
   setViewport,
   sleep,
-  triggerAndCaptureSequence,
   waitAndReadSequence,
   waitForMessage,
 } from './cdp.mjs';
-import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './icons.mjs';
+import { assertButtonsNoWrapOrOverflow } from './icons.mjs';
 import {
   RESPONSIVE_VIEWPORTS,
   assertMinTouchTargets,
   verifyModalAcrossViewports,
 } from './responsive.mjs';
-import { contrastRatio, measureElementContrast } from './theme.mjs';
+import { contrastRatio, measureContrastProbes, measureElementContrast } from './theme.mjs';
 
-async function sampleSettledDecoyTile(cdp, themeLabel, screenshotsDir, shotName) {
+function assertInterleavedTimeline(timeline, seq, decoys, label) {
+  assert.equal(
+    timeline.length,
+    seq.length + decoys.length,
+    `${label}: expected ${seq.length + decoys.length} steps, got ${JSON.stringify(timeline)}`
+  );
+  assert.equal(timeline[0]?.kind, 'target', `${label}: must start with a target step`);
+  assert.equal(timeline[timeline.length - 1]?.kind, 'target', `${label}: must end with a target step`);
+  for (let i = 1; i < timeline.length; i++) {
+    assert.equal(
+      timeline[i - 1].kind === 'decoy' && timeline[i].kind === 'decoy',
+      false,
+      `${label}: must not play two decoys back-to-back (${JSON.stringify(timeline)})`
+    );
+  }
+  assert.deepEqual(
+    timeline.filter((s) => s.kind === 'target').map((s) => s.id),
+    seq,
+    `${label}: target order must match sequence`
+  );
+  assert.deepEqual(
+    timeline.filter((s) => s.kind === 'decoy').map((s) => s.id),
+    decoys,
+    `${label}: decoy order must match recorded decoys`
+  );
+  assert.equal(
+    seq.some((id) => decoys.includes(id)),
+    false,
+    `${label}: decoy tiles must not overlap target sequence`
+  );
+}
+
+async function sampleSettledDecoyTile(
+  cdp,
+  themeLabel,
+  screenshotsDir,
+  shotName,
+  { isReplay = false } = {}
+) {
   let sawDecoy = false;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 160; i++) {
     if (await cdp.eval(`Boolean(document.querySelector('button.tile.decoy'))`)) {
       sawDecoy = true;
       break;
     }
     await sleep(25);
   }
-  assert.ok(sawDecoy, `${themeLabel}: timed out waiting for button.tile.decoy during retention`);
+  assert.ok(sawDecoy, `${themeLabel}: timed out waiting for button.tile.decoy during sequence`);
 
   await sleep(170);
 
@@ -57,10 +95,10 @@ async function sampleSettledDecoyTile(cdp, themeLabel, screenshotsDir, shotName)
 
   assert.ok(probe, `${themeLabel}: decoy tile turned off before probe completed`);
   assert.equal(probe.borderStyle, 'dashed', `${themeLabel}: decoy tile border must be dashed`);
-  assert.equal(probe.ariaDisabled, 'true', `${themeLabel}: decoy tile must be aria-disabled during retention`);
+  assert.equal(probe.ariaDisabled, 'true', `${themeLabel}: decoy tile must be aria-disabled during sequence`);
   assert.match(probe.ariaLabel, /, decoy$/);
   assert.equal(probe.hasZapSvg, true, `${themeLabel}: decoy tile must show zap inline SVG`);
-  assert.equal(probe.replayDisabled, true, `${themeLabel}: Replay button must stay disabled during retention`);
+  assert.equal(probe.replayDisabled, true, `${themeLabel}: Replay button must stay disabled during sequence`);
 
   const bgVsIdleCr = contrastRatio(probe.decoyBg, probe.idleBg);
   const textVsBgCr = contrastRatio(probe.decoyColor, probe.decoyBg);
@@ -69,9 +107,9 @@ async function sampleSettledDecoyTile(cdp, themeLabel, screenshotsDir, shotName)
 
   await cdp.screenshot(screenshotsDir, shotName);
 
-  // Verify tile clicks and R shortcut are ignored asynchronously during retention
+  // Verify tile clicks and R shortcut are ignored asynchronously during sequence playback
   await cdp.eval(`(() => {
-    document.querySelector('button.tile.decoy')?.click();
+    document.querySelector('button.tile.decoy, button.tile')?.click();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
   })()`);
   await sleep(50);
@@ -79,20 +117,20 @@ async function sampleSettledDecoyTile(cdp, themeLabel, screenshotsDir, shotName)
     hudText: document.querySelector('.stats')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
     message: document.querySelector('.message')?.textContent?.trim() || '',
   })`);
-  assert.match(afterIgnoredInputs.hudText, /TILES 0 \/ 3/i, `${themeLabel}: click during retention must be ignored`);
-  assert.notEqual(
+  assert.match(afterIgnoredInputs.hudText, /TILES 0 \/ 3/i, `${themeLabel}: click during sequence must be ignored`);
+  assert.equal(
     afterIgnoredInputs.message,
-    'Replaying sequence...',
-    `${themeLabel}: R shortcut during retention must not trigger replay`
+    isReplay ? 'Replaying targets, ignore decoys...' : 'Memorize targets, ignore decoys...',
+    `${themeLabel}: prompt must remain steady when clicking or pressing R during sequence`
   );
   return { bgVsIdleCr, textVsBgCr };
 }
 
 /**
- * Verifies Phase 4 Interference and retention delay (Decoys switch, retention hold, decoy visual/audio cue,
- * +25% ranked scoring, 1x Replay repeating decoys, Game Over + Stats v5 D tag, exclusions, and reduced motion).
+ * Verifies Phase 4 interleaved and simultaneous Decoys (switch, interior interleaving, Spatial Flash
+ * simultaneous targets + decoys, decoy cue, +25% bonus, 1x Replay, Stats D tag, exclusions, and reduced motion).
  */
-export async function verifyDecoysRetention(cdp, screenshotsDir) {
+export async function verifyDecoys(cdp, screenshotsDir) {
   await reloadAndWait(cdp, '#decoys-toggle-button');
 
   const isDarkInit = await cdp.eval(`document.documentElement.classList.contains('dark')`);
@@ -107,34 +145,98 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
     await sleep(100);
   }
-  // Ensure Classic mode + Normal speed (500 ms decoy flash window for reliable live probing)
+  // Ensure Classic mode + Normal speed (700 ms decoy flash window for reliable live probing)
   await cdp.eval(`document.querySelector('.mode-selector .mode-pill:first-child')?.click()`);
   await cdp.eval(`document.querySelector('[aria-label="Speed preset"] button:nth-child(2)')?.click()`);
   await sleep(100);
 
-  // 1. Toggle Decoys ON, verify ARIA + zap icon + active contrast + persistence + 4-viewport layout with Practice open
-  const initialDecoysState = await cdp.eval(`({
-    role: document.querySelector('#decoys-toggle-button')?.getAttribute('role'),
-    checked: document.querySelector('#decoys-toggle-button')?.getAttribute('aria-checked'),
-    hasZap: Boolean(document.querySelector('#decoys-toggle-button app-icon[data-icon="zap"] svg')),
-  })`);
-  assert.deepEqual(initialDecoysState, { role: 'switch', checked: 'false', hasZap: true });
+  // 1. Toggle Decoys ON, verify ARIA + slide-toggle track/thumb + zap icon + active contrast + persistence + 4-viewport layout with Practice open
+  const initialDecoysState = await cdp.eval(`(() => {
+    const decoysBtn = document.querySelector('#decoys-toggle-button');
+    const practiceBtn = document.querySelector('#practice-toggle-button');
+    const decoysTrack = decoysBtn?.querySelector('.switch-track');
+    const decoysThumb = decoysBtn?.querySelector('.switch-thumb');
+    const practiceTrack = practiceBtn?.querySelector('.switch-track');
+    const practiceThumb = practiceBtn?.querySelector('.switch-thumb');
+    return {
+      role: decoysBtn?.getAttribute('role'),
+      checked: decoysBtn?.getAttribute('aria-checked'),
+      hasZap: Boolean(decoysBtn?.querySelector('app-icon[data-icon="zap"] svg')),
+      decoysTrackAriaHidden: decoysTrack?.getAttribute('aria-hidden'),
+      practiceTrackAriaHidden: practiceTrack?.getAttribute('aria-hidden'),
+      spanTestTracks: document.querySelectorAll('#span-test-button .switch-track').length,
+      guideTracks: document.querySelectorAll('#rules-guide-button .switch-track').length,
+      decoysThumbOffset: decoysThumb && decoysTrack
+        ? decoysThumb.getBoundingClientRect().left - decoysTrack.getBoundingClientRect().left
+        : null,
+      practiceThumbOffset: practiceThumb && practiceTrack
+        ? practiceThumb.getBoundingClientRect().left - practiceTrack.getBoundingClientRect().left
+        : null,
+    };
+  })()`);
+  assert.equal(initialDecoysState.role, 'switch');
+  assert.equal(initialDecoysState.checked, 'false');
+  assert.equal(initialDecoysState.hasZap, true);
+  assert.equal(initialDecoysState.decoysTrackAriaHidden, 'true');
+  assert.equal(initialDecoysState.practiceTrackAriaHidden, 'true');
+  assert.equal(initialDecoysState.spanTestTracks, 0);
+  assert.equal(initialDecoysState.guideTracks, 0);
+  assert.ok(
+    initialDecoysState.decoysThumbOffset !== null && initialDecoysState.practiceThumbOffset !== null,
+    'Expected visible .switch-thumb on Practice and Decoys switches'
+  );
 
   await cdp.eval(`document.querySelector('#decoys-toggle-button')?.click()`);
-  await sleep(100);
+  await sleep(220);
   assert.equal(
     await cdp.eval(`document.querySelector('#decoys-toggle-button')?.getAttribute('aria-checked')`),
     'true'
   );
   assert.equal(await cdp.eval(`localStorage.getItem('mnemonic:decoys')`), 'true');
+  const activeDecoysThumbOffset = await cdp.eval(`(() => {
+    const track = document.querySelector('#decoys-toggle-button .switch-track');
+    const thumb = document.querySelector('#decoys-toggle-button .switch-thumb');
+    return thumb && track ? thumb.getBoundingClientRect().left - track.getBoundingClientRect().left : null;
+  })()`);
+  assert.ok(
+    activeDecoysThumbOffset > initialDecoysState.decoysThumbOffset + 6,
+    `Expected Decoys switch thumb to slide right when ON: ${initialDecoysState.decoysThumbOffset} -> ${activeDecoysThumbOffset}`
+  );
 
   const lightToggleCr = await measureElementContrast(cdp, '#decoys-toggle-button', {
     minRatio: 4.5,
     label: 'Light active #decoys-toggle-button',
   });
+  const lightSwitchTrackCr = await measureContrastProbes(cdp, [
+    {
+      key: 'trackVsButton',
+      selector: '#decoys-toggle-button .switch-track',
+      colorProp: 'backgroundColor',
+      bgSelector: '#decoys-toggle-button',
+      minRatio: 3.0,
+      label: 'Light active .switch-track vs button',
+    },
+    {
+      key: 'thumbVsTrack',
+      selector: '#decoys-toggle-button .switch-thumb',
+      colorProp: 'backgroundColor',
+      bgSelector: '.switch-track',
+      minRatio: 3.0,
+      label: 'Light active .switch-thumb vs track',
+    },
+  ]);
 
   await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
-  await sleep(100);
+  await sleep(220);
+  const activePracticeThumbOffset = await cdp.eval(`(() => {
+    const track = document.querySelector('#practice-toggle-button .switch-track');
+    const thumb = document.querySelector('#practice-toggle-button .switch-thumb');
+    return thumb && track ? thumb.getBoundingClientRect().left - track.getBoundingClientRect().left : null;
+  })()`);
+  assert.ok(
+    activePracticeThumbOffset > initialDecoysState.practiceThumbOffset + 6,
+    `Expected Practice switch thumb to slide right when ON: ${initialDecoysState.practiceThumbOffset} -> ${activePracticeThumbOffset}`
+  );
   const practiceDecoysViewports = {};
   for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
@@ -143,11 +245,16 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
         const r = b.getBoundingClientRect();
         return { top: Math.round(r.top), bottom: Math.round(r.bottom) };
       });
+      const decoysTrack = document.querySelector('#decoys-toggle-button .switch-track');
+      const decoysThumb = document.querySelector('#decoys-toggle-button .switch-thumb');
       return {
         iw: window.innerWidth,
         ih: window.innerHeight,
         sw: document.documentElement.scrollWidth,
         sh: document.documentElement.scrollHeight,
+        decoysThumbOffset: decoysThumb && decoysTrack
+          ? decoysThumb.getBoundingClientRect().left - decoysTrack.getBoundingClientRect().left
+          : null,
         toggles,
       };
     })()`);
@@ -155,6 +262,10 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     if (vp.key === 'landscape667') {
       const distinctRows = new Set(m.toggles.map((t) => t.top));
       assert.equal(distinctRows.size, 1, `667x375 .setup-toggles wrapped into multiple rows: ${JSON.stringify(m.toggles)}`);
+      assert.ok(
+        m.decoysThumbOffset > initialDecoysState.decoysThumbOffset + 5,
+        `Expected 667x375 Decoys switch thumb to slide right when ON: ${initialDecoysState.decoysThumbOffset} -> ${m.decoysThumbOffset}`
+      );
       await cdp.screenshot(screenshotsDir, '25_decoys_practice_667x375.png');
     }
     await assertMinTouchTargets(cdp, `decoys-practice@${vp.key}`, [
@@ -180,6 +291,24 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     minRatio: 4.5,
     label: 'Dark active #decoys-toggle-button',
   });
+  const darkSwitchTrackCr = await measureContrastProbes(cdp, [
+    {
+      key: 'trackVsButton',
+      selector: '#decoys-toggle-button .switch-track',
+      colorProp: 'backgroundColor',
+      bgSelector: '#decoys-toggle-button',
+      minRatio: 3.0,
+      label: 'Dark active .switch-track vs button',
+    },
+    {
+      key: 'thumbVsTrack',
+      selector: '#decoys-toggle-button .switch-thumb',
+      colorProp: 'backgroundColor',
+      bgSelector: '.switch-track',
+      minRatio: 3.0,
+      label: 'Dark active .switch-thumb vs track',
+    },
+  ]);
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
 
@@ -202,7 +331,7 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   await cdp.eval(`document.querySelector('#briefing-close-button')?.click()`);
   await sleep(200);
 
-  // 3. Start ranked Classic run with Decoys ON: verify badge, retention hold, light decoy contrast, and Replay repeating decoys in dark theme
+  // 3. Start ranked Classic run with Decoys ON: verify badge, interleaved sequence, light decoy contrast, and Replay repeating identical timeline in dark theme
   await installSequenceRecorder(cdp);
   await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click();`);
   await dismissBriefingIfOpen(cdp, { waitForMemorize: true });
@@ -214,15 +343,16 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   assert.equal(activeBadge.text, 'Decoys · +25%');
   assert.equal(activeBadge.svgs, 0);
 
-  await waitForMessage(cdp, 'Ignore decoys...');
+  await waitForMessage(cdp, 'Memorize targets, ignore decoys...');
   const lightDecoyCr = await sampleSettledDecoyTile(cdp, 'light', screenshotsDir, '26_decoys_flash_light.png');
 
   const seq1 = await waitAndReadSequence(cdp, 3, { label: 'Decoys Level 1' });
   const decoys1 = await readRecordedDecoys(cdp);
+  const timeline1 = await readRecordedTimeline(cdp);
   assert.equal(decoys1.length, 1, `Level 1 should flash 1 decoy, got ${JSON.stringify(decoys1)}`);
-  assert.equal(seq1.includes(decoys1[0]), false, 'Decoy tile must not overlap target sequence');
+  assertInterleavedTimeline(timeline1, seq1, decoys1, 'Decoys Level 1');
 
-  // Switch to dark theme during input, trigger 1x Replay (R), verify dark decoy contrast and identical sequence + decoys
+  // Switch to dark theme during input, trigger 1x Replay (R), verify dark decoy contrast and identical timeline
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
 
@@ -230,13 +360,21 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     cdp,
     `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));`
   );
-  await waitForMessage(cdp, 'Ignore decoys...');
-  const darkDecoyCr = await sampleSettledDecoyTile(cdp, 'dark', screenshotsDir, '27_decoys_flash_dark.png');
+  await waitForMessage(cdp, 'Replaying targets, ignore decoys...');
+  const darkDecoyCr = await sampleSettledDecoyTile(
+    cdp,
+    'dark',
+    screenshotsDir,
+    '27_decoys_flash_dark.png',
+    { isReplay: true }
+  );
 
   const replayedSeq1 = await waitAndReadSequence(cdp, 3, { label: 'Decoys Level 1 Replay' });
   const replayedDecoys1 = await readRecordedDecoys(cdp);
+  const replayedTimeline1 = await readRecordedTimeline(cdp);
   assert.deepEqual(replayedSeq1, seq1, 'Replay must repeat identical target sequence');
   assert.deepEqual(replayedDecoys1, decoys1, 'Replay must repeat identical decoy sequence');
+  assert.deepEqual(replayedTimeline1, timeline1, 'Replay must repeat identical interleaved timeline');
 
   // Switch back to light mode and clear Level 1 -> +8 pts (+25% decoys)
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
@@ -250,12 +388,13 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   );
   assert.equal(bonusDetail, '+8 pts (+25% decoys)');
 
-  // 4. Wait for Level 2 retention -> input, then intentionally miss to verify Game Over + Stats v5 D tag
-  await waitForMessage(cdp, 'Ignore decoys...');
+  // 4. Wait for Level 2 interleaved sequence -> input, then intentionally miss to verify Game Over + Stats v5 D tag
+  await waitForMessage(cdp, 'Memorize targets, ignore decoys...');
   const seq2 = await waitAndReadSequence(cdp, 4, { label: 'Decoys Level 2' });
   const decoys2 = await readRecordedDecoys(cdp);
+  const timeline2 = await readRecordedTimeline(cdp);
   assert.equal(decoys2.length, 1);
-  assert.equal(seq2.some((id) => decoys2.includes(id)), false);
+  assertInterleavedTimeline(timeline2, seq2, decoys2, 'Decoys Level 2');
   await disconnectSequenceRecorder(cdp);
 
   const wrong2 = await cdp.eval(`
@@ -277,7 +416,7 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   assert.equal(gameOverDecoys.replayText, 'Replay lifeline: Used');
   assert.equal(gameOverDecoys.decoysText, 'Decoys: On (+25%)');
   assert.equal(gameOverDecoys.scoreValue, '8');
-  await verifyModalAcrossViewports(cdp, 'app-game-over-dialog', screenshotsDir, '28_decoys_gameover');
+  await verifyModalAcrossViewports(cdp, 'app-game-over-dialog', screenshotsDir, '29_decoys_gameover');
 
   await cdp.eval(
     `[...document.querySelectorAll('app-game-over-dialog button')].find((b) => b.textContent.trim() === 'Close')?.click()`
@@ -324,7 +463,7 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     assert.equal(statsLayout.contentOverflowX, false, `Stats decoys tag contentOverflowX at ${vp.key}`);
   }
   await setViewport(cdp, 430, 820, true);
-  await cdp.screenshot(screenshotsDir, '29_decoys_stats_light.png');
+  await cdp.screenshot(screenshotsDir, '30_decoys_stats_light.png');
 
   await cdp.eval(
     `[...document.querySelectorAll('app-stats-dialog button')].find((b) => b.textContent.trim() === 'Close')?.click()`
@@ -338,7 +477,7 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     minRatio: 4.5,
     label: 'Dark .decoys-tag',
   });
-  await cdp.screenshot(screenshotsDir, '30_decoys_stats_dark.png');
+  await cdp.screenshot(screenshotsDir, '31_decoys_stats_dark.png');
 
   await cdp.eval(`document.querySelector('#reset-stats-button')?.click()`);
   await sleep(120);
@@ -351,7 +490,56 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
 
-  // 5. Verify Daily Challenge and Span Test ignore Decoys even while decoysEnabled is true
+  // 5. Verify Spatial Flash with Decoys flashes 3 targets and 1 decoy simultaneously
+  await reloadAndWait(cdp, '#decoys-toggle-button');
+  await cdp.eval(`document.querySelector('.mode-selector .mode-pill:nth-child(4)')?.click()`);
+  await sleep(80);
+  await installSequenceRecorder(cdp);
+  await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click();`);
+  await dismissBriefingIfOpen(cdp, { waitForMemorize: true });
+  await waitForMessage(cdp, 'Memorize targets, ignore decoys...');
+
+  let spatialFlashReady = false;
+  for (let i = 0; i < 40; i++) {
+    spatialFlashReady = await cdp.eval(
+      `document.querySelectorAll('button.tile.lit').length === 3 && document.querySelectorAll('button.tile.decoy').length === 1`
+    );
+    if (spatialFlashReady) break;
+    await sleep(25);
+  }
+  assert.ok(spatialFlashReady, 'Spatial Flash with Decoys must show 3 .lit and 1 .decoy simultaneously');
+
+  await sleep(170);
+  const spatialFlashProbe = await cdp.eval(`(() => {
+    const litIds = [...document.querySelectorAll('button.tile.lit')].map((b) => Number(b.dataset.tileId));
+    const decoy = document.querySelector('button.tile.decoy');
+    const decoyId = decoy ? Number(decoy.dataset.tileId) : null;
+    const svg = decoy?.querySelector('.tile-badge-decoy app-icon[data-icon="zap"] svg');
+    return {
+      litIds,
+      decoyId,
+      disjoint: decoyId !== null && !litIds.includes(decoyId),
+      decoyBorderStyle: decoy ? getComputedStyle(decoy).borderTopStyle : '',
+      decoyAriaDisabled: decoy?.getAttribute('aria-disabled') || '',
+      hasZapSvg: Boolean(svg),
+    };
+  })()`);
+  assert.equal(spatialFlashProbe.litIds.length, 3);
+  assert.equal(spatialFlashProbe.disjoint, true);
+  assert.equal(spatialFlashProbe.decoyBorderStyle, 'dashed');
+  assert.equal(spatialFlashProbe.decoyAriaDisabled, 'true');
+  assert.equal(spatialFlashProbe.hasZapSvg, true);
+  await cdp.screenshot(screenshotsDir, '28_decoys_spatial_flash.png');
+
+  await waitForMessage(cdp, 'Your turn');
+  const clearedSpatialFlash = await cdp.eval(`({
+    lit: document.querySelectorAll('button.tile.lit').length,
+    decoy: document.querySelectorAll('button.tile.decoy').length,
+  })`);
+  assert.deepEqual(clearedSpatialFlash, { lit: 0, decoy: 0 });
+  await disconnectSequenceRecorder(cdp);
+
+  // 6. Verify Daily Challenge and Span Test ignore Decoys even while decoysEnabled is true
   await reloadAndWait(cdp, '#daily-challenge-button');
   await installSequenceRecorder(cdp);
   await clearAndTrigger(cdp, `document.querySelector('#daily-challenge-button')?.click();`);
@@ -378,18 +566,18 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     'Span Test must not activate Decoys'
   );
 
-  // 6. Verify reduced motion on .tile.decoy during Practice retention and .decoys-toggle after reload, then turn Decoys OFF cleanly
+  // 7. Verify reduced motion on .tile.decoy during Practice playback and .decoys-toggle after reload, then turn Decoys OFF cleanly
   await reloadAndWait(cdp, '#decoys-toggle-button');
   await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
   await sleep(80);
-  await cdp.eval(`document.querySelector('#start-primary-button')?.click()`);
-  await dismissBriefingIfOpen(cdp, { waitForMemorize: true });
-  await waitForMessage(cdp, 'Ignore decoys...');
   await cdp.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
+  await cdp.eval(`document.querySelector('#start-primary-button')?.click()`);
+  await dismissBriefingIfOpen(cdp, { waitForMemorize: true });
+  await waitForMessage(cdp, 'Memorize targets, ignore decoys...');
   let reducedDecoyProbe = null;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 160; i++) {
     reducedDecoyProbe = await cdp.eval(`(() => {
       const tile = document.querySelector('button.tile.decoy');
       if (!tile) return null;
@@ -412,10 +600,16 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   });
 
   await reloadAndWait(cdp, '#decoys-toggle-button');
-  const toggleReducedDur = await cdp.eval(
-    `getComputedStyle(document.querySelector('#decoys-toggle-button')).transitionDuration`
+  const toggleReducedDur = await cdp.eval(`({
+    btn: getComputedStyle(document.querySelector('#decoys-toggle-button')).transitionDuration,
+    track: getComputedStyle(document.querySelector('#decoys-toggle-button .switch-track')).transitionDuration,
+    thumb: getComputedStyle(document.querySelector('#decoys-toggle-button .switch-thumb')).transitionDuration,
+  })`);
+  assert.deepEqual(
+    toggleReducedDur,
+    { btn: '0s', track: '0s', thumb: '0s' },
+    'Expected 0s transitionDuration on .decoys-toggle, .switch-track, and .switch-thumb under reduced motion'
   );
-  assert.equal(toggleReducedDur, '0s', 'Expected 0s transitionDuration on .decoys-toggle under reduced motion');
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
   await cdp.eval(`document.querySelector('#decoys-toggle-button')?.click()`);
   await sleep(80);
@@ -428,11 +622,14 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   return {
     lightToggleCr,
     darkToggleCr,
+    lightSwitchTrackCr,
+    darkSwitchTrackCr,
     lightDecoyCr,
     darkDecoyCr,
     lightStatsTagCr,
     darkStatsTagCr,
     practiceDecoysViewports,
+    spatialFlashVerified: true,
     replayRepeatedDecoys: true,
     exclusionsVerified: true,
     reducedMotionVerified: true,

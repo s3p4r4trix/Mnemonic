@@ -70,8 +70,12 @@ describe('SetupPanelComponent', () => {
     const practiceBtn = host.querySelector('#practice-toggle-button') as HTMLButtonElement;
     const primaryBtn = host.querySelector('#start-primary-button') as HTMLButtonElement;
 
+    expect(practiceBtn.getAttribute('role')).toBe('switch');
     expect(practiceBtn.getAttribute('aria-checked')).toBe('false');
     expect(practiceBtn.querySelector('app-icon[data-icon="flask"] svg')).not.toBeNull();
+    expect(practiceBtn.querySelector('.switch-track[aria-hidden="true"] .switch-thumb')).not.toBeNull();
+    expect(host.querySelector('#span-test-button .switch-track')).toBeNull();
+    expect(host.querySelector('#rules-guide-button .switch-track')).toBeNull();
     expect(host.querySelector('.practice-controls')).toBeNull();
     expect(primaryBtn.textContent?.trim()).toBe('Start Game');
 
@@ -79,6 +83,7 @@ describe('SetupPanelComponent', () => {
     fixture.detectChanges();
 
     expect(practiceBtn.getAttribute('aria-checked')).toBe('true');
+    expect(practiceBtn.classList.contains('active')).toBeTrue();
     expect(host.classList.contains('is-practice-open')).toBeTrue();
     expect(host.querySelector('.practice-controls')).not.toBeNull();
     expect(primaryBtn.textContent?.trim()).toBe('Start Practice');
@@ -264,6 +269,7 @@ describe('SetupPanelComponent', () => {
     expect(decoysBtn.getAttribute('aria-checked')).toBe('false');
     expect(decoysBtn.classList.contains('active')).toBeFalse();
     expect(decoysBtn.querySelector('app-icon[data-icon="zap"] svg')).not.toBeNull();
+    expect(decoysBtn.querySelector('.switch-track[aria-hidden="true"] .switch-thumb')).not.toBeNull();
 
     decoysBtn.click();
     fixture.detectChanges();
@@ -276,6 +282,8 @@ describe('SetupPanelComponent', () => {
     decoysBtn.click();
     fixture.detectChanges();
     expect(gameService.decoysEnabled()).toBeFalse();
+    expect(decoysBtn.getAttribute('aria-checked')).toBe('false');
+    expect(decoysBtn.classList.contains('active')).toBeFalse();
     expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe('false');
   });
 });

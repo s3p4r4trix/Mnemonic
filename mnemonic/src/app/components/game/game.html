@@ -110,9 +110,11 @@
       aria-live="polite"
       [class.is-empty]="gameService.gameState() === 'idle' || gameService.gameState() === 'over'">
       @if (gameService.gameState() === 'sequence') {
-        <span>{{ gameService.isReplayingSequence() ? 'Replaying sequence...' : 'Memorize the sequence...' }}</span>
-      } @else if (gameService.gameState() === 'retention') {
-        <span>Ignore decoys...</span>
+        @if (gameService.decoysActive()) {
+          <span>{{ gameService.isReplayingSequence() ? 'Replaying targets, ignore decoys...' : 'Memorize targets, ignore decoys...' }}</span>
+        } @else {
+          <span>{{ gameService.isReplayingSequence() ? 'Replaying sequence...' : 'Memorize the sequence...' }}</span>
+        }
       } @else if (gameService.gameState() === 'input') {
         <span>{{ gameService.modeConfig().inputHint }}</span>
       } @else if (gameService.gameState() === 'checking') {

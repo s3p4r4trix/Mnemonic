@@ -669,11 +669,12 @@ describe("GameComponent", () => {
     expect(initialEl.classList.contains("stat-tick-b")).toBeTrue();
   });
 
-  it("plays retention decoy phase with audio/visual cue, shows Decoys badge + bonus detail, and cancels cleanly", async () => {
+  it("interleaves decoy flashes during sequential playback, flashes decoys simultaneously in Spatial Flash, and cancels cleanly", async () => {
     const host = fixture.nativeElement as HTMLElement;
+    const stepToneSpy = spyOn(soundService, "playStepTone");
     const decoyToneSpy = spyOn(soundService, "playDecoyTone");
 
-    // Select Speed preset (450/180/650, retention: 350 lead, 350 lit, 180 gap, 400 tail) and enable Decoys
+    // Select Speed preset (450/180/650) and enable Decoys
     (host.querySelector('[aria-label="Speed preset"] button:nth-child(3)') as HTMLButtonElement).click();
     (host.querySelector("#decoys-toggle-button") as HTMLButtonElement).click();
     fixture.detectChanges();
@@ -684,50 +685,76 @@ describe("GameComponent", () => {
     expect(gameService.gameState()).toBe("sequence");
     expect(host.querySelector(".decoys-badge")?.textContent?.trim()).toBe("Decoys · +25%");
     expect(host.querySelectorAll(".decoys-badge svg").length).toBe(0);
+    expect(host.querySelector(".message")?.textContent?.trim()).toBe(
+      "Memorize targets, ignore decoys..."
+    );
+    expect((host.querySelector("#replay-sequence-button") as HTMLButtonElement)?.disabled).toBeTrue();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("sequence");
+    expect(gameService.replaysRemaining()).toBe(1);
 
-    // Finish sequence playback -> enters retention
-    for (let i = 0; i < 3; i++) {
+    const steps = gameService.getPlaybackSteps();
+    expect(steps.length).toBe(4);
+    expect(steps[0].kind).toBe("target");
+    expect(steps[steps.length - 1].kind).toBe("target");
+    expect(steps.filter(s => s.kind === "decoy").length).toBe(1);
+
+    let expectedTargets = 0;
+    let expectedDecoys = 0;
+    for (const step of steps) {
+      if (step.kind === "target") {
+        expectedTargets++;
+        const litTiles = host.querySelectorAll("button.tile.lit");
+        expect(litTiles.length).toBe(1);
+        expect(litTiles[0].getAttribute("data-tile-id")).toBe(String(step.tileId));
+        expect(host.querySelectorAll("button.tile.decoy").length).toBe(0);
+        expect(stepToneSpy).toHaveBeenCalledWith(expectedTargets - 1, "sequence");
+      } else {
+        expectedDecoys++;
+        const decoyTiles = host.querySelectorAll("button.tile.decoy");
+        expect(decoyTiles.length).toBe(1);
+        expect(decoyTiles[0].getAttribute("data-tile-id")).toBe(String(step.tileId));
+        expect(
+          decoyTiles[0].querySelector('.tile-badge-decoy app-icon[data-icon="zap"] svg')
+        ).not.toBeNull();
+        expect(host.querySelectorAll("button.tile.lit").length).toBe(0);
+      }
+      expect(stepToneSpy).toHaveBeenCalledTimes(expectedTargets);
+      expect(decoyToneSpy).toHaveBeenCalledTimes(expectedDecoys);
+
+      jasmine.clock().tick(450);
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(host.querySelectorAll("button.tile.lit").length).toBe(0);
+      expect(host.querySelectorAll("button.tile.decoy").length).toBe(0);
+
+      jasmine.clock().tick(180);
+      await Promise.resolve();
+      fixture.detectChanges();
+    }
+
+    // Skips full-pattern flash and enters input right after last step gap
+    expect(gameService.gameState()).toBe("input");
+    expect((host.querySelector("#replay-sequence-button") as HTMLButtonElement)?.disabled).toBeFalse();
+
+    // 1x Replay shows Replaying targets prompt and repeats identical interleaved schedule
+    (host.querySelector("#replay-sequence-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("sequence");
+    expect(host.querySelector(".message")?.textContent?.trim()).toBe(
+      "Replaying targets, ignore decoys..."
+    );
+    for (let i = 0; i < steps.length; i++) {
       jasmine.clock().tick(450);
       await Promise.resolve();
       jasmine.clock().tick(180);
       await Promise.resolve();
     }
-    jasmine.clock().tick(650);
-    await Promise.resolve();
     fixture.detectChanges();
-
-    expect(gameService.gameState()).toBe("retention");
-    expect(host.querySelector(".message")?.textContent?.trim()).toBe("Ignore decoys...");
-    expect((host.querySelector("#replay-sequence-button") as HTMLButtonElement)?.disabled).toBeTrue();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
-    fixture.detectChanges();
-    expect(gameService.gameState()).toBe("retention");
-    expect(gameService.replaysRemaining()).toBe(1);
-
-    // Advance lead pause (350ms) -> decoy tile lights with zap icon and low decoy tone
-    jasmine.clock().tick(350);
-    await Promise.resolve();
-    fixture.detectChanges();
-
-    expect(decoyToneSpy).toHaveBeenCalledTimes(1);
-    const decoyTile = host.querySelector("button.tile.decoy");
-    expect(decoyTile).not.toBeNull();
-    expect(decoyTile?.querySelector('.tile-badge-decoy app-icon[data-icon="zap"] svg')).not.toBeNull();
-
-    // Advance lit (350ms) + gap (180ms) + tail (400ms) -> transitions to input
-    jasmine.clock().tick(350);
-    await Promise.resolve();
-    fixture.detectChanges();
-    expect(host.querySelector("button.tile.decoy")).toBeNull();
-
-    jasmine.clock().tick(180);
-    await Promise.resolve();
-    jasmine.clock().tick(400);
-    await Promise.resolve();
-    fixture.detectChanges();
-
     expect(gameService.gameState()).toBe("input");
-    expect((host.querySelector("#replay-sequence-button") as HTMLButtonElement)?.disabled).toBeFalse();
+    expect(stepToneSpy).toHaveBeenCalledTimes(6);
+    expect(decoyToneSpy).toHaveBeenCalledTimes(2);
 
     // Complete round -> shows +8 pts (+25% decoys)
     const seq1 = [...gameService.getSequence()];
@@ -738,7 +765,31 @@ describe("GameComponent", () => {
       "+8 pts (+25% decoys)"
     );
 
-    // Practice with Decoys shows icon-free 'Decoys' badge and cancels retention on End Practice
+    // Spatial Flash + Decoys flashes targets (iris) and decoys (amber) simultaneously during allLitMs
+    stepToneSpy.calls.reset();
+    decoyToneSpy.calls.reset();
+    gameService.setMode("spatial-flash");
+    fixture.detectChanges();
+    (host.querySelector("#start-primary-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("sequence");
+    expect(host.querySelector(".message")?.textContent?.trim()).toBe(
+      "Memorize targets, ignore decoys..."
+    );
+    expect(host.querySelectorAll("button.tile.lit").length).toBe(3);
+    expect(host.querySelectorAll("button.tile.decoy").length).toBe(1);
+    expect(stepToneSpy).toHaveBeenCalledWith(0, "sequence");
+    expect(decoyToneSpy).toHaveBeenCalledTimes(1);
+
+    jasmine.clock().tick(650);
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("input");
+    expect(host.querySelectorAll("button.tile.lit").length).toBe(0);
+    expect(host.querySelectorAll("button.tile.decoy").length).toBe(0);
+
+    // Practice with Decoys shows icon-free 'Decoys' badge and cancels mid-sequence on End Practice
     gameService.setMode("classic");
     fixture.detectChanges();
     (host.querySelector("#practice-toggle-button") as HTMLButtonElement).click();
@@ -746,11 +797,9 @@ describe("GameComponent", () => {
     (host.querySelector("#start-primary-button") as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(host.querySelector(".decoys-badge")?.textContent?.trim()).toBe("Decoys");
+    expect(gameService.gameState()).toBe("sequence");
 
-    gameService.completeSequencePlayback();
-    fixture.detectChanges();
-    expect(gameService.gameState()).toBe("retention");
-    jasmine.clock().tick(350);
+    jasmine.clock().tick(450);
     await Promise.resolve();
     (host.querySelector("#end-practice-button") as HTMLButtonElement).click();
     fixture.detectChanges();
