@@ -248,9 +248,9 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .game-area {
     display: grid;
-    grid-template-columns: minmax(220px, 250px) minmax(0, 1fr);
+    grid-template-columns: minmax(200px, 224px) minmax(0, 1fr);
     padding-block: 4px max(10px, env(safe-area-inset-bottom));
-    column-gap: 18px;
+    column-gap: 14px;
     row-gap: 8px;
     align-items: start;
 

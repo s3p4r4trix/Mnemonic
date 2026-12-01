@@ -18,7 +18,7 @@ import {
   assertMinTouchTargets,
   verifyModalAcrossViewports,
 } from './responsive.mjs';
-import { contrastRatio, measureElementContrast } from './theme.mjs';
+import { contrastRatio, measureContrastProbes, measureElementContrast } from './theme.mjs';
 
 async function sampleSettledDecoyTile(cdp, themeLabel, screenshotsDir, shotName) {
   let sawDecoy = false;
@@ -112,29 +112,93 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   await cdp.eval(`document.querySelector('[aria-label="Speed preset"] button:nth-child(2)')?.click()`);
   await sleep(100);
 
-  // 1. Toggle Decoys ON, verify ARIA + zap icon + active contrast + persistence + 4-viewport layout with Practice open
-  const initialDecoysState = await cdp.eval(`({
-    role: document.querySelector('#decoys-toggle-button')?.getAttribute('role'),
-    checked: document.querySelector('#decoys-toggle-button')?.getAttribute('aria-checked'),
-    hasZap: Boolean(document.querySelector('#decoys-toggle-button app-icon[data-icon="zap"] svg')),
-  })`);
-  assert.deepEqual(initialDecoysState, { role: 'switch', checked: 'false', hasZap: true });
+  // 1. Toggle Decoys ON, verify ARIA + slide-toggle track/thumb + zap icon + active contrast + persistence + 4-viewport layout with Practice open
+  const initialDecoysState = await cdp.eval(`(() => {
+    const decoysBtn = document.querySelector('#decoys-toggle-button');
+    const practiceBtn = document.querySelector('#practice-toggle-button');
+    const decoysTrack = decoysBtn?.querySelector('.switch-track');
+    const decoysThumb = decoysBtn?.querySelector('.switch-thumb');
+    const practiceTrack = practiceBtn?.querySelector('.switch-track');
+    const practiceThumb = practiceBtn?.querySelector('.switch-thumb');
+    return {
+      role: decoysBtn?.getAttribute('role'),
+      checked: decoysBtn?.getAttribute('aria-checked'),
+      hasZap: Boolean(decoysBtn?.querySelector('app-icon[data-icon="zap"] svg')),
+      decoysTrackAriaHidden: decoysTrack?.getAttribute('aria-hidden'),
+      practiceTrackAriaHidden: practiceTrack?.getAttribute('aria-hidden'),
+      spanTestTracks: document.querySelectorAll('#span-test-button .switch-track').length,
+      guideTracks: document.querySelectorAll('#rules-guide-button .switch-track').length,
+      decoysThumbOffset: decoysThumb && decoysTrack
+        ? decoysThumb.getBoundingClientRect().left - decoysTrack.getBoundingClientRect().left
+        : null,
+      practiceThumbOffset: practiceThumb && practiceTrack
+        ? practiceThumb.getBoundingClientRect().left - practiceTrack.getBoundingClientRect().left
+        : null,
+    };
+  })()`);
+  assert.equal(initialDecoysState.role, 'switch');
+  assert.equal(initialDecoysState.checked, 'false');
+  assert.equal(initialDecoysState.hasZap, true);
+  assert.equal(initialDecoysState.decoysTrackAriaHidden, 'true');
+  assert.equal(initialDecoysState.practiceTrackAriaHidden, 'true');
+  assert.equal(initialDecoysState.spanTestTracks, 0);
+  assert.equal(initialDecoysState.guideTracks, 0);
+  assert.ok(
+    initialDecoysState.decoysThumbOffset !== null && initialDecoysState.practiceThumbOffset !== null,
+    'Expected visible .switch-thumb on Practice and Decoys switches'
+  );
 
   await cdp.eval(`document.querySelector('#decoys-toggle-button')?.click()`);
-  await sleep(100);
+  await sleep(220);
   assert.equal(
     await cdp.eval(`document.querySelector('#decoys-toggle-button')?.getAttribute('aria-checked')`),
     'true'
   );
   assert.equal(await cdp.eval(`localStorage.getItem('mnemonic:decoys')`), 'true');
+  const activeDecoysThumbOffset = await cdp.eval(`(() => {
+    const track = document.querySelector('#decoys-toggle-button .switch-track');
+    const thumb = document.querySelector('#decoys-toggle-button .switch-thumb');
+    return thumb && track ? thumb.getBoundingClientRect().left - track.getBoundingClientRect().left : null;
+  })()`);
+  assert.ok(
+    activeDecoysThumbOffset > initialDecoysState.decoysThumbOffset + 6,
+    `Expected Decoys switch thumb to slide right when ON: ${initialDecoysState.decoysThumbOffset} -> ${activeDecoysThumbOffset}`
+  );
 
   const lightToggleCr = await measureElementContrast(cdp, '#decoys-toggle-button', {
     minRatio: 4.5,
     label: 'Light active #decoys-toggle-button',
   });
+  const lightSwitchTrackCr = await measureContrastProbes(cdp, [
+    {
+      key: 'trackVsButton',
+      selector: '#decoys-toggle-button .switch-track',
+      colorProp: 'backgroundColor',
+      bgSelector: '#decoys-toggle-button',
+      minRatio: 3.0,
+      label: 'Light active .switch-track vs button',
+    },
+    {
+      key: 'thumbVsTrack',
+      selector: '#decoys-toggle-button .switch-thumb',
+      colorProp: 'backgroundColor',
+      bgSelector: '.switch-track',
+      minRatio: 3.0,
+      label: 'Light active .switch-thumb vs track',
+    },
+  ]);
 
   await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
-  await sleep(100);
+  await sleep(220);
+  const activePracticeThumbOffset = await cdp.eval(`(() => {
+    const track = document.querySelector('#practice-toggle-button .switch-track');
+    const thumb = document.querySelector('#practice-toggle-button .switch-thumb');
+    return thumb && track ? thumb.getBoundingClientRect().left - track.getBoundingClientRect().left : null;
+  })()`);
+  assert.ok(
+    activePracticeThumbOffset > initialDecoysState.practiceThumbOffset + 6,
+    `Expected Practice switch thumb to slide right when ON: ${initialDecoysState.practiceThumbOffset} -> ${activePracticeThumbOffset}`
+  );
   const practiceDecoysViewports = {};
   for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
@@ -143,11 +207,16 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
         const r = b.getBoundingClientRect();
         return { top: Math.round(r.top), bottom: Math.round(r.bottom) };
       });
+      const decoysTrack = document.querySelector('#decoys-toggle-button .switch-track');
+      const decoysThumb = document.querySelector('#decoys-toggle-button .switch-thumb');
       return {
         iw: window.innerWidth,
         ih: window.innerHeight,
         sw: document.documentElement.scrollWidth,
         sh: document.documentElement.scrollHeight,
+        decoysThumbOffset: decoysThumb && decoysTrack
+          ? decoysThumb.getBoundingClientRect().left - decoysTrack.getBoundingClientRect().left
+          : null,
         toggles,
       };
     })()`);
@@ -155,6 +224,10 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     if (vp.key === 'landscape667') {
       const distinctRows = new Set(m.toggles.map((t) => t.top));
       assert.equal(distinctRows.size, 1, `667x375 .setup-toggles wrapped into multiple rows: ${JSON.stringify(m.toggles)}`);
+      assert.ok(
+        m.decoysThumbOffset > initialDecoysState.decoysThumbOffset + 5,
+        `Expected 667x375 Decoys switch thumb to slide right when ON: ${initialDecoysState.decoysThumbOffset} -> ${m.decoysThumbOffset}`
+      );
       await cdp.screenshot(screenshotsDir, '25_decoys_practice_667x375.png');
     }
     await assertMinTouchTargets(cdp, `decoys-practice@${vp.key}`, [
@@ -180,6 +253,24 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
     minRatio: 4.5,
     label: 'Dark active #decoys-toggle-button',
   });
+  const darkSwitchTrackCr = await measureContrastProbes(cdp, [
+    {
+      key: 'trackVsButton',
+      selector: '#decoys-toggle-button .switch-track',
+      colorProp: 'backgroundColor',
+      bgSelector: '#decoys-toggle-button',
+      minRatio: 3.0,
+      label: 'Dark active .switch-track vs button',
+    },
+    {
+      key: 'thumbVsTrack',
+      selector: '#decoys-toggle-button .switch-thumb',
+      colorProp: 'backgroundColor',
+      bgSelector: '.switch-track',
+      minRatio: 3.0,
+      label: 'Dark active .switch-thumb vs track',
+    },
+  ]);
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
 
@@ -412,10 +503,16 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   });
 
   await reloadAndWait(cdp, '#decoys-toggle-button');
-  const toggleReducedDur = await cdp.eval(
-    `getComputedStyle(document.querySelector('#decoys-toggle-button')).transitionDuration`
+  const toggleReducedDur = await cdp.eval(`({
+    btn: getComputedStyle(document.querySelector('#decoys-toggle-button')).transitionDuration,
+    track: getComputedStyle(document.querySelector('#decoys-toggle-button .switch-track')).transitionDuration,
+    thumb: getComputedStyle(document.querySelector('#decoys-toggle-button .switch-thumb')).transitionDuration,
+  })`);
+  assert.deepEqual(
+    toggleReducedDur,
+    { btn: '0s', track: '0s', thumb: '0s' },
+    'Expected 0s transitionDuration on .decoys-toggle, .switch-track, and .switch-thumb under reduced motion'
   );
-  assert.equal(toggleReducedDur, '0s', 'Expected 0s transitionDuration on .decoys-toggle under reduced motion');
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
   await cdp.eval(`document.querySelector('#decoys-toggle-button')?.click()`);
   await sleep(80);
@@ -428,6 +525,8 @@ export async function verifyDecoysRetention(cdp, screenshotsDir) {
   return {
     lightToggleCr,
     darkToggleCr,
+    lightSwitchTrackCr,
+    darkSwitchTrackCr,
     lightDecoyCr,
     darkDecoyCr,
     lightStatsTagCr,

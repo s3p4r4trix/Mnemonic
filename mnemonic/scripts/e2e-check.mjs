@@ -265,7 +265,7 @@ async function main() {
     await sleep(80);
     const overReducedMotion = await cdp.eval(`(() => {
       const rootStyle = getComputedStyle(document.documentElement);
-      const sels = ['body', '#theme-toggle-button', '.mode-pill', '.practice-toggle', '.decoys-toggle', '.tile'];
+      const sels = ['body', '#theme-toggle-button', '.mode-pill', '.practice-toggle', '.decoys-toggle', '.switch-track', '.switch-thumb', '.tile'];
       const out = {};
       for (const s of sels) {
         const el = document.querySelector(s);
