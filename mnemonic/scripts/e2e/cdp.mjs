@@ -220,6 +220,7 @@ export async function reloadAndWait(cdp, readySelector, timeoutMs = 6000) {
 export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = false } = {}) {
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
+    window.__recordedDecoys = [];
     window.__maxSimultaneousLit = 0;
     window.__seqObs?.disconnect();
     window.__seqObs = new MutationObserver(() => {
@@ -227,6 +228,10 @@ export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = fals
       ${trackMaxSimultaneous ? 'if (lit.length > window.__maxSimultaneousLit) window.__maxSimultaneousLit = lit.length;' : ''}
       if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
         window.__recordedSeq.push(lit[0]);
+      }
+      const decoys = [...document.querySelectorAll('button.tile.decoy')].map((b) => Number(b.dataset.tileId));
+      if (decoys.length === 1 && window.__recordedDecoys[window.__recordedDecoys.length - 1] !== decoys[0]) {
+        window.__recordedDecoys.push(decoys[0]);
       }
     });
     window.__seqObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -246,7 +251,16 @@ export async function disconnectSequenceRecorder(cdp) {
 export async function clearAndTrigger(cdp, triggerExpr) {
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
+    window.__recordedDecoys = [];
     ${triggerExpr}
+  })()`);
+}
+
+export async function readRecordedDecoys(cdp) {
+  return cdp.eval(`(() => {
+    const captured = [...(window.__recordedDecoys || [])];
+    window.__recordedDecoys = [];
+    return captured;
   })()`);
 }
 

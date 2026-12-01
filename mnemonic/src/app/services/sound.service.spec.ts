@@ -60,12 +60,70 @@ describe("SoundService", () => {
     const service = TestBed.inject(SoundService);
     expect(() => service.playStepTone(0, "sequence")).not.toThrow();
     expect(() => service.playStepTone(2, "input")).not.toThrow();
+    expect(() => service.playDecoyTone()).not.toThrow();
     expect(() => service.playRoundCleared(2)).not.toThrow();
     expect(() => service.playGameOver()).not.toThrow();
 
     service.setMuted(true);
     expect(() => service.playStepTone(0, "sequence")).not.toThrow();
+    expect(() => service.playDecoyTone()).not.toThrow();
     expect(() => service.playRoundCleared(1)).not.toThrow();
     expect(() => service.playGameOver()).not.toThrow();
+  });
+
+  it("should schedule a 185 Hz triangle tone on playDecoyTone when unmuted", () => {
+    const service = TestBed.inject(SoundService);
+    const freqSetSpy = jasmine.createSpy("setValueAtTime");
+    const oscMock = {
+      type: "sine",
+      frequency: { setValueAtTime: freqSetSpy },
+      connect: jasmine.createSpy("connect"),
+      disconnect: jasmine.createSpy("disconnect"),
+      start: jasmine.createSpy("start"),
+      stop: jasmine.createSpy("stop"),
+      onended: null as (() => void) | null,
+    };
+    const gainMock = {
+      gain: {
+        setValueAtTime: jasmine.createSpy("gainSet"),
+        linearRampToValueAtTime: jasmine.createSpy("linearRamp"),
+        exponentialRampToValueAtTime: jasmine.createSpy("expRamp"),
+      },
+      connect: jasmine.createSpy("gainConnect"),
+      disconnect: jasmine.createSpy("gainDisconnect"),
+    };
+    const ctxMock = {
+      state: "running",
+      currentTime: 0,
+      destination: {},
+      createOscillator: () => oscMock,
+      createGain: () => gainMock,
+      suspend: () => Promise.resolve(),
+      resume: () => Promise.resolve(),
+      close: () => Promise.resolve(),
+    };
+    const originalAudioCtx = window.AudioContext;
+    Object.defineProperty(window, "AudioContext", {
+      value: function () {
+        return ctxMock;
+      },
+      configurable: true,
+    });
+
+    try {
+      service.playDecoyTone();
+      expect(oscMock.type).toBe("triangle");
+      expect(freqSetSpy).toHaveBeenCalledWith(185, 0);
+      expect(oscMock.start).toHaveBeenCalledTimes(1);
+
+      service.setMuted(true);
+      service.playDecoyTone();
+      expect(oscMock.start).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, "AudioContext", {
+        value: originalAudioCtx,
+        configurable: true,
+      });
+    }
   });
 });

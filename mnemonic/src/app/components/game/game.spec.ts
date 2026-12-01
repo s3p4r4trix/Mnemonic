@@ -10,13 +10,20 @@ import {
   DailyChallengeService,
 } from '../../services/daily-challenge.service';
 import {
+  DECOYS_STORAGE_KEY,
   GameService,
   SPEED_PRESET_STORAGE_KEY,
 } from '../../services/game.service';
 import { ModeBriefingService } from '../../services/mode-briefing.service';
 import { SoundService } from '../../services/sound.service';
 import { SpanTestService } from '../../services/span-test.service';
-import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3, STATS_STORAGE_KEY_V4 } from '../../services/stats.service';
+import {
+  STATS_STORAGE_KEY,
+  STATS_STORAGE_KEY_V2,
+  STATS_STORAGE_KEY_V3,
+  STATS_STORAGE_KEY_V4,
+  STATS_STORAGE_KEY_V5,
+} from '../../services/stats.service';
 
 describe("GameComponent", () => {
   let fixture: ComponentFixture<GameComponent>;
@@ -31,11 +38,13 @@ describe("GameComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
     jasmine.clock().install();
     await TestBed.configureTestingModule({
@@ -61,11 +70,13 @@ describe("GameComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
 
@@ -656,5 +667,95 @@ describe("GameComponent", () => {
     expect(scoreValue()).toBe(initialEl);
     expect(initialEl.classList.contains("stat-tick-a")).toBeFalse();
     expect(initialEl.classList.contains("stat-tick-b")).toBeTrue();
+  });
+
+  it("plays retention decoy phase with audio/visual cue, shows Decoys badge + bonus detail, and cancels cleanly", async () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const decoyToneSpy = spyOn(soundService, "playDecoyTone");
+
+    // Select Speed preset (450/180/650, retention: 350 lead, 350 lit, 180 gap, 400 tail) and enable Decoys
+    (host.querySelector('[aria-label="Speed preset"] button:nth-child(3)') as HTMLButtonElement).click();
+    (host.querySelector("#decoys-toggle-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    (host.querySelector("#start-primary-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("sequence");
+    expect(host.querySelector(".decoys-badge")?.textContent?.trim()).toBe("Decoys · +25%");
+    expect(host.querySelectorAll(".decoys-badge svg").length).toBe(0);
+
+    // Finish sequence playback -> enters retention
+    for (let i = 0; i < 3; i++) {
+      jasmine.clock().tick(450);
+      await Promise.resolve();
+      jasmine.clock().tick(180);
+      await Promise.resolve();
+    }
+    jasmine.clock().tick(650);
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("retention");
+    expect(host.querySelector(".message")?.textContent?.trim()).toBe("Ignore decoys...");
+    expect((host.querySelector("#replay-sequence-button") as HTMLButtonElement)?.disabled).toBeTrue();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("retention");
+    expect(gameService.replaysRemaining()).toBe(1);
+
+    // Advance lead pause (350ms) -> decoy tile lights with zap icon and low decoy tone
+    jasmine.clock().tick(350);
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(decoyToneSpy).toHaveBeenCalledTimes(1);
+    const decoyTile = host.querySelector("button.tile.decoy");
+    expect(decoyTile).not.toBeNull();
+    expect(decoyTile?.querySelector('.tile-badge-decoy app-icon[data-icon="zap"] svg')).not.toBeNull();
+
+    // Advance lit (350ms) + gap (180ms) + tail (400ms) -> transitions to input
+    jasmine.clock().tick(350);
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(host.querySelector("button.tile.decoy")).toBeNull();
+
+    jasmine.clock().tick(180);
+    await Promise.resolve();
+    jasmine.clock().tick(400);
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("input");
+    expect((host.querySelector("#replay-sequence-button") as HTMLButtonElement)?.disabled).toBeFalse();
+
+    // Complete round -> shows +8 pts (+25% decoys)
+    const seq1 = [...gameService.getSequence()];
+    seq1.forEach(id => gameService.handlePlayerTileClick(id));
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("round-cleared");
+    expect(host.querySelector(".round-bonus-detail")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "+8 pts (+25% decoys)"
+    );
+
+    // Practice with Decoys shows icon-free 'Decoys' badge and cancels retention on End Practice
+    gameService.setMode("classic");
+    fixture.detectChanges();
+    (host.querySelector("#practice-toggle-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (host.querySelector("#start-primary-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector(".decoys-badge")?.textContent?.trim()).toBe("Decoys");
+
+    gameService.completeSequencePlayback();
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("retention");
+    jasmine.clock().tick(350);
+    await Promise.resolve();
+    (host.querySelector("#end-practice-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+    jasmine.clock().tick(5000);
+    await Promise.resolve();
+    expect(gameService.gameState()).toBe("idle");
   });
 });

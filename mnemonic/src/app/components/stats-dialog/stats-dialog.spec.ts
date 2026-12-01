@@ -10,6 +10,7 @@ import {
   STATS_STORAGE_KEY_V2,
   STATS_STORAGE_KEY_V3,
   STATS_STORAGE_KEY_V4,
+  STATS_STORAGE_KEY_V5,
   StatsService,
 } from '../../services/stats.service';
 import { StatsDialogComponent } from './stats-dialog';
@@ -30,6 +31,7 @@ describe("StatsDialogComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     dialogRefSpy = jasmine.createSpyObj("MatDialogRef", ["close"]);
@@ -65,6 +67,7 @@ describe("StatsDialogComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
   });
@@ -83,6 +86,7 @@ describe("StatsDialogComponent", () => {
       inSequenceTiles: 7,
       outOfSequenceTiles: 0,
       usedReplay: false,
+      usedDecoys: false,
     });
     fixture.detectChanges();
 
@@ -102,11 +106,11 @@ describe("StatsDialogComponent", () => {
 
   it("should switch mode tabs and display mode-specific stats", () => {
     statsService.recordRun(
-      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false },
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
       "classic"
     );
     statsService.recordRun(
-      { score: 33, level: 4, maxSpan: 5, bestStreak: 3, inSequenceTiles: 10, outOfSequenceTiles: 0, usedReplay: false },
+      { score: 33, level: 4, maxSpan: 5, bestStreak: 3, inSequenceTiles: 10, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
       "reverse"
     );
     fixture.detectChanges();
@@ -120,7 +124,7 @@ describe("StatsDialogComponent", () => {
 
   it("should render Daily tab with 84 heatmap cells, streak stats, and isolated Daily reset", () => {
     statsService.recordRun(
-      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false },
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
       "classic"
     );
     const today = dailyService.todayKey();
@@ -244,7 +248,7 @@ describe("StatsDialogComponent", () => {
 
   it("should render inline SVG icons on Reset Stats and Copy Today's Result while keeping tabs and metrics icon-free", async () => {
     statsService.recordRun(
-      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false },
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
       "classic"
     );
     const today = dailyService.todayKey();
@@ -299,7 +303,7 @@ describe("StatsDialogComponent", () => {
 
   it("should render Span tab with persisted span metrics, isolated reset, and default selection when runKind is span-test", () => {
     statsService.recordRun(
-      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false },
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
       "classic"
     );
     spanTestService.recordTest([
@@ -335,13 +339,13 @@ describe("StatsDialogComponent", () => {
     freshFixture.destroy();
   });
 
-  it("renders icon-free R replay tag with sr-only label only for runs that used replay", () => {
+  it("renders icon-free R replay and D decoys tags with sr-only labels only for runs that used them", () => {
     statsService.recordRun(
-      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false },
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
       "classic"
     );
     statsService.recordRun(
-      { score: 18, level: 3, maxSpan: 4, bestStreak: 1, inSequenceTiles: 9, outOfSequenceTiles: 0, usedReplay: true },
+      { score: 18, level: 3, maxSpan: 4, bestStreak: 1, inSequenceTiles: 9, outOfSequenceTiles: 0, usedReplay: true, usedDecoys: true },
       "classic"
     );
     fixture.detectChanges();
@@ -351,14 +355,20 @@ describe("StatsDialogComponent", () => {
     expect(rows.length).toBe(2);
     expect(host.querySelectorAll(".runs-table svg").length).toBe(0);
 
-    const replayRow = rows[0];
+    const taggedRow = rows[0];
     const cleanRow = rows[1];
-    const tag = replayRow.querySelector(".replay-tag");
-    expect(tag?.textContent?.trim()).toBe("R");
-    expect(tag?.getAttribute("aria-hidden")).toBe("true");
-    expect(replayRow.querySelector(".run-score .sr-only")?.textContent).toContain("(replay used)");
+    const replayTag = taggedRow.querySelector(".replay-tag");
+    const decoysTag = taggedRow.querySelector(".decoys-tag");
+    expect(replayTag?.textContent?.trim()).toBe("R");
+    expect(replayTag?.getAttribute("aria-hidden")).toBe("true");
+    expect(decoysTag?.textContent?.trim()).toBe("D");
+    expect(decoysTag?.getAttribute("aria-hidden")).toBe("true");
+    const srLabels = taggedRow.querySelectorAll(".run-score .sr-only");
+    expect(srLabels[0]?.textContent).toContain("(replay used)");
+    expect(srLabels[1]?.textContent).toContain("(decoys active)");
 
     expect(cleanRow.querySelector(".replay-tag")).toBeNull();
+    expect(cleanRow.querySelector(".decoys-tag")).toBeNull();
     expect(cleanRow.querySelector(".run-score .sr-only")).toBeNull();
   });
 });

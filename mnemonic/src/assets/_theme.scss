@@ -182,6 +182,11 @@ $ink-iris-overrides: (
   --game-tile-lit-bg: light-dark(#5b46f5, #a78bfa);
   --game-tile-lit-border: light-dark(#4530d4, #c4b5fd);
   --game-tile-lit-glow: light-dark(rgba(91, 70, 245, 0.38), rgba(167, 139, 250, 0.45));
+  --game-tile-decoy-bg: light-dark(#b45309, #f59e0b);
+  --game-tile-decoy-border: light-dark(#78350f, #fde68a);
+  --game-tile-decoy-text: light-dark(#ffffff, #291504);
+  --game-tile-decoy-glow: light-dark(rgba(180, 83, 9, 0.32), rgba(245, 158, 11, 0.38));
+  --game-tile-decoy-stripe: light-dark(rgba(255, 255, 255, 0.14), rgba(41, 21, 4, 0.14));
   --game-tile-selected-bg: light-dark(#0f766e, #2dd4bf);
   --game-tile-selected-border: light-dark(#115e59, #5eead4);
   --game-tile-selected-glow: light-dark(rgba(15, 118, 110, 0.32), rgba(45, 212, 191, 0.38));

@@ -39,7 +39,7 @@
 
 /* Apply hover styles only on devices that support true hover */
 @media (hover: hover) {
-  .tile.interactive:not(.lit):not(.selected-by-player):not(.correct-clicked):not(.incorrect-clicked):hover {
+  .tile.interactive:not(.lit):not(.decoy):not(.selected-by-player):not(.correct-clicked):not(.incorrect-clicked):hover {
     background-color: var(--game-tile-hover-bg);
     border-color: var(--mat-sys-outline);
   }
@@ -49,6 +49,18 @@
   background-color: var(--game-tile-lit-bg);
   border: 2px solid var(--game-tile-lit-border);
   box-shadow: 0 0 14px 2px var(--game-tile-lit-glow), var(--game-tile-shadow);
+}
+
+.tile.decoy {
+  background-color: var(--game-tile-decoy-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 6px,
+    var(--game-tile-decoy-stripe) 6px 10px
+  );
+  border: 2px dashed var(--game-tile-decoy-border);
+  color: var(--game-tile-decoy-text);
+  box-shadow: 0 0 12px 2px var(--game-tile-decoy-glow), var(--game-tile-shadow);
 }
 
 .tile.selected-by-player {
@@ -139,7 +151,8 @@
   font-size: var(--tile-badge-hit-size, 0.72rem);
 }
 
-.tile-badge-miss {
+.tile-badge-miss,
+.tile-badge-decoy {
   font-size: var(--tile-badge-miss-size, 1.35rem);
 }
 

@@ -5,23 +5,24 @@ import {
   EMPTY_PLAYER_STATS,
   PlayerStats,
   RunRecord,
-  StatsStoreV4,
+  StatsStoreV5,
 } from '../models/stats.model';
 
-export const STATS_STORAGE_KEY = "mnemonic:stats:v1";
-export const STATS_STORAGE_KEY_V2 = "mnemonic:stats:v2";
-export const STATS_STORAGE_KEY_V3 = "mnemonic:stats:v3";
-export const STATS_STORAGE_KEY_V4 = "mnemonic:stats:v4";
+export const STATS_STORAGE_KEY = 'mnemonic:stats:v1';
+export const STATS_STORAGE_KEY_V2 = 'mnemonic:stats:v2';
+export const STATS_STORAGE_KEY_V3 = 'mnemonic:stats:v3';
+export const STATS_STORAGE_KEY_V4 = 'mnemonic:stats:v4';
+export const STATS_STORAGE_KEY_V5 = 'mnemonic:stats:v5';
 const MAX_RECENT_RUNS = 10;
 
-export type NewRunInput = Omit<RunRecord, "id" | "timestamp">;
+export type NewRunInput = Omit<RunRecord, 'id' | 'timestamp'>;
 
 @Injectable({
-  providedIn: "root",
+  providedIn: 'root',
 })
 export class StatsService {
-  readonly activeMode = signal<GameMode>("classic");
-  readonly #store = signal<StatsStoreV4>(this.#loadStore());
+  readonly activeMode = signal<GameMode>('classic');
+  readonly #store = signal<StatsStoreV5>(this.#loadStore());
 
   readonly stats = computed(() => this.#store().byMode[this.activeMode()]);
 
@@ -70,6 +71,7 @@ export class StatsService {
       inSequenceTiles: this.#nonNegInt(input.inSequenceTiles),
       outOfSequenceTiles: this.#nonNegInt(input.outOfSequenceTiles),
       usedReplay: Boolean(input.usedReplay),
+      usedDecoys: Boolean(input.usedDecoys),
     };
 
     const nextModeStats: PlayerStats = {
@@ -84,8 +86,8 @@ export class StatsService {
       recentRuns: [record, ...prev.recentRuns].slice(0, MAX_RECENT_RUNS),
     };
 
-    const nextStore: StatsStoreV4 = {
-      version: 4,
+    const nextStore: StatsStoreV5 = {
+      version: 5,
       byMode: {
         ...store.byMode,
         [mode]: nextModeStats,
@@ -102,6 +104,7 @@ export class StatsService {
       this.#store.set(createEmptyStatsStore());
       try {
         if (typeof localStorage !== "undefined") {
+          localStorage.removeItem(STATS_STORAGE_KEY_V5);
           localStorage.removeItem(STATS_STORAGE_KEY_V4);
           localStorage.removeItem(STATS_STORAGE_KEY_V3);
           localStorage.removeItem(STATS_STORAGE_KEY_V2);
@@ -114,8 +117,8 @@ export class StatsService {
     }
 
     const store = this.#store();
-    const nextStore: StatsStoreV4 = {
-      version: 4,
+    const nextStore: StatsStoreV5 = {
+      version: 5,
       byMode: {
         ...store.byMode,
         [mode]: EMPTY_PLAYER_STATS,
@@ -125,13 +128,13 @@ export class StatsService {
     this.#saveStore(nextStore);
   }
 
-  #loadStore(): StatsStoreV4 {
+  #loadStore(): StatsStoreV5 {
     try {
       if (typeof localStorage === "undefined") return createEmptyStatsStore();
 
-      const rawV4 = localStorage.getItem(STATS_STORAGE_KEY_V4);
-      if (rawV4) {
-        return this.#parseStore(JSON.parse(rawV4));
+      const rawV5 = localStorage.getItem(STATS_STORAGE_KEY_V5);
+      if (rawV5) {
+        return this.#parseStore(JSON.parse(rawV5));
       }
 
       return createEmptyStatsStore();
@@ -140,10 +143,10 @@ export class StatsService {
     }
   }
 
-  #parseStore(value: unknown): StatsStoreV4 {
+  #parseStore(value: unknown): StatsStoreV5 {
     if (!value || typeof value !== "object") return createEmptyStatsStore();
     const obj = value as Record<string, unknown>;
-    if (obj["version"] !== 4) return createEmptyStatsStore();
+    if (obj["version"] !== 5) return createEmptyStatsStore();
     const rawByMode = obj["byMode"];
     if (!rawByMode || typeof rawByMode !== "object") return createEmptyStatsStore();
 
@@ -152,7 +155,7 @@ export class StatsService {
     for (const mode of GAME_MODE_IDS) {
       byMode[mode] = this.#parseStatsV1(modeMap[mode]);
     }
-    return { version: 4, byMode };
+    return { version: 5, byMode };
   }
 
   #parseStatsV1(value: unknown): PlayerStats {
@@ -199,6 +202,7 @@ export class StatsService {
       inSequenceTiles: this.#nonNegInt(obj["inSequenceTiles"]),
       outOfSequenceTiles: this.#nonNegInt(obj["outOfSequenceTiles"]),
       usedReplay: obj["usedReplay"] === true,
+      usedDecoys: obj["usedDecoys"] === true,
     };
   }
 
@@ -207,10 +211,10 @@ export class StatsService {
     return Math.floor(value);
   }
 
-  #saveStore(store: StatsStoreV4): void {
+  #saveStore(store: StatsStoreV5): void {
     try {
       if (typeof localStorage !== "undefined") {
-        localStorage.setItem(STATS_STORAGE_KEY_V4, JSON.stringify(store));
+        localStorage.setItem(STATS_STORAGE_KEY_V5, JSON.stringify(store));
       }
     } catch {
       // Ignore storage quota / privacy mode errors

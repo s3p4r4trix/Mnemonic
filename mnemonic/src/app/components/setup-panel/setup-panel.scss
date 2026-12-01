@@ -17,6 +17,7 @@
 
 .mode-description,
 .practice-toggle,
+.decoys-toggle,
 .span-test-trigger,
 .rules-guide-trigger,
 .mode-pill,
@@ -64,6 +65,7 @@
 }
 
 .practice-toggle,
+.decoys-toggle,
 .span-test-trigger,
 .rules-guide-trigger,
 .mode-pill,
@@ -92,6 +94,7 @@
 }
 
 .practice-toggle,
+.decoys-toggle,
 .span-test-trigger,
 .rules-guide-trigger {
   gap: 6px;
@@ -229,7 +232,7 @@
 
 @media (max-width: 380px) {
   :host {
-    gap: 10px;
+    gap: 8px;
   }
 
   .mode-picker,
@@ -242,6 +245,7 @@
   }
 
   .practice-toggle,
+  .decoys-toggle,
   .span-test-trigger {
     padding: 6px 12px;
   }
@@ -264,6 +268,16 @@
     .speed-picker {
       gap: 6px;
     }
+  }
+
+  .setup-toggles {
+    gap: 6px;
+  }
+
+  .practice-toggle,
+  .decoys-toggle,
+  .span-test-trigger {
+    padding: 6px 10px;
   }
 
   .stepper-readout {

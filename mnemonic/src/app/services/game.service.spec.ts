@@ -7,6 +7,9 @@ import {
   PRACTICE_LEVEL_STORAGE_KEY,
 } from '../models/practice.model';
 import {
+  DECOYS_SCORE_MULTIPLIER,
+  DECOYS_STORAGE_KEY,
+  decoyCountForLevel,
   GameService,
   SPEED_PRESET_STORAGE_KEY,
   streakMultiplier,
@@ -21,6 +24,7 @@ import {
   STATS_STORAGE_KEY_V2,
   STATS_STORAGE_KEY_V3,
   STATS_STORAGE_KEY_V4,
+  STATS_STORAGE_KEY_V5,
   StatsService,
 } from './stats.service';
 
@@ -36,10 +40,12 @@ describe("GameService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
     TestBed.configureTestingModule({
       providers: [
@@ -63,10 +69,12 @@ describe("GameService", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
 
@@ -481,11 +489,7 @@ describe("GameService", () => {
   describe("speed presets", () => {
     it("should default to normal preset", () => {
       expect(service.speedPreset()).toBe("normal");
-      expect(service.playbackTimings()).toEqual({
-        tileLitMs: 700,
-        tileGapMs: 300,
-        allLitMs: 1000,
-      });
+      expect(service.playbackTimings()).toEqual(computePlaybackTimings("normal"));
     });
 
     it("should persist speed preset in localStorage", () => {
@@ -513,9 +517,33 @@ describe("GameService", () => {
     });
 
     it("should return preset timings from computePlaybackTimings", () => {
-      expect(computePlaybackTimings("relaxed")).toEqual({ tileLitMs: 950, tileGapMs: 400, allLitMs: 1300 });
-      expect(computePlaybackTimings("normal")).toEqual({ tileLitMs: 700, tileGapMs: 300, allLitMs: 1000 });
-      expect(computePlaybackTimings("speed")).toEqual({ tileLitMs: 450, tileGapMs: 180, allLitMs: 650 });
+      expect(computePlaybackTimings("relaxed")).toEqual({
+        tileLitMs: 950,
+        tileGapMs: 400,
+        allLitMs: 1300,
+        retentionLeadMs: 550,
+        decoyLitMs: 650,
+        decoyGapMs: 320,
+        retentionTailMs: 700,
+      });
+      expect(computePlaybackTimings("normal")).toEqual({
+        tileLitMs: 700,
+        tileGapMs: 300,
+        allLitMs: 1000,
+        retentionLeadMs: 450,
+        decoyLitMs: 500,
+        decoyGapMs: 250,
+        retentionTailMs: 550,
+      });
+      expect(computePlaybackTimings("speed")).toEqual({
+        tileLitMs: 450,
+        tileGapMs: 180,
+        allLitMs: 650,
+        retentionLeadMs: 350,
+        decoyLitMs: 350,
+        decoyGapMs: 180,
+        retentionTailMs: 400,
+      });
     });
   });
 
@@ -554,11 +582,7 @@ describe("GameService", () => {
       expect(service.isDailyChallenge()).toBeTrue();
       expect(service.effectiveMode()).toBe("classic");
       expect(service.modeConfig().id).toBe("classic");
-      expect(service.playbackTimings()).toEqual({
-        tileLitMs: 700,
-        tileGapMs: 300,
-        allLitMs: 1000,
-      });
+      expect(service.playbackTimings()).toEqual(computePlaybackTimings("normal"));
 
       // Clearing in forward Classic order works at 2 pts/tile even though saved mode is reverse
       const seq = [...service.getSequence()];
@@ -571,11 +595,7 @@ describe("GameService", () => {
       // Advance to Level 2: timings must stay Normal (700/300/1000)
       service.advanceToNextRound();
       expect(service.currentLevel()).toBe(2);
-      expect(service.playbackTimings()).toEqual({
-        tileLitMs: 700,
-        tileGapMs: 300,
-        allLitMs: 1000,
-      });
+      expect(service.playbackTimings()).toEqual(computePlaybackTimings("normal"));
 
       // Returning to standard game restores user's saved mode and speed preferences
       service.startGame();
@@ -733,7 +753,7 @@ describe("GameService", () => {
       expect(service.numTilesToLight()).toBe(7);
       expect(service.tiles().length).toBe(16);
       expect(service.practiceRoundCount()).toBe(1);
-      expect(service.playbackTimings()).toEqual({ tileLitMs: 450, tileGapMs: 180, allLitMs: 650 });
+      expect(service.playbackTimings()).toEqual(computePlaybackTimings("speed"));
 
       service.retryLastLevel();
       expect(service.gameState()).toBe("sequence");
@@ -845,7 +865,7 @@ describe("GameService", () => {
       expect(service.isSpanTest()).toBeTrue();
       expect(service.runKind()).toBe("span-test");
       expect(service.effectiveMode()).toBe("strict");
-      expect(service.playbackTimings()).toEqual({ tileLitMs: 700, tileGapMs: 300, allLitMs: 1000 });
+      expect(service.playbackTimings()).toEqual(computePlaybackTimings("normal"));
       expect(service.gridSize()).toBe(4);
       expect(service.tiles().length).toBe(16);
       expect(service.numTilesToLight()).toBe(4);
@@ -946,7 +966,7 @@ describe("GameService", () => {
       expect(service.canUseReplay()).toBeTrue();
     });
 
-    it("replays exact sequence once across all ranked modes, resets streak to 0, awards 1x, and persists usedReplay in v4 stats", () => {
+    it("replays exact sequence once across all ranked modes, resets streak to 0, awards 1x, and persists usedReplay in v5 stats", () => {
       for (const mode of ["classic", "reverse", "strict", "spatial-flash"] as const) {
         service.setMode(mode);
         service.startGame();
@@ -985,7 +1005,7 @@ describe("GameService", () => {
         expect(service.score()).toBeGreaterThan(scoreBeforeClear);
       }
 
-      // Finish the spatial-flash run and verify usedReplay persists in StatsService (v4)
+      // Finish the spatial-flash run and verify usedReplay persists in StatsService (v5)
       service.advanceToNextRound();
       const seq3 = [...service.getSequence()];
       const wrong = service.tiles().find(t => !seq3.includes(t.id))!;
@@ -997,9 +1017,11 @@ describe("GameService", () => {
       const flashRuns = statsService.statsForMode("spatial-flash")().recentRuns;
       expect(flashRuns.length).toBe(1);
       expect(flashRuns[0].usedReplay).toBeTrue();
-      const rawV4 = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY_V4) || "{}");
-      expect(rawV4.version).toBe(4);
-      expect(rawV4.byMode["spatial-flash"].recentRuns[0].usedReplay).toBeTrue();
+      expect(flashRuns[0].usedDecoys).toBeFalse();
+      const rawV5 = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY_V5) || "{}");
+      expect(rawV5.version).toBe(5);
+      expect(rawV5.byMode["spatial-flash"].recentRuns[0].usedReplay).toBeTrue();
+      expect(rawV5.byMode["spatial-flash"].recentRuns[0].usedDecoys).toBeFalse();
     });
 
     it("excludes replay from Daily Challenge, Practice, Span Test, and unranked Retry Level", () => {
@@ -1040,6 +1062,150 @@ describe("GameService", () => {
       expect(service.showReplayAction()).toBeFalse();
       expect(service.canUseReplay()).toBeFalse();
       expect(service.replaySequence()).toBeFalse();
+    });
+  });
+
+  describe("Decoys and retention delay", () => {
+    it("persists decoysEnabled in localStorage and computes decoy counts by level", () => {
+      expect(service.decoysEnabled()).toBeFalse();
+      expect(decoyCountForLevel(1)).toBe(1);
+      expect(decoyCountForLevel(2)).toBe(1);
+      expect(decoyCountForLevel(3)).toBe(2);
+      expect(decoyCountForLevel(5)).toBe(2);
+      expect(decoyCountForLevel(6)).toBe(3);
+      expect(decoyCountForLevel(30)).toBe(3);
+
+      service.setDecoysEnabled(true);
+      expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe("true");
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideZonelessChangeDetection(), GameService, StatsService, SoundService, DailyChallengeService, SpanTestService],
+      });
+      const reloaded = TestBed.inject(GameService);
+      expect(reloaded.decoysEnabled()).toBeTrue();
+    });
+
+    it("generates disjoint decoys, transitions sequence -> retention -> input, ignores retention clicks, and scales +25% bonus", () => {
+      expect(DECOYS_SCORE_MULTIPLIER).toBe(1.25);
+      service.setDecoysEnabled(true);
+      service.startGame();
+
+      expect(service.runUsedDecoys()).toBeTrue();
+      expect(service.decoysActive()).toBeTrue();
+      const seq1 = [...service.getSequence()];
+      const decoys1 = [...service.getDecoys()];
+      expect(decoys1.length).toBe(1);
+      expect(seq1.includes(decoys1[0])).toBeFalse();
+
+      // sequence -> retention (Replay remains locked during retention)
+      service.completeSequencePlayback();
+      expect(service.gameState()).toBe("retention");
+      expect(service.canUseReplay()).toBeFalse();
+
+      // Tile clicks and Replay are ignored during retention
+      service.handlePlayerTileClick(seq1[0]);
+      expect(service.selectedCount()).toBe(0);
+      expect(service.replaySequence()).toBeFalse();
+
+      // Decoy tile helper toggles tile.decoy and clears on completeRetentionPhase
+      service.setDecoyTiles(decoys1);
+      expect(service.tiles().find(t => t.id === decoys1[0])?.decoy).toBeTrue();
+      service.completeRetentionPhase();
+      expect(service.tiles().every(t => !t.decoy)).toBeTrue();
+      expect(service.gameState()).toBe("input");
+      expect(service.canUseReplay()).toBeTrue();
+
+      // 1x Replay repeats exact same sequence AND exact same decoys through retention
+      expect(service.replaySequence()).toBeTrue();
+      expect(service.getSequence()).toEqual(seq1);
+      expect(service.getDecoys()).toEqual(decoys1);
+      service.completeSequencePlayback();
+      expect(service.gameState()).toBe("retention");
+      service.completeRetentionPhase();
+      expect(service.gameState()).toBe("input");
+
+      // Level 1 perfect Classic clear: round(6 * 1 * 1.25) = 8 pts
+      seq1.forEach(id => service.handlePlayerTileClick(id));
+      expect(service.gameState()).toBe("round-cleared");
+      expect(service.lastRoundUsedDecoys()).toBeTrue();
+      expect(service.lastRoundPoints()).toBe(8);
+      expect(service.score()).toBe(8);
+
+      // Level 2 perfect Classic clear: streak 2 (1.25x), base 8 -> round(8 * 1.25 * 1.25) = 13 pts (total 21)
+      service.advanceToNextRound();
+      const seq2 = [...service.getSequence()];
+      service.completeSequencePlayback();
+      service.completeRetentionPhase();
+      seq2.forEach(id => service.handlePlayerTileClick(id));
+      expect(service.lastRoundMultiplier()).toBe(1.25);
+      expect(service.lastRoundPoints()).toBe(13);
+      expect(service.score()).toBe(21);
+
+      // Level 3 out-of-order Classic clear: 5 out-of-order * 1x * 1.25 = round(6.25) = 6 pts
+      service.advanceToNextRound();
+      expect(service.getDecoys().length).toBe(2);
+      const seq3 = [...service.getSequence()];
+      const rotatedSeq3 = [...seq3.slice(1), seq3[0]];
+      service.completeSequencePlayback();
+      service.completeRetentionPhase();
+      rotatedSeq3.forEach(id => service.handlePlayerTileClick(id));
+      expect(service.lastRoundMultiplier()).toBe(1);
+      expect(service.lastRoundPoints()).toBe(6);
+
+      // Level 4 failure records usedDecoys: true even if user toggles Decoys off after Game Over
+      service.advanceToNextRound();
+      const seq4 = [...service.getSequence()];
+      const wrong4 = service.tiles().find(t => !seq4.includes(t.id))!;
+      service.completeSequencePlayback();
+      service.completeRetentionPhase();
+      seq4.slice(0, seq4.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong4.id);
+
+      expect(service.gameState()).toBe("over");
+      expect(service.runUsedDecoys()).toBeTrue();
+      service.setDecoysEnabled(false);
+      expect(service.runUsedDecoys()).toBeTrue();
+      const classicRuns = statsService.statsForMode("classic")().recentRuns;
+      expect(classicRuns[0].usedDecoys).toBeTrue();
+
+      // Retry Level snapshots the current decoysEnabled (now false -> 0 decoys)
+      service.retryLastLevel();
+      expect(service.runUsedDecoys()).toBeFalse();
+      expect(service.getDecoys()).toEqual([]);
+      service.completeSequencePlayback();
+      expect(service.gameState()).toBe("input");
+    });
+
+    it("supports Practice with Decoys and excludes Decoys from Daily Challenge and Span Test", () => {
+      service.setDecoysEnabled(true);
+
+      // Daily Challenge ignores decoysEnabled
+      service.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
+      expect(service.decoysActive()).toBeFalse();
+      expect(service.getDecoys()).toEqual([]);
+      service.completeSequencePlayback();
+      expect(service.gameState()).toBe("input");
+
+      // Span Test ignores decoysEnabled
+      service.startSpanTest();
+      expect(service.decoysActive()).toBeFalse();
+      expect(service.getDecoys()).toEqual([]);
+      service.completeSequencePlayback();
+      expect(service.gameState()).toBe("input");
+
+      // Practice at Level 6 generates 3 non-target decoys and enters retention
+      service.setPracticeLevel(6);
+      service.startPractice();
+      expect(service.decoysActive()).toBeTrue();
+      const seq = [...service.getSequence()];
+      const decoys = [...service.getDecoys()];
+      expect(decoys.length).toBe(3);
+      expect(decoys.every(id => !seq.includes(id))).toBeTrue();
+      service.completeSequencePlayback();
+      expect(service.gameState()).toBe("retention");
+      service.completeRetentionPhase();
+      expect(service.gameState()).toBe("input");
     });
   });
 });

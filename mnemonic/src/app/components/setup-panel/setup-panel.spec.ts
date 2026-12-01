@@ -9,9 +9,15 @@ import {
 } from '../../models/practice.model';
 import {SPAN_TEST_STORAGE_KEY} from '../../models/span-test.model';
 import {DAILY_STORAGE_KEY_V1} from '../../services/daily-challenge.service';
-import {GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
+import {DECOYS_STORAGE_KEY, GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
 import {ModeBriefingService} from '../../services/mode-briefing.service';
-import {STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3, STATS_STORAGE_KEY_V4} from '../../services/stats.service';
+import {
+  STATS_STORAGE_KEY,
+  STATS_STORAGE_KEY_V2,
+  STATS_STORAGE_KEY_V3,
+  STATS_STORAGE_KEY_V4,
+  STATS_STORAGE_KEY_V5,
+} from '../../services/stats.service';
 import {SetupPanelComponent} from './setup-panel';
 
 describe('SetupPanelComponent', () => {
@@ -24,10 +30,12 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
 
     await TestBed.configureTestingModule({
@@ -48,10 +56,12 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
+    localStorage.removeItem(STATS_STORAGE_KEY_V5);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
+    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
 
@@ -243,5 +253,29 @@ describe('SetupPanelComponent', () => {
     fixture.detectChanges();
     const buttonTexts = Array.from(host.querySelectorAll('button')).map(b => b.textContent?.trim());
     expect(buttonTexts).not.toContain('Retry Level');
+  });
+
+  it('toggles Decoys switch with zap icon, aria-checked, and localStorage persistence', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const decoysBtn = host.querySelector('#decoys-toggle-button') as HTMLButtonElement;
+
+    expect(decoysBtn).not.toBeNull();
+    expect(decoysBtn.getAttribute('role')).toBe('switch');
+    expect(decoysBtn.getAttribute('aria-checked')).toBe('false');
+    expect(decoysBtn.classList.contains('active')).toBeFalse();
+    expect(decoysBtn.querySelector('app-icon[data-icon="zap"] svg')).not.toBeNull();
+
+    decoysBtn.click();
+    fixture.detectChanges();
+
+    expect(gameService.decoysEnabled()).toBeTrue();
+    expect(decoysBtn.getAttribute('aria-checked')).toBe('true');
+    expect(decoysBtn.classList.contains('active')).toBeTrue();
+    expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe('true');
+
+    decoysBtn.click();
+    fixture.detectChanges();
+    expect(gameService.decoysEnabled()).toBeFalse();
+    expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe('false');
   });
 });
