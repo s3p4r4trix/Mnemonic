@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -190,4 +191,132 @@ export async function setViewport(cdp, width, height, mobile) {
     mobile,
   });
   await sleep(120);
+}
+
+/**
+ * Reloads the page without cache and waits until the new document renders readySelector.
+ */
+export async function reloadAndWait(cdp, readySelector, timeoutMs = 6000) {
+  await cdp.eval(`window.__reloadSentinel = true`);
+  await cdp.send('Page.reload', { ignoreCache: true });
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const ready = await cdp.eval(
+        `!window.__reloadSentinel && Boolean(document.querySelector(${JSON.stringify(readySelector)}))`
+      );
+      if (ready) return;
+    } catch {
+      // Ignore transient execution-context destruction during reload navigation
+    }
+    await sleep(150);
+  }
+  throw new Error(`Timed out reloading page waiting for "${readySelector}"`);
+}
+
+/**
+ * Installs a single MutationObserver recording lit tile IDs during sequential playback.
+ */
+export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = false } = {}) {
+  await cdp.eval(`(() => {
+    window.__recordedSeq = [];
+    window.__maxSimultaneousLit = 0;
+    window.__seqObs?.disconnect();
+    window.__seqObs = new MutationObserver(() => {
+      const lit = [...document.querySelectorAll('button.tile.lit')].map((b) => Number(b.dataset.tileId));
+      ${trackMaxSimultaneous ? 'if (lit.length > window.__maxSimultaneousLit) window.__maxSimultaneousLit = lit.length;' : ''}
+      if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
+        window.__recordedSeq.push(lit[0]);
+      }
+    });
+    window.__seqObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  })()`);
+}
+
+export async function disconnectSequenceRecorder(cdp) {
+  return cdp.eval(`(() => {
+    window.__seqObs?.disconnect();
+    return window.__maxSimultaneousLit ?? 0;
+  })()`);
+}
+
+/**
+ * Clears the sequence buffer before executing triggerExpr so early flashes are never dropped.
+ */
+export async function clearAndTrigger(cdp, triggerExpr) {
+  await cdp.eval(`(() => {
+    window.__recordedSeq = [];
+    ${triggerExpr}
+  })()`);
+}
+
+export async function waitAndReadSequence(
+  cdp,
+  expectedLength = null,
+  { waitFor = 'Your turn', label = 'sequence' } = {}
+) {
+  if (waitFor) {
+    await waitForMessage(cdp, waitFor);
+  }
+  const seq = await cdp.eval(`(() => {
+    const captured = [...(window.__recordedSeq || [])];
+    window.__recordedSeq = [];
+    return captured;
+  })()`);
+  if (expectedLength !== null && expectedLength !== undefined) {
+    assert.equal(
+      seq.length,
+      expectedLength,
+      `${label}: expected ${expectedLength} flashed tiles, got ${JSON.stringify(seq)}`
+    );
+  }
+  return seq;
+}
+
+export async function triggerAndCaptureSequence(
+  cdp,
+  triggerExpr,
+  expectedLength = null,
+  { waitFor = 'Your turn', label = 'sequence', afterTrigger } = {}
+) {
+  await clearAndTrigger(cdp, triggerExpr);
+  if (afterTrigger) {
+    await afterTrigger();
+  }
+  return waitAndReadSequence(cdp, expectedLength, { waitFor, label });
+}
+
+/**
+ * Dismisses ModeBriefingDialogComponent (marking "Don't show again") if open.
+ * Polls until either #briefing-start-button mounts or gameplay advances to Memorize / Your turn
+ * so already-dismissed briefings skip the wait without fixed-sleep races.
+ */
+export async function dismissBriefingIfOpen(cdp, { waitForOpen = false, waitForMemorize = false } = {}) {
+  for (let i = 0; i < 20; i++) {
+    const state = await cdp.eval(`(() => ({
+      hasBriefing: Boolean(document.querySelector('#briefing-start-button')),
+      message: document.querySelector('.message')?.textContent?.trim() || '',
+    }))()`);
+    if (state.hasBriefing) break;
+    if (!waitForOpen && (state.message.includes('Memorize') || state.message.includes('Your turn'))) {
+      break;
+    }
+    await sleep(80);
+  }
+
+  if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) {
+    await cdp.eval(`(() => {
+      const cb = document.querySelector('#briefing-dont-show');
+      if (cb && !cb.checked) cb.click();
+      document.querySelector('#briefing-start-button')?.click();
+    })()`);
+    for (let i = 0; i < 20; i++) {
+      if (await cdp.eval(`!document.querySelector('app-mode-briefing-dialog')`)) break;
+      await sleep(50);
+    }
+  }
+
+  if (waitForMemorize) {
+    await waitForMessage(cdp, 'Memorize');
+  }
 }

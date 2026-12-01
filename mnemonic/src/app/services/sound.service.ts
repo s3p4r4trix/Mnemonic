@@ -1,4 +1,4 @@
-import { DestroyRef, inject, Injectable, signal } from "@angular/core";
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 
 const MUTE_STORAGE_KEY = "mnemonic:muted";
 

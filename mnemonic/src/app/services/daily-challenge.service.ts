@@ -1,18 +1,18 @@
-import { computed, DestroyRef, inject, Injectable, signal } from "@angular/core";
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import {
   createEmptyDailyStore,
   DailyDateKey,
   DailyRunResult,
   DailyStoreV1,
   RoundOutcome,
-} from "../models/daily.model";
+} from '../models/daily.model';
 import {
   buildHeatmapGrid,
   buildShareText,
   computeDailyStreaks,
   isValidDateKey,
   toLocalDateKey,
-} from "../utils/daily-rng";
+} from '../utils/daily-rng';
 
 export const DAILY_STORAGE_KEY_V1 = "mnemonic:daily:v1";
 const VALID_OUTCOMES = new Set<RoundOutcome>(["perfect", "partial", "fail"]);

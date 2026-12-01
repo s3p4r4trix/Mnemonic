@@ -1,6 +1,6 @@
-import {ChangeDetectionStrategy, Component, computed, ElementRef, inject} from "@angular/core";
-import {GameService} from "../../services/game.service";
-import {TileComponent} from "../tile/tile";
+import {ChangeDetectionStrategy, Component, computed, ElementRef, inject} from '@angular/core';
+import {GameService} from '../../services/game.service';
+import {TileComponent} from '../tile/tile';
 
 @Component({
   selector: "app-grid",

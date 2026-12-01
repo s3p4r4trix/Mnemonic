@@ -1,7 +1,7 @@
-import { provideZonelessChangeDetection } from "@angular/core";
-import { ComponentFixture, TestBed } from "@angular/core/testing";
-import { GridComponent } from "./grid";
-import { GameService } from "../../services/game.service";
+import { provideZonelessChangeDetection } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { GridComponent } from './grid';
+import { GameService } from '../../services/game.service';
 
 describe("GridComponent", () => {
   let fixture: ComponentFixture<GridComponent>;

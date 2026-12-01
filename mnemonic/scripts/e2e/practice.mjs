@@ -1,68 +1,56 @@
 import assert from 'node:assert/strict';
-import { setViewport, sleep, waitForMessage } from './cdp.mjs';
+import {
+  clearAndTrigger,
+  disconnectSequenceRecorder,
+  dismissBriefingIfOpen,
+  installSequenceRecorder,
+  reloadAndWait,
+  setViewport,
+  sleep,
+  waitAndReadSequence,
+  waitForMessage,
+} from './cdp.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './icons.mjs';
 import { RESPONSIVE_VIEWPORTS, assertMinTouchTargets } from './responsive.mjs';
-import { contrastRatio } from './theme.mjs';
+import { measureContrastProbes } from './theme.mjs';
 
 async function verifyPracticeSetupContrast(cdp, expectedMode) {
-  const probe = await cdp.eval(`(() => {
-    function parse(str) {
-      const m = str && str.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
-      return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
-    }
-    function blend(fg, bg) {
-      const a = fg.a;
-      return {
-        r: Math.round(fg.r * a + bg.r * (1 - a)),
-        g: Math.round(fg.g * a + bg.g * (1 - a)),
-        b: Math.round(fg.b * a + bg.b * (1 - a)),
-        a: 1,
-      };
-    }
-    function effectiveBg(el) {
-      const layers = [];
-      let cur = el;
-      while (cur && cur.nodeType === 1) {
-        const bg = parse(getComputedStyle(cur).backgroundColor);
-        if (bg && bg.a > 0) layers.push(bg);
-        cur = cur.parentElement;
-      }
-      let out = { r: 255, g: 255, b: 255, a: 1 };
-      for (let i = layers.length - 1; i >= 0; i--) {
-        out = layers[i].a >= 0.99 ? layers[i] : blend(layers[i], out);
-      }
-      return 'rgb(' + out.r + ', ' + out.g + ', ' + out.b + ')';
-    }
-    const toggle = document.querySelector('#practice-toggle-button');
-    const track = document.querySelector('.practice-controls');
-    const stepper = document.querySelector('#practice-level-up');
-    const levelText = document.querySelector('.stepper-level');
-    const metaText = document.querySelector('.stepper-meta');
-    return {
-      toggleTextFg: getComputedStyle(toggle).color,
-      toggleBg: effectiveBg(toggle),
-      trackBg: effectiveBg(track),
-      stepperFg: getComputedStyle(stepper).color,
-      stepperBg: effectiveBg(stepper),
-      stepperBorder: getComputedStyle(stepper).borderTopColor,
-      levelFg: getComputedStyle(levelText).color,
-      metaFg: getComputedStyle(metaText).color,
-    };
-  })()`);
-
-  const toggleTextCr = contrastRatio(probe.toggleTextFg, probe.toggleBg);
-  const stepperFgCr = contrastRatio(probe.stepperFg, probe.stepperBg);
-  const stepperBorderCr = contrastRatio(probe.stepperBorder, probe.trackBg);
-  const levelCr = contrastRatio(probe.levelFg, probe.trackBg);
-  const metaCr = contrastRatio(probe.metaFg, probe.trackBg);
-
-  assert.ok(toggleTextCr >= 4.5, `${expectedMode} active practice toggle text contrast ${toggleTextCr}:1 < 4.5:1`);
-  assert.ok(stepperFgCr >= 4.5, `${expectedMode} stepper button contrast ${stepperFgCr}:1 < 4.5:1`);
-  assert.ok(stepperBorderCr >= 3.0, `${expectedMode} stepper border contrast ${stepperBorderCr}:1 < 3.0:1`);
-  assert.ok(levelCr >= 4.5, `${expectedMode} stepper level contrast ${levelCr}:1 < 4.5:1`);
-  assert.ok(metaCr >= 4.5, `${expectedMode} stepper meta contrast ${metaCr}:1 < 4.5:1`);
-
-  return { toggleTextCr, stepperFgCr, stepperBorderCr, levelCr, metaCr };
+  return measureContrastProbes(cdp, [
+    {
+      key: 'toggleTextCr',
+      selector: '#practice-toggle-button',
+      minRatio: 4.5,
+      label: `${expectedMode} active practice toggle text`,
+    },
+    {
+      key: 'stepperFgCr',
+      selector: '#practice-level-up',
+      minRatio: 4.5,
+      label: `${expectedMode} stepper button`,
+    },
+    {
+      key: 'stepperBorderCr',
+      selector: '#practice-level-up',
+      bgSelector: '.practice-controls',
+      colorProp: 'borderTopColor',
+      minRatio: 3.0,
+      label: `${expectedMode} stepper border`,
+    },
+    {
+      key: 'levelCr',
+      selector: '.stepper-level',
+      bgSelector: '.practice-controls',
+      minRatio: 4.5,
+      label: `${expectedMode} stepper level`,
+    },
+    {
+      key: 'metaCr',
+      selector: '.stepper-meta',
+      bgSelector: '.practice-controls',
+      minRatio: 4.5,
+      label: `${expectedMode} stepper meta`,
+    },
+  ]);
 }
 
 async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
@@ -119,7 +107,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       '.practice-toggle, .span-test-trigger, .rules-guide-trigger, .stepper-btn, .game-actions button'
     );
 
-    if (theme === 'light') {
+    if (theme === 'light' && vp.key !== 'mobile390') {
       await cdp.screenshot(screenshotsDir, `13_practice_setup_${vp.key}.png`);
     }
     results[vp.key] = { scroll: `${m.scrollWidth}x${m.scrollHeight}` };
@@ -128,14 +116,9 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
   return results;
 }
 
-const PRACTICE_VIEWPORTS = [
-  ...RESPONSIVE_VIEWPORTS,
-  { key: 'mobile390', width: 390, height: 664, mobile: true },
-];
-
 async function verifyPracticeActiveResponsive(cdp) {
   const results = {};
-  for (const vp of PRACTICE_VIEWPORTS) {
+  for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     const m = await cdp.eval(`(() => {
       const hud = document.querySelector('.hud-panel')?.getBoundingClientRect();
@@ -167,7 +150,7 @@ async function verifyPracticeActiveResponsive(cdp) {
 
 async function verifyPracticeReviewResponsive(cdp, screenshotsDir, label, shotPrefix) {
   const results = {};
-  for (const vp of PRACTICE_VIEWPORTS) {
+  for (const vp of RESPONSIVE_VIEWPORTS) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     const m = await cdp.eval(`(() => {
       const hud = document.querySelector('.hud-panel')?.getBoundingClientRect();
@@ -218,17 +201,7 @@ async function verifyPracticeReviewResponsive(cdp, screenshotsDir, label, shotPr
 
 export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   // Reload cleanly into idle state while keeping existing stats/daily localStorage intact
-  await cdp.eval(`window.__beforePracticeInit = true`);
-  await cdp.send('Page.reload', { ignoreCache: true });
-  for (let i = 0; i < 40; i++) {
-    try {
-      const ready = await cdp.eval(`!window.__beforePracticeInit && Boolean(document.querySelector('#practice-toggle-button'))`);
-      if (ready) break;
-    } catch {
-      // Ignore navigation destruction
-    }
-    await sleep(150);
-  }
+  await reloadAndWait(cdp, '#practice-toggle-button');
   const storageSnapshot = await cdp.eval(`({
     statsV4: localStorage.getItem('mnemonic:stats:v4'),
     dailyV1: localStorage.getItem('mnemonic:daily:v1'),
@@ -280,17 +253,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   await sleep(100);
   assert.equal(await cdp.eval(`localStorage.getItem('mnemonic:practice-level')`), '2');
 
-  await cdp.eval(`window.__beforePracticeReload = true`);
-  await cdp.send('Page.reload', { ignoreCache: true });
-  for (let i = 0; i < 40; i++) {
-    try {
-      const ready = await cdp.eval(`!window.__beforePracticeReload && Boolean(document.querySelector('#practice-toggle-button'))`);
-      if (ready) break;
-    } catch {
-      // Ignore navigation destruction
-    }
-    await sleep(150);
-  }
+  await reloadAndWait(cdp, '#practice-toggle-button');
   assert.equal(await cdp.eval(`document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked')`), 'false');
   await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
   await sleep(150);
@@ -325,30 +288,9 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     'Practice toggle must stay open across mode switches'
   );
 
-  await cdp.eval(`
-    window.__recordedSeq = [];
-    if (window.__practiceObs) window.__practiceObs.disconnect();
-    window.__practiceObs = new MutationObserver(() => {
-      const lit = [...document.querySelectorAll('button.tile.lit')].map(b => Number(b.dataset.tileId));
-      if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
-        window.__recordedSeq.push(lit[0]);
-      }
-    });
-    window.__practiceObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
-    document.querySelector('#start-primary-button')?.click();
-  `);
-  for (let i = 0; i < 20; i++) {
-    if (await cdp.eval(`Boolean(document.querySelector('#briefing-start-button'))`)) break;
-    await sleep(80);
-  }
-  await cdp.eval(`
-    (() => {
-      const cb = document.querySelector('#briefing-dont-show');
-      if (cb && !cb.checked) cb.click();
-      document.querySelector('#briefing-start-button')?.click();
-    })()
-  `);
-  await waitForMessage(cdp, 'Memorize');
+  await installSequenceRecorder(cdp);
+  await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click();`);
+  await dismissBriefingIfOpen(cdp, { waitForOpen: true, waitForMemorize: true });
   const activePlayCheck = await cdp.eval(`({
     badge: document.querySelector('.practice-badge')?.textContent?.trim(),
     hasEndBtn: Boolean(document.querySelector('#end-practice-button')),
@@ -361,8 +303,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   const reverseHint = await cdp.eval(`document.querySelector('.message')?.textContent?.trim() || ''`);
   assert.match(reverseHint, /Triple score in reverse order!/);
   const activeResponsive = await verifyPracticeActiveResponsive(cdp);
-  const seq1 = await cdp.eval(`window.__recordedSeq`);
-  assert.equal(seq1.length, 3, `Expected 3 tiles in Practice Lvl 1, got ${JSON.stringify(seq1)}`);
+  const seq1 = await waitAndReadSequence(cdp, 3, { waitFor: null, label: 'Practice Lvl 1' });
 
   // Win round 1 in Reverse mode
   for (const id of [...seq1].reverse()) {
@@ -392,11 +333,9 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   );
 
   // 5. Repeat same level and intentionally miss
-  await cdp.eval(`window.__recordedSeq = [];`);
-  await cdp.eval(`document.querySelector('#practice-same-level-button')?.click()`);
-  await waitForMessage(cdp, 'Your turn');
-  const seq2 = await cdp.eval(`window.__recordedSeq`);
-  assert.equal(seq2.length, 3, `Expected 3 tiles on repeated Practice Lvl 1, got ${JSON.stringify(seq2)}`);
+  await clearAndTrigger(cdp, `document.querySelector('#practice-same-level-button')?.click();`);
+  const seq2 = await waitAndReadSequence(cdp, 3, { label: 'Practice Lvl 1 repeat' });
+  await disconnectSequenceRecorder(cdp);
 
   const wrongTile = await cdp.eval(`
     [...document.querySelectorAll('button[data-tile-id]')]

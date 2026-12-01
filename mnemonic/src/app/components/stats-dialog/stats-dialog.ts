@@ -1,17 +1,17 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal } from "@angular/core";
-import { DatePipe } from "@angular/common";
-import { MatButtonModule } from "@angular/material/button";
-import { MatDialogModule, MatDialogRef } from "@angular/material/dialog";
-import { DailyDateKey, DailyRunResult, HeatmapCell } from "../../models/daily.model";
-import { GAME_MODES, GAME_MODE_CONFIGS, GameMode } from "../../models/game-mode.model";
-import { compareSpanToBracket, CORSI_AGE_BRACKETS } from "../../models/span-test.model";
-import { RunRecord } from "../../models/stats.model";
-import { DailyChallengeService } from "../../services/daily-challenge.service";
-import { GameService } from "../../services/game.service";
-import { SpanTestService } from "../../services/span-test.service";
-import { StatsService } from "../../services/stats.service";
-import { formatRoundOutcomes } from "../../utils/daily-rng";
-import { IconComponent } from "../icon/icon";
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { DailyDateKey, DailyRunResult, HeatmapCell } from '../../models/daily.model';
+import { GAME_MODES, GAME_MODE_CONFIGS, GameMode } from '../../models/game-mode.model';
+import { compareSpanToBracket, CORSI_AGE_BRACKETS } from '../../models/span-test.model';
+import { RunRecord } from '../../models/stats.model';
+import { DailyChallengeService } from '../../services/daily-challenge.service';
+import { GameService } from '../../services/game.service';
+import { SpanTestService } from '../../services/span-test.service';
+import { StatsService } from '../../services/stats.service';
+import { formatRoundOutcomes } from '../../utils/daily-rng';
+import { IconComponent } from '../icon/icon';
 
 export type StatsTab = GameMode | "daily" | "span";
 

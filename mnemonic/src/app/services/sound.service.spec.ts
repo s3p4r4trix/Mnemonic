@@ -1,6 +1,6 @@
-import { provideZonelessChangeDetection } from "@angular/core";
-import { TestBed } from "@angular/core/testing";
-import { pentatonicFrequency, SoundService } from "./sound.service";
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { pentatonicFrequency, SoundService } from './sound.service';
 
 describe("SoundService", () => {
   beforeEach(() => {

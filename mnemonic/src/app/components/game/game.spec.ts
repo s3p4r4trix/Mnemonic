@@ -1,22 +1,22 @@
-import { provideZonelessChangeDetection } from "@angular/core";
-import { ComponentFixture, TestBed } from "@angular/core/testing";
-import { MatDialog } from "@angular/material/dialog";
-import { MODE_BRIEFINGS_STORAGE_KEY } from "../../models/mode-briefing.model";
-import { PRACTICE_LEVEL_STORAGE_KEY } from "../../models/practice.model";
-import { SPAN_TEST_STORAGE_KEY } from "../../models/span-test.model";
-import { GameComponent } from "./game";
+import { provideZonelessChangeDetection } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { MODE_BRIEFINGS_STORAGE_KEY } from '../../models/mode-briefing.model';
+import { PRACTICE_LEVEL_STORAGE_KEY } from '../../models/practice.model';
+import { SPAN_TEST_STORAGE_KEY } from '../../models/span-test.model';
+import { GameComponent } from './game';
 import {
   DAILY_STORAGE_KEY_V1,
   DailyChallengeService,
-} from "../../services/daily-challenge.service";
+} from '../../services/daily-challenge.service';
 import {
   GameService,
   SPEED_PRESET_STORAGE_KEY,
-} from "../../services/game.service";
-import { ModeBriefingService } from "../../services/mode-briefing.service";
-import { SoundService } from "../../services/sound.service";
-import { SpanTestService } from "../../services/span-test.service";
-import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3, STATS_STORAGE_KEY_V4 } from "../../services/stats.service";
+} from '../../services/game.service';
+import { ModeBriefingService } from '../../services/mode-briefing.service';
+import { SoundService } from '../../services/sound.service';
+import { SpanTestService } from '../../services/span-test.service';
+import { STATS_STORAGE_KEY, STATS_STORAGE_KEY_V2, STATS_STORAGE_KEY_V3, STATS_STORAGE_KEY_V4 } from '../../services/stats.service';
 
 describe("GameComponent", () => {
   let fixture: ComponentFixture<GameComponent>;
@@ -635,5 +635,26 @@ describe("GameComponent", () => {
     gameService.retryLastLevel();
     fixture.detectChanges();
     expect(host.querySelector("#replay-sequence-button")).toBeNull();
+  });
+
+  it("toggles stat-tick-a and stat-tick-b on HUD stat values without replacing DOM nodes", () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const scoreValue = () => host.querySelectorAll(".stat-item")[1]?.querySelector(".stat-value") as HTMLElement;
+    const initialEl = scoreValue();
+
+    expect(initialEl.classList.contains("stat-tick-a")).toBeFalse();
+    expect(initialEl.classList.contains("stat-tick-b")).toBeFalse();
+
+    gameService.score.set(6);
+    fixture.detectChanges();
+    expect(scoreValue()).toBe(initialEl);
+    expect(initialEl.classList.contains("stat-tick-a")).toBeTrue();
+    expect(initialEl.classList.contains("stat-tick-b")).toBeFalse();
+
+    gameService.score.set(14);
+    fixture.detectChanges();
+    expect(scoreValue()).toBe(initialEl);
+    expect(initialEl.classList.contains("stat-tick-a")).toBeFalse();
+    expect(initialEl.classList.contains("stat-tick-b")).toBeTrue();
   });
 });
