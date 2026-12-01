@@ -30,7 +30,6 @@ import {StatsService} from './stats.service';
 export type GameState =
   | 'idle'
   | 'sequence'
-  | 'retention'
   | 'input'
   | 'checking'
   | 'round-cleared'
@@ -38,12 +37,56 @@ export type GameState =
   | 'practice-review'
   | 'over';
 
+export interface PlaybackStep {
+  readonly kind: 'target' | 'decoy';
+  readonly tileId: number;
+}
+
+/**
+ * Interleaves each decoy into a distinct interior target gap without adjacent or leading/trailing decoys.
+ */
+export function interleaveDecoys(
+  sequence: readonly number[],
+  decoys: readonly number[],
+  rng: () => number = Math.random
+): PlaybackStep[] {
+  const gapCount = sequence.length - 1;
+  if (decoys.length === 0 || gapCount <= 0) {
+    return sequence.map(tileId => ({ kind: 'target', tileId }));
+  }
+
+  const availableGaps = Array.from({ length: gapCount }, (_, idx) => idx + 1);
+  const decoySlots = Math.min(decoys.length, gapCount);
+  const chosenGaps: number[] = [];
+
+  for (let i = 0; i < decoySlots; i++) {
+    const pick = Math.floor(rng() * availableGaps.length);
+    chosenGaps.push(availableGaps.splice(pick, 1)[0]);
+  }
+  chosenGaps.sort((a, b) => a - b);
+
+  const decoyByGap = new Map<number, number>();
+  for (let i = 0; i < chosenGaps.length; i++) {
+    decoyByGap.set(chosenGaps[i], decoys[i]);
+  }
+
+  const steps: PlaybackStep[] = [];
+  for (let i = 0; i < sequence.length; i++) {
+    const decoyId = decoyByGap.get(i);
+    if (decoyId !== undefined) {
+      steps.push({ kind: 'decoy', tileId: decoyId });
+    }
+    steps.push({ kind: 'target', tileId: sequence[i] });
+  }
+  return steps;
+}
+
 export const SPEED_PRESET_STORAGE_KEY = 'mnemonic:speed-preset';
 export const DECOYS_STORAGE_KEY = 'mnemonic:decoys';
 export const DECOYS_SCORE_MULTIPLIER = 1.25;
 
 /**
- * Returns the number of decoy tiles to flash after sequence playback for a level.
+ * Returns the number of decoy tiles to include per round for a level.
  */
 export function decoyCountForLevel(level: number): number {
   const safeLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
@@ -174,6 +217,7 @@ export class GameService {
   // Sequence and Player Input
   #sequence: number[] = [];
   #decoys: number[] = [];
+  #playbackSteps: PlaybackStep[] = [];
   #playerInput: number[] = [];
   #rng: () => number = Math.random;
 
@@ -338,6 +382,7 @@ export class GameService {
     this.lastSpanTestWasNewBest.set(false);
     this.#sequence = [];
     this.#decoys = [];
+    this.#playbackSteps = [];
     this.initializeGrid();
   }
 
@@ -437,18 +482,8 @@ export class GameService {
   completeSequencePlayback(): void {
     if (this.gameState() === 'sequence') {
       this.clearLitTiles();
-      this.isReplayingSequence.set(false);
-      if (this.decoysActive() && this.#decoys.length > 0) {
-        this.gameState.set('retention');
-      } else {
-        this.gameState.set('input');
-      }
-    }
-  }
-
-  completeRetentionPhase(): void {
-    if (this.gameState() === 'retention') {
       this.clearDecoyTiles();
+      this.isReplayingSequence.set(false);
       this.gameState.set('input');
     }
   }
@@ -470,6 +505,7 @@ export class GameService {
     const availableTiles = this.tiles().map(t => t.id);
     this.#sequence = [];
     this.#decoys = [];
+    this.#playbackSteps = [];
     const numToLight = this.numTilesToLight();
 
     for (let i = 0; i < numToLight; i++) {
@@ -485,6 +521,8 @@ export class GameService {
         this.#decoys.push(availableTiles.splice(randomIndex, 1)[0]);
       }
     }
+
+    this.#playbackSteps = interleaveDecoys(this.#sequence, this.#decoys, this.#rng);
   }
 
   #expectedSequence(): readonly number[] {
@@ -732,6 +770,10 @@ export class GameService {
 
   getDecoys(): ReadonlyArray<number> {
     return this.#decoys;
+  }
+
+  getPlaybackSteps(): readonly PlaybackStep[] {
+    return this.#playbackSteps;
   }
 
   #loadSpeedPreset(): SpeedPreset {

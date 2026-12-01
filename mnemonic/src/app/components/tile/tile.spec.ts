@@ -90,11 +90,11 @@ describe('TileComponent', () => {
     }
   });
 
-  it('renders decoy visual class, zap icon, and aria-disabled during retention, and clears in review states', () => {
+  it('renders decoy visual class, zap icon, and aria-disabled during sequence, and clears in review states', () => {
     const button = () =>
       (fixture.nativeElement as HTMLElement).querySelector('button.tile') as HTMLButtonElement;
 
-    gameService.gameState.set('retention');
+    gameService.gameState.set('sequence');
     host.tile.set({
       id: 2,
       lit: false,

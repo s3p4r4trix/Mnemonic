@@ -163,7 +163,7 @@ describe('App', () => {
     expect(host.querySelector('#pwa-update-dismiss-button svg')).toBeNull();
     expect(host.querySelector('#pwa-update-dismiss-button')?.textContent?.trim()).toBe('Later');
 
-    for (const activeState of ['sequence', 'retention', 'input'] as const) {
+    for (const activeState of ['sequence', 'input', 'checking'] as const) {
       gameService.gameState.set(activeState);
       fixture.detectChanges();
       expect(host.querySelector('#pwa-update-banner')).toBeNull();

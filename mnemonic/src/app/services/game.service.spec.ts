@@ -11,6 +11,7 @@ import {
   DECOYS_STORAGE_KEY,
   decoyCountForLevel,
   GameService,
+  interleaveDecoys,
   SPEED_PRESET_STORAGE_KEY,
   streakMultiplier,
 } from './game.service';
@@ -521,28 +522,16 @@ describe("GameService", () => {
         tileLitMs: 950,
         tileGapMs: 400,
         allLitMs: 1300,
-        retentionLeadMs: 550,
-        decoyLitMs: 650,
-        decoyGapMs: 320,
-        retentionTailMs: 700,
       });
       expect(computePlaybackTimings("normal")).toEqual({
         tileLitMs: 700,
         tileGapMs: 300,
         allLitMs: 1000,
-        retentionLeadMs: 450,
-        decoyLitMs: 500,
-        decoyGapMs: 250,
-        retentionTailMs: 550,
       });
       expect(computePlaybackTimings("speed")).toEqual({
         tileLitMs: 450,
         tileGapMs: 180,
         allLitMs: 650,
-        retentionLeadMs: 350,
-        decoyLitMs: 350,
-        decoyGapMs: 180,
-        retentionTailMs: 400,
       });
     });
   });
@@ -1065,7 +1054,22 @@ describe("GameService", () => {
     });
   });
 
-  describe("Decoys and retention delay", () => {
+  describe("Interleaved and simultaneous Decoys", () => {
+    function expectValidInterleaving(
+      steps: ReturnType<GameService["getPlaybackSteps"]>,
+      sequence: readonly number[],
+      decoys: readonly number[]
+    ): void {
+      expect(steps.length).toBe(sequence.length + decoys.length);
+      expect(steps[0].kind).toBe("target");
+      expect(steps[steps.length - 1].kind).toBe("target");
+      expect(steps.filter(s => s.kind === "target").map(s => s.tileId)).toEqual([...sequence]);
+      expect(steps.filter(s => s.kind === "decoy").map(s => s.tileId)).toEqual([...decoys]);
+      for (let i = 1; i < steps.length; i++) {
+        expect(steps[i - 1].kind === "decoy" && steps[i].kind === "decoy").toBeFalse();
+      }
+    }
+
     it("persists decoysEnabled in localStorage and computes decoy counts by level", () => {
       expect(service.decoysEnabled()).toBeFalse();
       expect(decoyCountForLevel(1)).toBe(1);
@@ -1086,7 +1090,27 @@ describe("GameService", () => {
       expect(reloaded.decoysEnabled()).toBeTrue();
     });
 
-    it("generates disjoint decoys, transitions sequence -> retention -> input, ignores retention clicks, and scales +25% bonus", () => {
+    it("interleaveDecoys places decoys strictly in distinct interior target gaps", () => {
+      expect(interleaveDecoys([0, 1, 2], [])).toEqual([
+        { kind: "target", tileId: 0 },
+        { kind: "target", tileId: 1 },
+        { kind: "target", tileId: 2 },
+      ]);
+
+      const cases: Array<[number[], number[]]> = [
+        [[0, 1, 2], [4]],
+        [[1, 3, 5, 7, 9], [2, 6]],
+        [[0, 2, 4, 6, 8, 10, 12, 14], [1, 3, 5]],
+      ];
+      for (const [sequence, decoys] of cases) {
+        for (let sample = 0; sample < 25; sample++) {
+          const steps = interleaveDecoys(sequence, decoys, () => ((sample * 37) % 100) / 100);
+          expectValidInterleaving(steps, sequence, decoys);
+        }
+      }
+    });
+
+    it("generates interleaved steps, clears lit/decoy tiles on sequence -> input, repeats steps on Replay, and scales +25% bonus", () => {
       expect(DECOYS_SCORE_MULTIPLIER).toBe(1.25);
       service.setDecoysEnabled(true);
       service.startGame();
@@ -1095,34 +1119,32 @@ describe("GameService", () => {
       expect(service.decoysActive()).toBeTrue();
       const seq1 = [...service.getSequence()];
       const decoys1 = [...service.getDecoys()];
+      const steps1 = [...service.getPlaybackSteps()];
       expect(decoys1.length).toBe(1);
       expect(seq1.includes(decoys1[0])).toBeFalse();
+      expectValidInterleaving(steps1, seq1, decoys1);
 
-      // sequence -> retention (Replay remains locked during retention)
-      service.completeSequencePlayback();
-      expect(service.gameState()).toBe("retention");
+      // Tile clicks and Replay are ignored during sequence
       expect(service.canUseReplay()).toBeFalse();
-
-      // Tile clicks and Replay are ignored during retention
       service.handlePlayerTileClick(seq1[0]);
       expect(service.selectedCount()).toBe(0);
       expect(service.replaySequence()).toBeFalse();
 
-      // Decoy tile helper toggles tile.decoy and clears on completeRetentionPhase
+      // completeSequencePlayback clears BOTH lit and decoy tiles and transitions directly to input
+      service.setLitTiles([seq1[0]]);
       service.setDecoyTiles(decoys1);
       expect(service.tiles().find(t => t.id === decoys1[0])?.decoy).toBeTrue();
-      service.completeRetentionPhase();
-      expect(service.tiles().every(t => !t.decoy)).toBeTrue();
+      service.completeSequencePlayback();
+      expect(service.tiles().every(t => !t.lit && !t.decoy)).toBeTrue();
       expect(service.gameState()).toBe("input");
       expect(service.canUseReplay()).toBeTrue();
 
-      // 1x Replay repeats exact same sequence AND exact same decoys through retention
+      // 1x Replay repeats exact same sequence, decoys, and interleaved schedule
       expect(service.replaySequence()).toBeTrue();
       expect(service.getSequence()).toEqual(seq1);
       expect(service.getDecoys()).toEqual(decoys1);
+      expect(service.getPlaybackSteps()).toEqual(steps1);
       service.completeSequencePlayback();
-      expect(service.gameState()).toBe("retention");
-      service.completeRetentionPhase();
       expect(service.gameState()).toBe("input");
 
       // Level 1 perfect Classic clear: round(6 * 1 * 1.25) = 8 pts
@@ -1136,7 +1158,6 @@ describe("GameService", () => {
       service.advanceToNextRound();
       const seq2 = [...service.getSequence()];
       service.completeSequencePlayback();
-      service.completeRetentionPhase();
       seq2.forEach(id => service.handlePlayerTileClick(id));
       expect(service.lastRoundMultiplier()).toBe(1.25);
       expect(service.lastRoundPoints()).toBe(13);
@@ -1145,10 +1166,10 @@ describe("GameService", () => {
       // Level 3 out-of-order Classic clear: 5 out-of-order * 1x * 1.25 = round(6.25) = 6 pts
       service.advanceToNextRound();
       expect(service.getDecoys().length).toBe(2);
+      expectValidInterleaving(service.getPlaybackSteps(), service.getSequence(), service.getDecoys());
       const seq3 = [...service.getSequence()];
       const rotatedSeq3 = [...seq3.slice(1), seq3[0]];
       service.completeSequencePlayback();
-      service.completeRetentionPhase();
       rotatedSeq3.forEach(id => service.handlePlayerTileClick(id));
       expect(service.lastRoundMultiplier()).toBe(1);
       expect(service.lastRoundPoints()).toBe(6);
@@ -1158,7 +1179,6 @@ describe("GameService", () => {
       const seq4 = [...service.getSequence()];
       const wrong4 = service.tiles().find(t => !seq4.includes(t.id))!;
       service.completeSequencePlayback();
-      service.completeRetentionPhase();
       seq4.slice(0, seq4.length - 1).forEach(id => service.handlePlayerTileClick(id));
       service.handlePlayerTileClick(wrong4.id);
 
@@ -1173,6 +1193,7 @@ describe("GameService", () => {
       service.retryLastLevel();
       expect(service.runUsedDecoys()).toBeFalse();
       expect(service.getDecoys()).toEqual([]);
+      expect(service.getPlaybackSteps().every(step => step.kind === "target")).toBeTrue();
       service.completeSequencePlayback();
       expect(service.gameState()).toBe("input");
     });
@@ -1184,6 +1205,7 @@ describe("GameService", () => {
       service.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
       expect(service.decoysActive()).toBeFalse();
       expect(service.getDecoys()).toEqual([]);
+      expect(service.getPlaybackSteps().every(step => step.kind === "target")).toBeTrue();
       service.completeSequencePlayback();
       expect(service.gameState()).toBe("input");
 
@@ -1191,10 +1213,11 @@ describe("GameService", () => {
       service.startSpanTest();
       expect(service.decoysActive()).toBeFalse();
       expect(service.getDecoys()).toEqual([]);
+      expect(service.getPlaybackSteps().every(step => step.kind === "target")).toBeTrue();
       service.completeSequencePlayback();
       expect(service.gameState()).toBe("input");
 
-      // Practice at Level 6 generates 3 non-target decoys and enters retention
+      // Practice at Level 6 generates 3 non-target decoys interleaved across 11 steps
       service.setPracticeLevel(6);
       service.startPractice();
       expect(service.decoysActive()).toBeTrue();
@@ -1202,9 +1225,8 @@ describe("GameService", () => {
       const decoys = [...service.getDecoys()];
       expect(decoys.length).toBe(3);
       expect(decoys.every(id => !seq.includes(id))).toBeTrue();
+      expectValidInterleaving(service.getPlaybackSteps(), seq, decoys);
       service.completeSequencePlayback();
-      expect(service.gameState()).toBe("retention");
-      service.completeRetentionPhase();
       expect(service.gameState()).toBe("input");
     });
   });

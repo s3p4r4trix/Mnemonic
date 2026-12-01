@@ -62,8 +62,6 @@ export class GameComponent {
       untracked(() => {
         if (gameState === 'sequence') {
           void this.displaySequence(token);
-        } else if (gameState === 'retention') {
-          void this.displayRetentionDecoys(token);
         } else if (gameState === 'round-cleared') {
           if (this.gameService.isSpanTest()) {
             void this.handleSpanRoundPause(token);
@@ -153,53 +151,52 @@ export class GameComponent {
 
     const timings = this.gameService.playbackTimings();
 
-    if (this.gameService.modeConfig().playback === "sequential") {
-      // Light up tiles one by one with ascending pentatonic tones
-      for (let i = 0; i < sequence.length; i++) {
+    if (this.gameService.modeConfig().playback === 'sequential') {
+      const steps = this.gameService.getPlaybackSteps();
+      let targetIndex = 0;
+
+      // Light targets (and any interleaved decoys) one by one at uniform step tempo
+      for (const step of steps) {
         if (token !== this.#playbackToken) return;
-        this.gameService.setLitTiles([sequence[i]]);
-        this.#soundService.playStepTone(i, "sequence");
+        if (step.kind === 'target') {
+          this.gameService.setLitTiles([step.tileId]);
+          this.#soundService.playStepTone(targetIndex++, 'sequence');
+        } else {
+          this.gameService.setDecoyTiles([step.tileId]);
+          this.#soundService.playDecoyTone();
+        }
         await this.#delay(timings.tileLitMs);
 
         if (token !== this.#playbackToken) return;
-        this.gameService.clearLitTiles();
+        if (step.kind === 'target') {
+          this.gameService.clearLitTiles();
+        } else {
+          this.gameService.clearDecoyTiles();
+        }
         await this.#delay(timings.tileGapMs);
       }
-    } else {
-      this.#soundService.playStepTone(0, "sequence");
-    }
 
-    if (token !== this.#playbackToken) return;
-    if (!this.gameService.isSpanTest()) {
-      // All tiles in sequence light up together
+      if (token !== this.#playbackToken) return;
+      if (!this.gameService.isSpanTest() && !this.gameService.decoysActive()) {
+        // All target tiles light up together
+        this.gameService.setLitTiles(sequence);
+        await this.#delay(timings.allLitMs);
+      }
+    } else {
+      const decoys = this.gameService.decoysActive() ? this.gameService.getDecoys() : [];
       this.gameService.setLitTiles(sequence);
+      if (decoys.length > 0) {
+        this.gameService.setDecoyTiles(decoys);
+      }
+      this.#soundService.playStepTone(0, 'sequence');
+      if (decoys.length > 0) {
+        this.#soundService.playDecoyTone();
+      }
       await this.#delay(timings.allLitMs);
     }
 
     if (token !== this.#playbackToken) return;
     this.gameService.completeSequencePlayback();
-  }
-
-  async displayRetentionDecoys(token = ++this.#playbackToken): Promise<void> {
-    const decoys = this.gameService.getDecoys();
-    const timings = this.gameService.playbackTimings();
-
-    await this.#delay(timings.retentionLeadMs);
-    for (const decoyId of decoys) {
-      if (token !== this.#playbackToken) return;
-      this.gameService.setDecoyTiles([decoyId]);
-      this.#soundService.playDecoyTone();
-      await this.#delay(timings.decoyLitMs);
-
-      if (token !== this.#playbackToken) return;
-      this.gameService.clearDecoyTiles();
-      await this.#delay(timings.decoyGapMs);
-    }
-
-    if (token !== this.#playbackToken) return;
-    await this.#delay(timings.retentionTailMs);
-    if (token !== this.#playbackToken) return;
-    this.gameService.completeRetentionPhase();
   }
 
   async handleRoundCleared(token: number): Promise<void> {

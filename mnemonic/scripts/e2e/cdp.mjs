@@ -250,6 +250,7 @@ export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = fals
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
     window.__recordedDecoys = [];
+    window.__recordedTimeline = [];
     window.__maxSimultaneousLit = 0;
     window.__seqObs?.disconnect();
     window.__seqObs = new MutationObserver(() => {
@@ -258,9 +259,21 @@ export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = fals
       if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
         window.__recordedSeq.push(lit[0]);
       }
+      if (lit.length === 1) {
+        const last = window.__recordedTimeline[window.__recordedTimeline.length - 1];
+        if (!last || last.kind !== 'target' || last.id !== lit[0]) {
+          window.__recordedTimeline.push({ kind: 'target', id: lit[0] });
+        }
+      }
       const decoys = [...document.querySelectorAll('button.tile.decoy')].map((b) => Number(b.dataset.tileId));
       if (decoys.length === 1 && window.__recordedDecoys[window.__recordedDecoys.length - 1] !== decoys[0]) {
         window.__recordedDecoys.push(decoys[0]);
+      }
+      if (decoys.length === 1) {
+        const last = window.__recordedTimeline[window.__recordedTimeline.length - 1];
+        if (!last || last.kind !== 'decoy' || last.id !== decoys[0]) {
+          window.__recordedTimeline.push({ kind: 'decoy', id: decoys[0] });
+        }
       }
     });
     window.__seqObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -281,6 +294,7 @@ export async function clearAndTrigger(cdp, triggerExpr) {
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
     window.__recordedDecoys = [];
+    window.__recordedTimeline = [];
     ${triggerExpr}
   })()`);
 }
@@ -289,6 +303,14 @@ export async function readRecordedDecoys(cdp) {
   return cdp.eval(`(() => {
     const captured = [...(window.__recordedDecoys || [])];
     window.__recordedDecoys = [];
+    return captured;
+  })()`);
+}
+
+export async function readRecordedTimeline(cdp) {
+  return cdp.eval(`(() => {
+    const captured = [...(window.__recordedTimeline || [])];
+    window.__recordedTimeline = [];
     return captured;
   })()`);
 }
