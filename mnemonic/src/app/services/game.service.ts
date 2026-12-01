@@ -23,6 +23,7 @@ import {
 import {Tile} from '../models/tile.model';
 import {createSeededRng} from '../utils/daily-rng';
 import {DailyChallengeService} from './daily-challenge.service';
+import {HapticsService} from './haptics.service';
 import {SoundService} from './sound.service';
 import {SpanTestService} from './span-test.service';
 import {StatsService} from './stats.service';
@@ -84,6 +85,7 @@ export function interleaveDecoys(
 export const SPEED_PRESET_STORAGE_KEY = 'mnemonic:speed-preset';
 export const DECOYS_STORAGE_KEY = 'mnemonic:decoys';
 export const DECOYS_SCORE_MULTIPLIER = 1.25;
+export const MAX_RECALL_MS_PER_TILE = 10_000;
 
 /**
  * Returns the number of decoy tiles to include per round for a level.
@@ -105,6 +107,7 @@ export function streakMultiplier(streak: number, maxMultiplier = 2): number {
 })
 export class GameService {
   readonly #dailyService = inject(DailyChallengeService);
+  readonly #hapticsService = inject(HapticsService);
   readonly #soundService = inject(SoundService);
   readonly #spanTestService = inject(SpanTestService);
   readonly #statsService = inject(StatsService);
@@ -204,6 +207,7 @@ export class GameService {
   lastRoundMultiplier = signal(1);
   lastRoundUsedDecoys = signal(false);
   lastRunWasNewBest = signal(false);
+  lastRunRecallMsPerTile = signal<number | null>(null);
   roundOutcomes = signal<readonly RoundOutcome[]>([]);
   currentMultiplier = computed(() =>
     streakMultiplier(this.streak(), this.modeConfig().maxStreakMultiplier)
@@ -220,6 +224,9 @@ export class GameService {
   #playbackSteps: PlaybackStep[] = [];
   #playerInput: number[] = [];
   #rng: () => number = Math.random;
+  #roundInputStartedAt: number | null = null;
+  #runClearedRecallMs = 0;
+  #runClearedTiles = 0;
 
   constructor() {
     this.initializeGrid();
@@ -371,6 +378,7 @@ export class GameService {
     this.lastRoundMultiplier.set(1);
     this.lastRoundUsedDecoys.set(false);
     this.lastRunWasNewBest.set(false);
+    this.lastRunRecallMsPerTile.set(null);
     this.roundOutcomes.set([]);
     this.practiceOutcome.set(null);
     this.practiceRoundCount.set(0);
@@ -383,6 +391,9 @@ export class GameService {
     this.#sequence = [];
     this.#decoys = [];
     this.#playbackSteps = [];
+    this.#roundInputStartedAt = null;
+    this.#runClearedRecallMs = 0;
+    this.#runClearedTiles = 0;
     this.initializeGrid();
   }
 
@@ -399,6 +410,10 @@ export class GameService {
     this.lastRoundMultiplier.set(1);
     this.lastRoundUsedDecoys.set(false);
     this.lastRunWasNewBest.set(false);
+    this.lastRunRecallMsPerTile.set(null);
+    this.#roundInputStartedAt = null;
+    this.#runClearedRecallMs = 0;
+    this.#runClearedTiles = 0;
     // Ensure tiles are reset visually (no selections, no final state colors)
     // but maintain the current grid size and level parameters.
     this.tiles.update(tiles => tiles.map(t => this.#createDefaultTile(t.id)));
@@ -412,6 +427,7 @@ export class GameService {
     this.#playerInput = [];
     this.selectedCount.set(0);
     this.isReplayingSequence.set(false);
+    this.#roundInputStartedAt = null;
     this.tiles.update(tiles => tiles.map(t => this.#createDefaultTile(t.id)));
     this.#generateSequence();
     // Logic to display a sequence will be handled by components observing state
@@ -427,6 +443,7 @@ export class GameService {
     this.usedReplay.set(true);
     this.isReplayingSequence.set(true);
     this.streak.set(0);
+    this.#roundInputStartedAt = null;
     this.clearLitTiles();
     this.clearDecoyTiles();
     this.gameState.set('sequence');
@@ -484,6 +501,7 @@ export class GameService {
       this.clearLitTiles();
       this.clearDecoyTiles();
       this.isReplayingSequence.set(false);
+      this.#roundInputStartedAt = Date.now();
       this.gameState.set('input');
     }
   }
@@ -554,14 +572,19 @@ export class GameService {
       if (this.#playerInput.length === expected.length) {
         this.gameState.set("checking");
         this.#finishRoundCleared(expected.length, 0, true);
+        return;
       }
+      this.#hapticsService.playTap();
       return;
     }
 
     // Check if player has made enough selections
     if (this.#playerInput.length === this.#sequence.length) {
       this.#checkRound();
+      return;
     }
+
+    this.#hapticsService.playTap();
   }
 
   #checkRound(): void {
@@ -610,6 +633,17 @@ export class GameService {
       return;
     }
 
+    if (this.#roundInputStartedAt !== null && this.#sequence.length > 0) {
+      const rawElapsed = Math.max(1, Date.now() - this.#roundInputStartedAt);
+      const cappedElapsed = Math.min(rawElapsed, this.#sequence.length * MAX_RECALL_MS_PER_TILE);
+      this.#runClearedRecallMs += cappedElapsed;
+      this.#runClearedTiles += this.#sequence.length;
+      this.lastRunRecallMsPerTile.set(
+        Math.max(1, Math.round(this.#runClearedRecallMs / this.#runClearedTiles))
+      );
+    }
+    this.#roundInputStartedAt = null;
+
     const { inSequencePoints, maxStreakMultiplier } = this.modeConfig();
     const nextStreak = isPerfect ? this.streak() + 1 : 0;
     const multiplier = isPerfect ? streakMultiplier(nextStreak, maxStreakMultiplier) : 1;
@@ -635,6 +669,7 @@ export class GameService {
       isPerfect ? 'perfect' : 'partial',
     ]);
     this.#soundService.playRoundCleared(nextStreak);
+    this.#hapticsService.playRoundCleared();
 
     if (this.isPractice()) {
       this.#applyReviewTiles();
@@ -652,6 +687,7 @@ export class GameService {
       return;
     }
 
+    this.#roundInputStartedAt = null;
     this.streak.set(0);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
@@ -664,6 +700,7 @@ export class GameService {
       this.lastRunWasNewBest.set(false);
       this.practiceOutcome.set('missed');
       this.#soundService.playGameOver();
+      this.#hapticsService.playError();
       this.gameState.set('practice-review');
       return;
     }
@@ -694,6 +731,7 @@ export class GameService {
           outOfSequenceTiles: this.correctlyClickedTilesNotInSequence(),
           usedReplay: this.usedReplay(),
           usedDecoys: this.runUsedDecoys(),
+          recallMsPerTile: this.lastRunRecallMsPerTile(),
         },
         this.mode()
       );
@@ -703,10 +741,12 @@ export class GameService {
     }
 
     this.#soundService.playGameOver();
+    this.#hapticsService.playError();
     this.gameState.set('over');
   }
 
   #handleSpanTestRoundOutcome(passed: boolean): void {
+    this.#roundInputStartedAt = null;
     const result = stepSpanTest(this.#spanTestProgress(), passed);
     this.lastSpanTestRound.set(result.recordedRound);
     this.spanTestStepHint.set(result.stepHint);
@@ -726,8 +766,10 @@ export class GameService {
       this.lastSpanTestWasNewBest.set(isNewBestSpan);
       if (passed) {
         this.#soundService.playRoundCleared(1);
+        this.#hapticsService.playRoundCleared();
       } else {
         this.#soundService.playGameOver();
+        this.#hapticsService.playError();
       }
       this.gameState.set('over');
       return;
@@ -737,9 +779,11 @@ export class GameService {
     this.#pendingSpanTestProgress.set(result.nextProgress);
     if (passed) {
       this.#soundService.playRoundCleared(1);
+      this.#hapticsService.playRoundCleared();
       this.gameState.set('round-cleared');
     } else {
       this.#soundService.playGameOver();
+      this.#hapticsService.playError();
       this.gameState.set('span-missed');
     }
   }

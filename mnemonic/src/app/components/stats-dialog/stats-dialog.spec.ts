@@ -11,6 +11,7 @@ import {
   STATS_STORAGE_KEY_V3,
   STATS_STORAGE_KEY_V4,
   STATS_STORAGE_KEY_V5,
+  STATS_STORAGE_KEY_V6,
   StatsService,
 } from '../../services/stats.service';
 import { StatsDialogComponent } from './stats-dialog';
@@ -32,6 +33,7 @@ describe("StatsDialogComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     dialogRefSpy = jasmine.createSpyObj("MatDialogRef", ["close"]);
@@ -68,6 +70,7 @@ describe("StatsDialogComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
   });
@@ -370,5 +373,31 @@ describe("StatsDialogComponent", () => {
     expect(cleanRow.querySelector(".replay-tag")).toBeNull();
     expect(cleanRow.querySelector(".decoys-tag")).toBeNull();
     expect(cleanRow.querySelector(".run-score .sr-only")).toBeNull();
+  });
+
+  it("renders ProgressChartComponent warm-up at 1 run and dual-axis SVG at 2+ timed runs", () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector("app-progress-chart .chart-figure")).toBeNull();
+
+    statsService.recordRun(
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false, recallMsPerTile: 650 },
+      "classic"
+    );
+    fixture.detectChanges();
+    expect(host.querySelector("app-progress-chart .chart-warmup")).not.toBeNull();
+    expect(host.querySelector("app-progress-chart svg")).toBeNull();
+
+    statsService.recordRun(
+      { score: 20, level: 3, maxSpan: 5, bestStreak: 2, inSequenceTiles: 9, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false, recallMsPerTile: 510 },
+      "classic"
+    );
+    fixture.detectChanges();
+    const chartSvg = host.querySelector("app-progress-chart svg.chart-svg");
+    expect(chartSvg).not.toBeNull();
+    expect(chartSvg?.getAttribute("aria-hidden")).toBe("true");
+    expect(chartSvg?.querySelector(".chart-span-line")).not.toBeNull();
+    expect(chartSvg?.querySelector(".chart-pace-line")).not.toBeNull();
+    expect(host.querySelector("app-progress-chart .chart-caption")?.textContent).toContain("5-run median span: 4");
+    expect(host.querySelector("app-progress-chart .chart-caption")?.textContent).toContain("recall pace: 580 ms/tile");
   });
 });

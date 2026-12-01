@@ -1,0 +1,65 @@
+@let p = plot();
+@if (p.runCount === 1) {
+  <figure class="chart-figure chart-warmup" [attr.aria-label]="figureAriaLabel()">
+    <div class="chart-header">
+      <span class="chart-title">Progress Trend</span>
+    </div>
+    <figcaption class="chart-caption">
+      <span>
+        Baseline span {{ formatSpan(p.latestMedianSpan) }}@if (p.latestMedianRecallMs !== null) { &middot; recall pace {{ p.latestMedianRecallMs }} ms/tile}.
+      </span>
+      <span>Finish 1 more ranked {{ modeLabel() }} run to plot 5-run rolling median trends.</span>
+    </figcaption>
+  </figure>
+} @else if (p.runCount >= 2) {
+  <figure class="chart-figure" [attr.aria-label]="figureAriaLabel()">
+    <div class="chart-header">
+      <span class="chart-title">Progress Trend</span>
+      <span class="chart-legend">
+        <span class="legend-item">
+          <span class="legend-swatch is-span" aria-hidden="true"></span>
+          Span
+        </span>
+        <span class="legend-item">
+          <span class="legend-swatch is-pace" aria-hidden="true"></span>
+          Pace (ms/tile)
+        </span>
+      </span>
+    </div>
+
+    <svg
+      class="chart-svg"
+      viewBox="0 0 320 116"
+      aria-hidden="true"
+      focusable="false">
+      <path class="chart-grid" [attr.d]="p.gridPath" />
+      @if (p.spanLinePath; as spanPath) {
+        <path class="chart-span-line" [attr.d]="spanPath" />
+      }
+      @if (p.paceLinePath; as pacePath) {
+        <path class="chart-pace-line" [attr.d]="pacePath" />
+      }
+      @for (tick of p.spanYTicks; track tick.pos) {
+        <text class="chart-axis-text chart-axis-span" x="20" [attr.y]="tick.pos + 3" text-anchor="end">{{ tick.label }}</text>
+      }
+      @for (tick of p.paceYTicks; track tick.pos) {
+        <text class="chart-axis-text chart-axis-pace" x="284" [attr.y]="tick.pos + 3" text-anchor="start">{{ tick.label }}</text>
+      }
+      @for (lbl of p.xLabels; track lbl.label) {
+        <text class="chart-axis-text" [attr.x]="lbl.pos" y="108" text-anchor="middle">{{ lbl.label }}</text>
+      }
+      @for (pt of p.points; track pt.runNumber) {
+        <circle class="chart-span-point" [attr.cx]="pt.x" [attr.cy]="pt.spanY" r="3" />
+        @if (pt.paceY !== null) {
+          <circle class="chart-pace-point" [attr.cx]="pt.x" [attr.cy]="pt.paceY" r="3.2" />
+        }
+      }
+    </svg>
+
+    <figcaption class="chart-caption">
+      <span>
+        5-run median span: {{ formatSpan(p.latestMedianSpan) }}@if (p.timedRunCount >= 2 && p.latestMedianRecallMs !== null) { &middot; recall pace: {{ p.latestMedianRecallMs }} ms/tile}@else if (p.timedRunCount === 1 && p.latestMedianRecallMs !== null) { &middot; baseline pace: {{ p.latestMedianRecallMs }} ms/tile (1 more timed run to plot pace)}@else { &middot; play 2 timed runs to plot recall pace}
+      </span>
+    </figcaption>
+  </figure>
+}

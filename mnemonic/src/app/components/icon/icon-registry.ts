@@ -84,6 +84,17 @@ export const ICON_PATHS = {
   activity: ['M3 12h4l3-7l4 14l3-7h4'],
   help: ['M12 22a10 10 0 1 0 0-20a10 10 0 1 0 0 20', 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
   zap: ['M13 2L3 14h9l-1 8l10-12h-9l1-8Z'],
+  'vibrate-on': [
+    'M9 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+    'M5 8.5v7',
+    'M2.5 10.5v3',
+    'M19 8.5v7',
+    'M21.5 10.5v3',
+  ],
+  'vibrate-off': [
+    'M9 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+    'M3 3l18 18',
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof ICON_PATHS;

@@ -388,7 +388,7 @@ export async function verifyDecoys(cdp, screenshotsDir) {
   );
   assert.equal(bonusDetail, '+8 pts (+25% decoys)');
 
-  // 4. Wait for Level 2 interleaved sequence -> input, then intentionally miss to verify Game Over + Stats v5 D tag
+  // 4. Wait for Level 2 interleaved sequence -> input, then intentionally miss to verify Game Over + Stats v6 D tag
   await waitForMessage(cdp, 'Memorize targets, ignore decoys...');
   const seq2 = await waitAndReadSequence(cdp, 4, { label: 'Decoys Level 2' });
   const decoys2 = await readRecordedDecoys(cdp);
@@ -423,10 +423,10 @@ export async function verifyDecoys(cdp, screenshotsDir) {
   );
   await sleep(250);
 
-  const storedV5 = await cdp.eval(`JSON.parse(localStorage.getItem('mnemonic:stats:v5') || '{}')`);
-  assert.equal(storedV5.version, 5);
-  assert.equal(storedV5.byMode?.classic?.recentRuns?.[0]?.usedDecoys, true);
-  assert.equal(storedV5.byMode?.classic?.recentRuns?.[0]?.usedReplay, true);
+  const storedV6 = await cdp.eval(`JSON.parse(localStorage.getItem('mnemonic:stats:v6') || '{}')`);
+  assert.equal(storedV6.version, 6);
+  assert.equal(storedV6.byMode?.classic?.recentRuns?.[0]?.usedDecoys, true);
+  assert.equal(storedV6.byMode?.classic?.recentRuns?.[0]?.usedReplay, true);
 
   await cdp.eval(`document.querySelector('#stats-button')?.click()`);
   await sleep(250);

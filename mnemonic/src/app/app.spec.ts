@@ -4,10 +4,13 @@ import { SwUpdate, UnrecoverableStateEvent, VersionEvent } from '@angular/servic
 import { Subject } from 'rxjs';
 import { App } from './app';
 import { GameService } from './services/game.service';
+import { HAPTICS_STORAGE_KEY } from './services/haptics.service';
 import { PWA_RELOAD_PAGE } from './services/pwa-update.service';
 
 describe('App', () => {
   let createdThemeMeta: HTMLMetaElement | null = null;
+  let originalVibrateDescriptor: PropertyDescriptor | undefined;
+  let vibrateSpy: jasmine.Spy<(pattern: VibratePattern) => boolean>;
   let versionUpdates$: Subject<VersionEvent>;
   let unrecoverable$: Subject<UnrecoverableStateEvent>;
   let mockSwUpdate: {
@@ -20,6 +23,14 @@ describe('App', () => {
   let reloadSpy: jasmine.Spy<() => void>;
 
   beforeEach(async () => {
+    originalVibrateDescriptor = Object.getOwnPropertyDescriptor(navigator, 'vibrate');
+    vibrateSpy = jasmine.createSpy('vibrate').and.returnValue(true);
+    Object.defineProperty(navigator, 'vibrate', {
+      value: vibrateSpy,
+      configurable: true,
+    });
+    localStorage.removeItem(HAPTICS_STORAGE_KEY);
+
     versionUpdates$ = new Subject<VersionEvent>();
     unrecoverable$ = new Subject<UnrecoverableStateEvent>();
     mockSwUpdate = {
@@ -42,12 +53,18 @@ describe('App', () => {
   });
 
   afterEach(() => {
+    if (originalVibrateDescriptor) {
+      Object.defineProperty(navigator, 'vibrate', originalVibrateDescriptor);
+    } else {
+      delete (navigator as unknown as Record<string, unknown>)['vibrate'];
+    }
     if (createdThemeMeta) {
       createdThemeMeta.remove();
       createdThemeMeta = null;
     }
     document.documentElement.classList.remove('light', 'dark');
     localStorage.removeItem('theme');
+    localStorage.removeItem(HAPTICS_STORAGE_KEY);
   });
 
   it('should create the app', () => {
@@ -137,6 +154,46 @@ describe('App', () => {
     expect(host.querySelector('#mute-toggle-button app-icon')?.getAttribute('data-icon')).toBe('volume-off');
     expect(host.querySelector('#theme-toggle-button app-icon')?.getAttribute('data-icon')).toBe('sun');
     localStorage.removeItem('mnemonic:muted');
+  });
+
+  it('shows haptics toggle when supported, swaps icons, and hides it when navigator.vibrate is absent', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const hapticsBtn = host.querySelector('#haptics-toggle-button') as HTMLButtonElement | null;
+
+    expect(hapticsBtn).not.toBeNull();
+    expect(hapticsBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(hapticsBtn?.querySelector('app-icon')?.getAttribute('data-icon')).toBe('vibrate-on');
+
+    hapticsBtn?.click();
+    fixture.detectChanges();
+    expect(hapticsBtn?.getAttribute('aria-pressed')).toBe('false');
+    expect(hapticsBtn?.querySelector('app-icon')?.getAttribute('data-icon')).toBe('vibrate-off');
+    expect(localStorage.getItem(HAPTICS_STORAGE_KEY)).toBe('false');
+
+    hapticsBtn?.click();
+    fixture.detectChanges();
+    expect(hapticsBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(hapticsBtn?.querySelector('app-icon')?.getAttribute('data-icon')).toBe('vibrate-on');
+    expect(vibrateSpy).toHaveBeenCalledWith(12);
+
+    TestBed.resetTestingModule();
+    Object.defineProperty(navigator, 'vibrate', {
+      value: undefined,
+      configurable: true,
+    });
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: SwUpdate, useValue: mockSwUpdate },
+        { provide: PWA_RELOAD_PAGE, useValue: reloadSpy },
+      ],
+    });
+    const unsupportedFixture = TestBed.createComponent(App);
+    unsupportedFixture.detectChanges();
+    expect((unsupportedFixture.nativeElement as HTMLElement).querySelector('#haptics-toggle-button')).toBeNull();
   });
 
   it('hides the PWA update banner by default and gates it to idle and over states', () => {

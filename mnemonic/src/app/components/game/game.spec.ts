@@ -23,6 +23,7 @@ import {
   STATS_STORAGE_KEY_V3,
   STATS_STORAGE_KEY_V4,
   STATS_STORAGE_KEY_V5,
+  STATS_STORAGE_KEY_V6,
 } from '../../services/stats.service';
 
 describe("GameComponent", () => {
@@ -39,6 +40,7 @@ describe("GameComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
@@ -71,6 +73,7 @@ describe("GameComponent", () => {
     localStorage.removeItem(STATS_STORAGE_KEY_V3);
     localStorage.removeItem(STATS_STORAGE_KEY_V4);
     localStorage.removeItem(STATS_STORAGE_KEY_V5);
+    localStorage.removeItem(STATS_STORAGE_KEY_V6);
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
