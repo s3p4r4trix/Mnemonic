@@ -40,6 +40,35 @@
       </button>
     </div>
   </header>
+  @if (showUpdateBanner()) {
+    <div class="pwa-update-wrap">
+      <div
+        id="pwa-update-banner"
+        class="pwa-update-banner"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true">
+        <span class="pwa-update-text">{{ updateBannerMessage() }}</span>
+        <div class="pwa-update-actions">
+          <button
+            matButton="tonal"
+            id="pwa-update-apply-button"
+            type="button"
+            (click)="applyPwaUpdate()">
+            <app-icon matButtonIcon name="retry" aria-hidden="true" />
+            Reload
+          </button>
+          <button
+            matButton
+            id="pwa-update-dismiss-button"
+            type="button"
+            (click)="dismissPwaUpdate()">
+            Later
+          </button>
+        </div>
+      </div>
+    </div>
+  }
   <main>
     <app-game></app-game>
   </main>

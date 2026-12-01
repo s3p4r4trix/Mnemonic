@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -13,6 +13,7 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,16 +44,44 @@ export function findChromeBinary() {
   return candidates[0];
 }
 
-export function startStaticServer(rootDir) {
+export function startStaticServer(rootDir, options = {}) {
+  const { mountPath = '/', getOverride = null } = options;
+  const normalizedMount = mountPath === '/' ? '/' : `/${mountPath.replace(/^\/+|\/+$/g, '')}/`;
   if (!existsSync(join(rootDir, 'index.html'))) {
     throw new Error(`Built app not found at ${rootDir}. Run "npm run build" first or pass --url.`);
   }
   return new Promise((resolveServer, reject) => {
     const server = createServer((req, res) => {
       const cleanPath = (req.url || '/').split('?')[0];
-      const relPath = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '');
-      const fullPath = resolve(rootDir, relPath);
-      if (!fullPath.startsWith(rootDir) || !existsSync(fullPath)) {
+      let relPath;
+      if (normalizedMount !== '/') {
+        if (!cleanPath.startsWith(normalizedMount)) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
+        }
+        const subPath = cleanPath.slice(normalizedMount.length);
+        relPath = subPath === '' ? 'index.html' : subPath;
+      } else {
+        relPath = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '');
+      }
+
+      if (getOverride) {
+        const override = getOverride(relPath, req);
+        if (override) {
+          res.writeHead(override.status ?? 200, {
+            'Content-Type': override.contentType,
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+          });
+          res.end(override.body);
+          return;
+        }
+      }
+
+      const resolvedRoot = resolve(rootDir);
+      const rootPrefix = resolvedRoot.endsWith(sep) ? resolvedRoot : `${resolvedRoot}${sep}`;
+      const fullPath = resolve(resolvedRoot, relPath);
+      if (!fullPath.startsWith(rootPrefix) || !existsSync(fullPath) || !statSync(fullPath).isFile()) {
         res.writeHead(404);
         res.end('Not found');
         return;
@@ -64,7 +93,7 @@ export function startStaticServer(rootDir) {
     server.on('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
-      resolveServer({ server, url: `http://127.0.0.1:${addr.port}/` });
+      resolveServer({ server, url: `http://127.0.0.1:${addr.port}${normalizedMount}` });
     });
   });
 }

@@ -11,6 +11,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyModeBriefingsAndGuide } from './e2e/briefings.mjs';
@@ -34,6 +35,7 @@ import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
 import { verifyDecoysRetention } from './e2e/decoys.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
 import { verifyPracticeSandbox } from './e2e/practice.mjs';
+import { verifyPwaSubpathOfflineAndUpdates } from './e2e/pwa.mjs';
 import { verifyReplayLifeline } from './e2e/replay.mjs';
 import { verifySpanTest } from './e2e/span-test.mjs';
 import {
@@ -369,6 +371,12 @@ async function main() {
     const spanTest = await verifySpanTest(cdp, screenshotsDir);
     const replay = await verifyReplayLifeline(cdp, screenshotsDir);
     const decoys = await verifyDecoysRetention(cdp, screenshotsDir);
+    if (!providedUrl) {
+      assert.equal(existsSync(resolve(DOCS_DIR, 'ngsw.json')), true, 'Built docs/ missing ngsw.json');
+    }
+    const pwa = existsSync(resolve(DOCS_DIR, 'ngsw.json'))
+      ? await verifyPwaSubpathOfflineAndUpdates(DOCS_DIR, screenshotsDir)
+      : null;
 
     assert.deepEqual(cdp.consoleErrors, [], `Unexpected console errors: ${cdp.consoleErrors.join('; ')}`);
 
@@ -415,6 +423,7 @@ async function main() {
               replay,
               decoys,
             },
+            pwa,
             inlineIconCountAfterReload: reloadIconCheck,
             review,
             consoleErrors: 0,
