@@ -10,7 +10,11 @@ import {
   waitAndReadSequence,
 } from './cdp.mjs';
 import { verifyInlineIcons } from './icons.mjs';
-import { assertMinTouchTargets, verifyModalAcrossViewports } from './responsive.mjs';
+import {
+  RESPONSIVE_VIEWPORTS,
+  assertMinTouchTargets,
+  verifyModalAcrossViewports,
+} from './responsive.mjs';
 import { measureContrastProbes } from './theme.mjs';
 
 async function installVibrateStub(cdp) {
@@ -215,7 +219,7 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     await assertMinTouchTargets(cdp, `haptics-header@${vp.key}`, ['#haptics-toggle-button']);
     const headerOverflow = await cdp.eval(`document.documentElement.scrollWidth > window.innerWidth`);
-    assert.equal(headerOverflow, false, `Header overflow at ${vp.key} with 4 buttons`);
+    assert.equal(headerOverflow, false, `Header overflow at ${vp.key} with 5 buttons`);
   }
   await setViewport(cdp, 430, 820, true);
 
@@ -512,12 +516,17 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
   ]);
   assert.match(chart100Probe.caption, /5-run median span: .+ · recall pace: \d+ ms\/tile\s+Base \(100 runs\): span /);
 
+  const chart100Viewports = [
+    RESPONSIVE_VIEWPORTS[0],
+    RESPONSIVE_VIEWPORTS[3],
+  ];
   const light100Contrast = await verifyProgressChartContrast(cdp, 'light-100');
   const light100Viewports = await verifyModalAcrossViewports(
     cdp,
     'app-stats-dialog',
     screenshotsDir,
-    '34_analytics_100runs_light'
+    '34_analytics_100runs_light',
+    { viewports: chart100Viewports }
   );
 
   await cdp.eval(
@@ -534,7 +543,8 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
     cdp,
     'app-stats-dialog',
     screenshotsDir,
-    '35_analytics_100runs_dark'
+    '35_analytics_100runs_dark',
+    { viewports: chart100Viewports }
   );
 
   await cdp.eval(

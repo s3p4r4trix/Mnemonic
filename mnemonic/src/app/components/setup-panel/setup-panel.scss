@@ -19,7 +19,6 @@
 .practice-toggle,
 .decoys-toggle,
 .span-test-trigger,
-.rules-guide-trigger,
 .mode-pill,
 .stepper-meta {
   color: var(--mat-sys-on-surface-variant);
@@ -67,7 +66,6 @@
 .practice-toggle,
 .decoys-toggle,
 .span-test-trigger,
-.rules-guide-trigger,
 .mode-pill,
 .stepper-btn {
   position: relative;
@@ -95,8 +93,7 @@
 
 .practice-toggle,
 .decoys-toggle,
-.span-test-trigger,
-.rules-guide-trigger {
+.span-test-trigger {
   gap: 6px;
   border: 1px solid var(--mat-sys-outline);
   border-radius: 999px;
@@ -151,15 +148,6 @@
   background: var(--mat-sys-outline);
   transform: translateX(0);
   transition: transform var(--motion-dur-quick) var(--motion-ease-out), background-color var(--motion-dur-quick) var(--motion-ease-out);
-}
-
-.rules-guide-trigger {
-  width: 44px;
-  padding: 0;
-
-  app-icon {
-    --icon-size: 18px;
-  }
 }
 
 .mode-pill {

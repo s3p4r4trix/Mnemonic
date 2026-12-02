@@ -95,6 +95,7 @@ export const ICON_PATHS = {
     'M9 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
     'M3 3l18 18',
   ],
+  download: ['M12 3v12', 'M7 10l5 5l5-5', 'M5 21h14'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof ICON_PATHS;

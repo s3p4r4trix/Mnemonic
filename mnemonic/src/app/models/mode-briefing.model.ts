@@ -1,6 +1,7 @@
 import { GameMode } from './game-mode.model';
 
 export type BriefingTopicId = GameMode | 'practice' | 'daily' | 'span-test';
+export type GuideTopicId = BriefingTopicId | 'install';
 
 export const BRIEFING_TOPIC_IDS: readonly BriefingTopicId[] = [
   'classic',
@@ -12,10 +13,15 @@ export const BRIEFING_TOPIC_IDS: readonly BriefingTopicId[] = [
   'span-test',
 ];
 
+export const GUIDE_TOPIC_IDS: readonly GuideTopicId[] = [
+  ...BRIEFING_TOPIC_IDS,
+  'install',
+];
+
 export const MODE_BRIEFINGS_STORAGE_KEY = 'mnemonic:briefings:v1';
 
 export interface ModeBriefing {
-  readonly id: BriefingTopicId;
+  readonly id: GuideTopicId;
   readonly shortLabel: string;
   readonly title: string;
   readonly badge: string;
@@ -137,6 +143,32 @@ export const MODE_BRIEFINGS: Record<BriefingTopicId, ModeBriefing> = {
 
 export const MODE_BRIEFING_LIST: readonly ModeBriefing[] = BRIEFING_TOPIC_IDS.map(
   id => MODE_BRIEFINGS[id]
+);
+
+export const INSTALL_GUIDE_TOPIC: ModeBriefing = {
+  id: 'install',
+  shortLabel: 'Install',
+  title: 'Install on Phone',
+  badge: 'Offline App · Home Screen',
+  summary:
+    'Add Mnemonic Trainer to your home screen to launch full-screen and play cached rounds offline.',
+  rules: [
+    'iPhone or iPad (Safari): tap Share in the browser bar, then choose Add to Home Screen.',
+    'Android (Chrome or Edge): tap the browser menu, then choose Install app or Add to Home screen.',
+    'Android (Firefox): tap the browser menu, then choose Install.',
+    'App updates cache quietly in the background and prompt you to reload only between rounds.',
+  ],
+  scoringNote:
+    'Your stats, daily streaks, and Span Test history stay in local browser storage on that device.',
+};
+
+export const GUIDE_BRIEFINGS: Record<GuideTopicId, ModeBriefing> = {
+  ...MODE_BRIEFINGS,
+  install: INSTALL_GUIDE_TOPIC,
+};
+
+export const GUIDE_BRIEFING_LIST: readonly ModeBriefing[] = GUIDE_TOPIC_IDS.map(
+  id => GUIDE_BRIEFINGS[id]
 );
 
 /**

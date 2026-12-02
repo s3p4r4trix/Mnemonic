@@ -2,38 +2,77 @@
 
 Mnemonic is an Angular 22 sequence memory game. The board flashes a sequence of tiles on a square grid, and you click the same tiles back.
 
-## Game rules
+## How to play
 
-Each round plays the target sequence using the active mode and speed preset, then prompts you to repeat it:
+Each round plays a target sequence using your active mode and speed preset, then prompts you to repeat it.
 
-1. In sequential modes, each tile lights up one by one, followed by all target tiles lighting up together. In Spatial Flash, all target tiles light up together without the one-by-one step.
-2. In `Normal` speed, each tile lights up for 700 ms with a 300 ms pause between tiles, and all tiles light up together for 1000 ms. `Relaxed` (950 ms, 400 ms, 1300 ms) and `Speed` (450 ms, 180 ms, 650 ms) adjust those durations, and each speed preset pill shows the active mode's flash hint (`950 ms`, `700 ms`, or `450 ms` per tile in sequential modes; `1300 ms`, `1000 ms`, or `650 ms` full flash in Spatial Flash).
+1. In sequential modes, each tile lights up one by one, then all target tiles light up together (omitted when **Decoys** are active). In **Spatial Flash**, all target tiles light up together without the one-by-one step.
+2. Select the target tiles according to the active mode's ordering rule.
+3. Level 1 starts on a `3x3` grid with `3` tiles. Clearing a round increases the level by `1` and adds `1` tile. When sequence length exceeds half of the tiles on the grid, the grid size increases by `1`.
+4. Picking a tile outside the sequence ends the round once your selection count reaches the sequence length, or immediately in **Strict Order**. After **Game Over**, start a new game at level 1 or retry the failed level unranked with a new sequence.
+5. Review boards layer always-on colorblind-safe CSS patterns behind sequence numbers and badges, strengthened automatically under `prefers-contrast: more`. Hits show dots, missed targets show `45deg` diagonal stripes, and wrong taps show a crosshatch.
 
-After playback finishes, select the tiles that lit up:
+### Speed presets
 
-- **Game modes.** **Classic** awards 2 points per in-order tile and 1 point per out-of-order tile. **Reverse Recall** scores the sequence in reverse order, awarding 3 points per exact-reverse tile and 1 point per out-of-order tile. **Strict Order** requires exact forward order at 2 points per tile, ends the run on the first wrong tap, and builds streaks up to `2.5x`. **Spatial Flash** scores 1 point per target tile in any order.
-- **Starting state, streaks, and 1x Replay.** Level 1 starts on a 3x3 grid with 3 tiles in the sequence. Consecutive cleared rounds build a streak multiplier up to `2x` (`2.5x` in **Strict Order**). Ranked runs include a one-time **Replay (1)** lifeline (button or `R` shortcut) usable during input before your first tap; triggering it resets your active streak to `0` and replays the exact sequence (including decoys when active), switching to **Replay Used** for the rest of the run (reported in Game Over and as an `R` tag in **Stats** under `mnemonic:stats:v6`). Excluded from **Daily Challenge**, **Practice**, **Span Test**, and unranked **Retry Level**.
-- **Interleaved Decoys.** Turn on **Decoys** in setup to mix non-target amber dashed decoy flashes (`zap` icon + `185 Hz` tone) to ignore across all four ranked modes and **Practice** (excluded from **Daily Challenge** and **Span Test**). Sequential modes insert `1` (Levels `1`–`2`), `2` (Levels `3`–`5`), or `3` (Level `6+`) decoys inside distinct interior gaps at your speed preset's step tempo without a final full-pattern flash, while **Spatial Flash** shows targets and decoys together during the flash burst. Ranked Decoys runs earn `+25%` round points, report `Decoys: On (+25%)` in Game Over, and tag runs with `D` in **Stats** under `mnemonic:stats:v6`.
-- **Haptics and cognitive analytics.** On devices supporting `navigator.vibrate()`, a header haptics toggle (`mnemonic:haptics`, defaulting on and suppressed under `prefers-reduced-motion: reduce`) vibrates on non-terminal taps (`12 ms`), cleared rounds (`[18, 35, 24]`), and misses (`[35, 45, 55]`), independently of sound mute. Cleared rounds track input recall pace (`ms/tile`, excluding playback and 1x Replay playback, capped at `10 s/tile`), shown in **Game Over** and plotted per ranked mode in **Stats** as a 5-run rolling median span and recall pace trend across up to `100` recent runs with a full-history `Base (N runs)` comparison (with automatic migration from `mnemonic:stats:v5` to `mnemonic:stats:v6`).
-- **Level progression.** Clearing a round increases the level by 1 and adds 1 tile to the sequence. When the sequence length exceeds half of the tiles on the grid, the grid size increases by 1.
-- **Game over.** Picking a tile outside the sequence ends the round once your selection count reaches the sequence length, or immediately in Strict Order. You can start a new game at level 1 or retry the failed level unranked with a new sequence. Review boards layer always-on colorblind-safe CSS patterns behind sequence numbers and badges, strengthened automatically under `prefers-contrast: more`. Hits show dots, missed targets show `45deg` diagonal stripes, and wrong taps show a crosshatch.
+Each speed pill displays the active mode's flash hint in parentheses.
+
+| Preset | Step lit | Step gap | Full flash | Sequential hint | Spatial Flash hint |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Relaxed` | `950 ms` | `400 ms` | `1300 ms` | `950 ms` | `1300 ms` |
+| `Normal` | `700 ms` | `300 ms` | `1000 ms` | `700 ms` | `1000 ms` |
+| `Speed` | `450 ms` | `180 ms` | `650 ms` | `450 ms` | `650 ms` |
+
+## Modes and modifiers
+
+### Ranked modes
+
+All four ranked modes support consecutive-clear streaks, **1x Replay**, and **Interleaved Decoys**.
+
+| Mode | Recall rule | Scoring | Miss ends round | Max streak |
+| :--- | :--- | :--- | :--- | :--- |
+| **Classic** | Forward sequence | `2` pts in order, `1` pt out of order | After full selection count | `2x` |
+| **Reverse Recall** | Reverse sequence | `3` pts exact reverse, `1` pt out of order | After full selection count | `2x` |
+| **Strict Order** | Exact forward order | `2` pts per tile | Immediately on first wrong tap | `2.5x` |
+| **Spatial Flash** | Simultaneous burst | `1` pt per target tile in any order | After full selection count | `2x` |
+
+### Run modifiers
+
+- **Consecutive streaks.** Clearing rounds in a row builds a score multiplier up to `2x` (`2.5x` in **Strict Order**).
+- **1x Replay.** Ranked runs include a one-time **Replay (1)** lifeline (button or `R` shortcut) usable during input before your first tap. Triggering it resets your active streak to `0`, replays the exact sequence (including decoys when active), and switches to **Replay Used** for the rest of the run (reported in **Game Over** and as an `R` tag in **Stats** under `mnemonic:stats:v6`). Excluded from **Daily Challenge**, **Practice**, **Span Test**, and unranked **Retry Level**.
+- **Interleaved Decoys.** Turn on **Decoys** in setup to mix non-target amber dashed decoy flashes (`zap` icon and `185 Hz` tone) to ignore across all four ranked modes and **Practice** (excluded from **Daily Challenge** and **Span Test**). Sequential modes insert `1` (Levels `1` to `2`), `2` (Levels `3` to `5`), or `3` (Level `6+`) decoys inside distinct interior gaps at your speed preset's step tempo without a final full-pattern flash, while **Spatial Flash** shows targets and decoys together during the flash burst. Ranked Decoys runs earn `+25%` round points, report `Decoys: On (+25%)` in **Game Over**, and tag runs with `D` in **Stats** under `mnemonic:stats:v6`.
+
+### Standalone modes
+
+- **Daily Challenge.** Plays a deterministic **Classic** run at `Normal` speed seeded by the local `YYYY-MM-DD` date. Your first completed attempt locks the day's official score and updates your daily streak and 12-week tap-inspectable heatmap in **Stats**, while later attempts play unranked with a shareable official summary card.
 - **Practice sandbox.** Turn on **Practice** in setup to drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any game mode and speed preset. Each cleared or missed round pauses on the review board so you can repeat with **Practice Same Level** or return to setup with **Change Level / Mode**. Practice runs are unranked, never update **Stats** or **Daily Challenge**, and save your chosen Practice level in `localStorage`.
-- **Mode briefings and rules guide.** First-time runs for each ranked mode, **Practice**, **Daily Challenge**, and **Span Test** open a briefing dialog explaining sequence rules and scoring with a `Don't show this briefing again` preference saved in `localStorage`. Click the `?` button in setup anytime to browse rules for all modes or re-enable dismissed briefings.
-- **Adaptive span test.** Click **Span Test** in setup to run a 10-round diagnostic on a fixed `4x4` grid starting at span `4`. Playback uses Normal sequential timing (`700 ms` lit, `300 ms` gap) without the final simultaneous flash, requires exact forward order, and ends each round on the first wrong tap. Rounds step 1-up until the first miss, then follow 2-up/1-down across spans `2`–`12`. Rounds `1`–`9` pause on a between-round dialog (`Start Round N` or `End Test`) after a `450 ms` review beat so you can reset before the next sequence. Round 10 opens a results dialog plotting the staircase trace and an optional age-bracketed Corsi reference curve (educational benchmark, not a clinical score). Span Test results persist in `localStorage` under **Stats > Span**, isolated from ranked stats and **Daily Challenge**.
-- **Daily Challenge.** Plays a deterministic Classic run at Normal speed seeded by the local `YYYY-MM-DD` date. Your first completed attempt locks the day's official score and updates your daily streak and 12-week tap-inspectable heatmap in **Stats**, while later attempts play unranked with a shareable official summary card.
-- **Install and offline play (PWA).** Mnemonic ships a relative-path web manifest (`manifest.webmanifest`) and `@angular/service-worker` configuration (`ngsw-config.json`) so you can install it to your home screen and play cached rounds offline, including under GitHub Pages subpath hosting. When a newer production build finishes caching, an update banner appears only while idle or on Game Over so active rounds are never interrupted. `mnemonic/src/index.html` also declares canonical, Open Graph, and Twitter Card metadata backed by a `1200x630` preview image (`public/og-preview.png`) excluded from `ngsw-config.json` prefetching.
+- **Adaptive span test.** Click **Span Test** in setup to run a 10-round diagnostic on a fixed `4x4` grid starting at span `4`. Playback uses `Normal` sequential timing (`700 ms` lit, `300 ms` gap) without the final simultaneous flash, requires exact forward order, and ends each round on the first wrong tap. Rounds step 1-up until the first miss, then follow 2-up/1-down across spans `2` to `12`. Rounds `1` to `9` pause on a between-round dialog (**Start Round N** or **End Test**) after a `450 ms` review beat so you can reset before the next sequence. Round `10` opens a results dialog plotting the staircase trace and an optional age-bracketed Corsi reference curve (educational benchmark, not a clinical score). Span Test results persist in `localStorage` under **Stats > Span**, isolated from ranked stats and **Daily Challenge**.
+
+## App features
+
+### Cognitive stats and analytics
+
+Cleared rounds track input recall pace (`ms/tile`, excluding playback and 1x Replay playback, capped at `10 s/tile`), shown in **Game Over** and plotted per ranked mode in **Stats** as a 5-run rolling median span and recall pace trend across up to `100` recent runs with a full-history `Base (N runs)` comparison (with automatic migration from `mnemonic:stats:v5` to `mnemonic:stats:v6`).
+
+### Audio, haptics, and briefings
+
+- **Web Audio and haptics.** Pentatonic Web Audio tones include a header mute toggle. On devices supporting `navigator.vibrate()`, a header haptics toggle (`mnemonic:haptics`, defaulting on and suppressed under `prefers-reduced-motion: reduce`) vibrates on non-terminal taps (`12 ms`), cleared rounds (`[18, 35, 24]`), and misses (`[35, 45, 55]`), independently of sound mute.
+- **Mode briefings and rules guide.** First-time runs for each ranked mode, **Practice**, **Daily Challenge**, and **Span Test** open a briefing dialog explaining sequence rules and scoring with a `Don't show this briefing again` preference saved in `localStorage`. Click the `?` button in the header anytime to browse rules for all modes or re-enable dismissed briefings.
+
+### Install and offline play
+
+Mnemonic ships a relative-path web manifest (`manifest.webmanifest`) and `@angular/service-worker` configuration (`ngsw-config.json`) so you can install it to your home screen and play cached rounds offline, including under GitHub Pages subpath hosting. While idle or on **Game Over** outside standalone display mode, a dismissible install banner (`mnemonic:install-dismissed`) triggers the native install prompt when supported or opens the **Install** tab in the `?` rules guide with iOS Safari and Android steps. When a newer production build finishes caching, an update banner takes priority in the same slot so active rounds are never interrupted. `mnemonic/src/index.html` also declares canonical, Open Graph, and Twitter Card metadata backed by a `1200x630` preview image (`public/og-preview.png`) excluded from `ngsw-config.json` prefetching.
 
 ## Repository layout
 
 - `mnemonic/` holds the Angular application, unit tests, and live-browser E2E scripts.
-  - `src/app/services/` holds `GameService` (signals and round state), `DailyChallengeService` (daily challenge history and streaks), `HapticsService` (`navigator.vibrate()` tap and outcome patterns), `ModeBriefingService` (dismissed first-run briefings), `PwaUpdateService` (service worker update checks and deferred banner state), `SoundService` (Web Audio pentatonic tones), `SpanTestService` (diagnostic span history and age bracket preference), and `StatsService` (`mnemonic:stats:v6` `localStorage` history per ranked mode, auto-migrated from `v5`).
-  - `src/app/models/` defines `DailyRunResult`, `GameMode`, `LevelConfig`, `ModeBriefing`, `RunKind`, `SpanTestRecord`, `SpeedPreset`, `Tile`, and stats types.
-  - `src/app/utils/` holds `cognitive-analytics.ts` (rolling median span and recall pace computations) and `daily-rng.ts` (seeded PRNG, daily streak calculation, heatmap grid builder, and share text formatting).
-  - `src/app/directives/` holds `StatTickDirective` for DOM-preserving HUD counter tick animations.
-  - `src/app/components/` holds `GameComponent`, `SetupPanelComponent`, `GridComponent`, `TileComponent`, `IconComponent`, `ProgressChartComponent`, `GameOverDialogComponent`, `ModeBriefingDialogComponent`, `SpanRoundDialogComponent`, `SpanTestDialogComponent`, and `StatsDialogComponent`.
+  - `src/app/services/` holds signal-backed state and side-effect services for gameplay, daily challenges, ranked stats (`mnemonic:stats:v6`), diagnostic span tests, mode briefings, Web Audio, haptics, and PWA updates.
+  - `src/app/models/` defines game modes, run kinds, level configurations, mode briefings, span test records, tiles, and stats types.
+  - `src/app/utils/` holds cognitive analytics calculations (rolling median span and recall pace) and daily challenge helpers (seeded PRNG, streaks, heatmap grid builder, and share text).
+  - `src/app/directives/` holds the DOM-preserving HUD counter tick directive.
+  - `src/app/components/` holds the game shell, setup panel, tile grid, inline SVG icon wrapper, trend chart, and modal dialogs.
   - `ngsw-config.json`, `public/manifest.webmanifest`, `public/og-preview.png`, and `public/icons/` define offline asset caching, relative subpath PWA metadata, social link preview art, and Ink & Iris launcher icons.
-  - `scripts/guardrails-check.mjs` runs fast static checks for CSS tokens, `documentElement` theme scoping, `@for` array literals, single-quoted TypeScript imports, relative PWA subpath links, and web launch metadata.
-  - `scripts/e2e-check.mjs` and `scripts/e2e/` (`a11y-metadata.mjs`, `analytics-haptics.mjs`, `briefings.mjs`, `cdp.mjs`, `daily.mjs`, `decoys.mjs`, `icons.mjs`, `practice.mjs`, `pwa.mjs`, `replay.mjs`, `responsive.mjs`, `span-test.mjs`, `theme.mjs`) run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
+  - `scripts/guardrails-check.mjs` runs static checks for CSS tokens, `documentElement` theme scoping, `@for` array literals, single-quoted TypeScript imports, relative PWA subpath links, and web launch metadata.
+  - `scripts/e2e-check.mjs` and `scripts/e2e/` run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.
 - [AGENTS.md](AGENTS.md) defines repository rules for coding agents.
@@ -88,7 +127,7 @@ npm run verify
 
 ## CI and deployment
 
-On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails`, `npm run test:ci`, `npm run build`, and `npm run test:e2e`. Pushes to `main` also deploy the built `docs/` artifact to GitHub Pages.
+On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails` and `npm run build` in parallel with `npm run test:ci`, runs the live-browser E2E suite across two parallel shards (`--groups core-daily,briefings-span,pwa` and `--groups practice-replay,decoys,analytics-haptics` with `--workers 2`), and reports the `test-and-build` summary status check. Pushes to `main` deploy the built `docs/` artifact to GitHub Pages after `test-and-build` succeeds.
 
 ## License
 

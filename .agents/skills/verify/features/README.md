@@ -6,7 +6,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 - Build the production bundle (`cd mnemonic && npm run build`) so `docs/` matches the current checkout.
 - Launch an isolated instance with `node .agents/skills/verify/scripts/control-mnemonic.mjs launch --run <id> --artifacts-dir <artifacts-dir>`.
-- Run `node .agents/skills/verify/scripts/control-mnemonic.mjs doctor --run <id>` and confirm `ok: true` and `title: "Mnemonic Trainer"`.
+- Run `node .agents/skills/verify/scripts/control-mnemonic.mjs doctor --run <id>` and confirm `ok: true` and `title: "Mnemonic"`.
 - Start from a fresh Chrome profile (`launch` creates `/tmp/mnemonic-verify-<id>/chrome-profile` automatically).
 - Never drive an instance that was not started by this verification run.
 

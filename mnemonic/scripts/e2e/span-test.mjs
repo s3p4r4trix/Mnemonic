@@ -168,7 +168,7 @@ export async function verifySpanTest(cdp, screenshotsDir) {
       await assertButtonsNoWrapOrOverflow(
         cdp,
         label,
-        '#practice-toggle-button, #decoys-toggle-button, #span-test-button, #rules-guide-button'
+        '#practice-toggle-button, #decoys-toggle-button, #span-test-button'
       );
       if (!practiceOpen && vp.key === 'mobile320') {
         await cdp.screenshot(screenshotsDir, '16_span_idle_320.png');

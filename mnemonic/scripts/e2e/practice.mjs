@@ -86,7 +86,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       'button.practice-toggle',
       'button.decoys-toggle',
       'button.span-test-trigger',
-      'button.rules-guide-trigger',
+      '#rules-guide-button',
       '#practice-level-down',
       '#practice-level-up',
       '.game-actions button',
@@ -106,7 +106,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `practice-idle-${theme}@${vp.key}`,
-      '.practice-toggle, .decoys-toggle, .span-test-trigger, .rules-guide-trigger, .stepper-btn, .game-actions button'
+      '.practice-toggle, .decoys-toggle, .span-test-trigger, .stepper-btn, .game-actions button'
     );
 
     if (theme === 'light' && vp.key !== 'mobile390') {

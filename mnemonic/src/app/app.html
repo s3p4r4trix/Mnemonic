@@ -1,6 +1,6 @@
 <div class="main-container">
   <header class="app-header">
-    <h1 class="app-title">Mnemonic Trainer</h1>
+    <h1 class="app-title">Mnemonic</h1>
     <div class="header-actions">
       <button
         mat-icon-button
@@ -54,31 +54,40 @@
           <app-icon name="sun" aria-hidden="true" />
         }
       </button>
+      <button
+        mat-icon-button
+        id="rules-guide-button"
+        type="button"
+        aria-label="How to play and mode rules"
+        title="How to play and mode rules"
+        (click)="openRulesGuide()">
+        <app-icon name="help" aria-hidden="true" />
+      </button>
     </div>
   </header>
-  @if (showUpdateBanner()) {
+  @if (activeBanner(); as banner) {
     <div class="pwa-update-wrap">
       <div
-        id="pwa-update-banner"
+        [id]="banner.id"
         class="pwa-update-banner"
         role="status"
         aria-live="polite"
         aria-atomic="true">
-        <span class="pwa-update-text">{{ updateBannerMessage() }}</span>
+        <span class="pwa-update-text">{{ banner.message }}</span>
         <div class="pwa-update-actions">
           <button
             matButton="tonal"
-            id="pwa-update-apply-button"
+            [id]="banner.actionId"
             type="button"
-            (click)="applyPwaUpdate()">
-            <app-icon matButtonIcon name="retry" aria-hidden="true" />
-            Reload
+            (click)="onBannerAction(banner.kind)">
+            <app-icon matButtonIcon [name]="banner.actionIcon" aria-hidden="true" />
+            {{ banner.actionLabel }}
           </button>
           <button
             matButton
-            id="pwa-update-dismiss-button"
+            [id]="banner.dismissId"
             type="button"
-            (click)="dismissPwaUpdate()">
+            (click)="onBannerDismiss(banner.kind)">
             Later
           </button>
         </div>

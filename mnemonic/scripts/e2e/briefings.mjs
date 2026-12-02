@@ -44,11 +44,16 @@ async function verifySpanActiveAbortLayout(cdp, screenshotsDir) {
 }
 
 /**
- * Verifies the 7-tab How to Play rules guide, reset briefings action, first-run pre-run briefing
- * dialog across 4 viewports in light/dark themes, and mid-run End Test abort cleanup.
+ * Verifies the 8-tab How to Play rules guide (including Install), reset briefings action,
+ * first-run pre-run briefing dialog across 4 viewports in light/dark themes, and mid-run End Test abort cleanup.
  * Leaves the Span Test briefing dismissed in localStorage for verifySpanTest.
  */
 export async function verifyModeBriefingsAndGuide(cdp, screenshotsDir) {
+  await cdp.eval(`(() => {
+    if (!localStorage.getItem('mnemonic:briefings:v1')) {
+      localStorage.setItem('mnemonic:briefings:v1', JSON.stringify({ version: 1, dismissed: { classic: true } }));
+    }
+  })()`);
   await reloadAndWait(cdp, '#rules-guide-button');
 
   const isDarkInit = await cdp.eval(`document.documentElement.classList.contains('dark')`);
@@ -57,7 +62,7 @@ export async function verifyModeBriefingsAndGuide(cdp, screenshotsDir) {
     await sleep(350);
   }
 
-  // 1. Open How to Play guide via #rules-guide-button across viewports, inspect Span Test tab, and reset briefings
+  // 1. Open How to Play guide via #rules-guide-button across viewports, inspect Install & Span Test tabs, and reset briefings
   await cdp.eval(`document.querySelector('#rules-guide-button')?.click()`);
   await sleep(250);
   const guideInit = await cdp.eval(`({
@@ -66,8 +71,22 @@ export async function verifyModeBriefingsAndGuide(cdp, screenshotsDir) {
     hasReset: Boolean(document.querySelector('#reset-briefings-button')),
   })`);
   assert.equal(guideInit.title, 'How to Play');
-  assert.equal(guideInit.tabCount, 7);
+  assert.equal(guideInit.tabCount, 8);
   assert.equal(guideInit.hasReset, true);
+  await cdp.eval(`document.querySelector('#guide-tab-install')?.click()`);
+  await sleep(100);
+  assert.equal(
+    await cdp.eval(`document.querySelector('#guide-tab-install')?.getAttribute('aria-selected')`),
+    'true',
+    'Install guide tab should be selected after click'
+  );
+  assert.ok(
+    (await cdp.eval(`document.querySelector('app-mode-briefing-dialog')?.textContent || ''`)).includes('Install on Phone'),
+    'Install guide tab did not render Install on Phone'
+  );
+  await setViewport(cdp, 320, 568, true);
+  await cdp.screenshot(screenshotsDir, 'guide_install_320.png');
+  await setViewport(cdp, 430, 820, true);
   await cdp.eval(`document.querySelector('#guide-tab-span-test')?.click()`);
   await sleep(120);
 
