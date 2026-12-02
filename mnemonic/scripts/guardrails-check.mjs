@@ -13,6 +13,9 @@ const MNEMONIC_ROOT = resolve(__dirname, '..');
 const SRC_DIR = resolve(MNEMONIC_ROOT, 'src');
 const MANIFEST_PATH = resolve(MNEMONIC_ROOT, 'public/manifest.webmanifest');
 const INDEX_HTML_PATH = resolve(SRC_DIR, 'index.html');
+const NGSW_CONFIG_PATH = resolve(MNEMONIC_ROOT, 'ngsw-config.json');
+const OG_PREVIEW_PATH = resolve(MNEMONIC_ROOT, 'public/og-preview.png');
+const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 const TARGET_EXTENSIONS = new Set(['.ts', '.html', '.scss']);
 
@@ -134,11 +137,9 @@ function checkPwaSubpathHygiene(violations) {
   let linkMatch;
   while ((linkMatch = linkPattern.exec(indexText)) !== null) {
     const tag = linkMatch[0];
-    const relMatch = /\brel=["']([^"']+)["']/i.exec(tag);
-    const hrefMatch = /\bhref=["']([^"']+)["']/i.exec(tag);
-    const rel = relMatch?.[1]?.toLowerCase() || '';
+    const rel = getHtmlAttr(tag, 'rel').toLowerCase();
     if (rel !== 'manifest' && rel !== 'apple-touch-icon' && rel !== 'icon') continue;
-    const href = hrefMatch?.[1] || '';
+    const href = getHtmlAttr(tag, 'href');
     if (!href || href.startsWith('/')) {
       const lineNum = lineAtOffset(indexText, linkMatch.index);
       violations.push({
@@ -149,6 +150,155 @@ function checkPwaSubpathHygiene(violations) {
         snippet: (indexLines[lineNum - 1] || '').trim(),
       });
     }
+  }
+}
+
+function getHtmlAttr(tag, attrName) {
+  const match = new RegExp(`\\b${attrName}=(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
+  return (match?.[2] ?? match?.[1] ?? '').trim();
+}
+
+function findMetaEntries(htmlText, attrKey) {
+  const entries = new Map();
+  const metaPattern = /<meta\b[^>]*>/gi;
+  let match;
+  while ((match = metaPattern.exec(htmlText)) !== null) {
+    const tag = match[0];
+    const key = getHtmlAttr(tag, attrKey).toLowerCase();
+    if (!key) continue;
+    entries.set(key, {
+      content: getHtmlAttr(tag, 'content'),
+      line: lineAtOffset(htmlText, match.index),
+      snippet: tag.trim(),
+    });
+  }
+  return entries;
+}
+
+function readPngHeaderSize(buf) {
+  if (buf.length < 24 || !buf.subarray(0, 8).equals(PNG_MAGIC)) return null;
+  if (buf.subarray(12, 16).toString('ascii') !== 'IHDR') return null;
+  return {
+    width: buf.readUInt32BE(16),
+    height: buf.readUInt32BE(20),
+  };
+}
+
+function checkWebLaunchMetadata(violations) {
+  const indexHtmlRel = relative(MNEMONIC_ROOT, INDEX_HTML_PATH);
+  const indexText = readFileSync(INDEX_HTML_PATH, 'utf8');
+  const nameMeta = findMetaEntries(indexText, 'name');
+  const propMeta = findMetaEntries(indexText, 'property');
+
+  let canonicalEntry = null;
+  const linkPattern = /<link\b[^>]*>/gi;
+  let linkMatch;
+  while ((linkMatch = linkPattern.exec(indexText)) !== null) {
+    const tag = linkMatch[0];
+    if (getHtmlAttr(tag, 'rel').toLowerCase() === 'canonical') {
+      canonicalEntry = {
+        href: getHtmlAttr(tag, 'href'),
+        line: lineAtOffset(indexText, linkMatch.index),
+        snippet: tag.trim(),
+      };
+      break;
+    }
+  }
+  if (!canonicalEntry || !canonicalEntry.href.startsWith('https://')) {
+    violations.push({
+      file: indexHtmlRel,
+      line: canonicalEntry?.line ?? 1,
+      rule: 'web-launch-metadata',
+      message: '<link rel="canonical"> must exist with an absolute https:// href.',
+      snippet: canonicalEntry?.snippet ?? '(missing canonical link)',
+    });
+  }
+
+  const requiredMeta = [
+    { store: nameMeta, attr: 'name', key: 'description', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:type', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:site_name', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:title', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:description', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:url', httpsUrl: true },
+    { store: propMeta, attr: 'property', key: 'og:image', httpsUrl: true },
+    { store: propMeta, attr: 'property', key: 'og:image:type', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:image:width', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:image:height', httpsUrl: false },
+    { store: propMeta, attr: 'property', key: 'og:image:alt', httpsUrl: false },
+    { store: nameMeta, attr: 'name', key: 'twitter:card', httpsUrl: false },
+    { store: nameMeta, attr: 'name', key: 'twitter:title', httpsUrl: false },
+    { store: nameMeta, attr: 'name', key: 'twitter:description', httpsUrl: false },
+    { store: nameMeta, attr: 'name', key: 'twitter:image', httpsUrl: true },
+    { store: nameMeta, attr: 'name', key: 'twitter:image:alt', httpsUrl: false },
+  ];
+
+  for (const spec of requiredMeta) {
+    const entry = spec.store.get(spec.key);
+    const valid = Boolean(entry?.content) && (!spec.httpsUrl || entry.content.startsWith('https://'));
+    if (!valid) {
+      violations.push({
+        file: indexHtmlRel,
+        line: entry?.line ?? 1,
+        rule: 'web-launch-metadata',
+        message: `<meta ${spec.attr}="${spec.key}"> must have a non-empty${spec.httpsUrl ? ' https://' : ''} content value.`,
+        snippet: entry?.snippet ?? `(missing ${spec.key})`,
+      });
+    }
+  }
+
+  const ogPreviewRel = relative(MNEMONIC_ROOT, OG_PREVIEW_PATH);
+  if (!existsSync(OG_PREVIEW_PATH)) {
+    violations.push({
+      file: ogPreviewRel,
+      line: 1,
+      rule: 'web-launch-preview',
+      message: 'Social preview image public/og-preview.png must exist.',
+      snippet: '(missing file)',
+    });
+  } else {
+    const pngSize = readPngHeaderSize(readFileSync(OG_PREVIEW_PATH));
+    const expectedWidth = Number(propMeta.get('og:image:width')?.content || '0');
+    const expectedHeight = Number(propMeta.get('og:image:height')?.content || '0');
+    if (
+      !pngSize ||
+      pngSize.width !== 1200 ||
+      pngSize.height !== 630 ||
+      pngSize.width !== expectedWidth ||
+      pngSize.height !== expectedHeight
+    ) {
+      violations.push({
+        file: ogPreviewRel,
+        line: 1,
+        rule: 'web-launch-preview',
+        message: `public/og-preview.png must be 1200x630 and match og:image dimensions (${expectedWidth}x${expectedHeight}).`,
+        snippet: pngSize ? `${pngSize.width}x${pngSize.height}` : '(invalid PNG header)',
+      });
+    }
+  }
+
+  const ngswRel = relative(MNEMONIC_ROOT, NGSW_CONFIG_PATH);
+  try {
+    const ngsw = JSON.parse(readFileSync(NGSW_CONFIG_PATH, 'utf8'));
+    const assetsGroup = (ngsw.assetGroups || []).find((g) => g.name === 'assets');
+    const files = assetsGroup?.resources?.files || [];
+    if (!Array.isArray(files) || !files.includes('!/og-preview.png')) {
+      violations.push({
+        file: ngswRel,
+        line: 1,
+        rule: 'web-launch-ngsw-exclude',
+        message: 'ngsw-config.json assets group must exclude "!/og-preview.png".',
+        snippet: JSON.stringify(files),
+      });
+    }
+  } catch (error) {
+    violations.push({
+      file: ngswRel,
+      line: 1,
+      rule: 'web-launch-ngsw-exclude',
+      message: 'ngsw-config.json must be valid JSON.',
+      snippet: String(error),
+    });
   }
 }
 
@@ -185,6 +335,7 @@ function main() {
   }
 
   checkPwaSubpathHygiene(violations);
+  checkWebLaunchMetadata(violations);
 
   if (violations.length > 0) {
     console.error(`Guardrails check failed (${violations.length} violation(s) across ${files.length} files):`);

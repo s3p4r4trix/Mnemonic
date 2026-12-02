@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyLaunchMetadataAndPreview, verifyReviewTilePatterns } from './e2e/a11y-metadata.mjs';
 import { verifyAnalyticsAndHaptics } from './e2e/analytics-haptics.mjs';
 import { verifyModeBriefingsAndGuide } from './e2e/briefings.mjs';
 import {
@@ -114,6 +115,10 @@ async function main() {
     assert.equal(title, 'Mnemonic Trainer');
     assert.match(hudIdle, /LEVEL 1.*SCORE 0.*TILES 0 \/ 3/i);
     const lightIdleContrast = await verifyIdleThemeContrast(cdp, 'light');
+    const launchMetadata = await verifyLaunchMetadataAndPreview(cdp, {
+      targetUrl,
+      docsDir: DOCS_DIR,
+    });
     await cdp.screenshot(screenshotsDir, '1_idle_light.png');
     const responsiveIdleChecks = await verifyResponsiveIdle(cdp, screenshotsDir, 'light');
 
@@ -259,6 +264,7 @@ async function main() {
     await sleep(250);
     await cdp.screenshot(screenshotsDir, '4_gameover_review.png');
     const gameOverReviewChecks = await verifyResponsiveGameOverReview(cdp, screenshotsDir);
+    const tilePatterns = await verifyReviewTilePatterns(cdp, screenshotsDir);
 
     await cdp.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
@@ -430,6 +436,8 @@ async function main() {
               analyticsHaptics,
             },
             pwa,
+            launchMetadata,
+            tilePatterns,
             inlineIconCountAfterReload: reloadIconCheck,
             review,
             consoleErrors: 0,

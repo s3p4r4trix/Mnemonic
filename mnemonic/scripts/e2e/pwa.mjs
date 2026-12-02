@@ -156,10 +156,29 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
     await waitForHttp(subpathUrl);
 
     // 1. Verify root paths return 404 while /Mnemonic/ serves valid manifest & PNG/SVG icons
-    for (const rootPath of ['/index.html', '/manifest.webmanifest', '/ngsw-worker.js', '/icons/icon-192x192.png']) {
+    for (const rootPath of [
+      '/index.html',
+      '/manifest.webmanifest',
+      '/ngsw-worker.js',
+      '/icons/icon-192x192.png',
+      '/og-preview.png',
+    ]) {
       const res = await fetch(`${origin}${rootPath}`);
       assert.equal(res.status, 404, `Root path ${rootPath} should return 404 under /Mnemonic/ mount`);
     }
+
+    const ogPreviewRes = await fetch(`${subpathUrl}og-preview.png`);
+    assert.equal(ogPreviewRes.status, 200);
+    assert.match(ogPreviewRes.headers.get('content-type') || '', /image\/png/i);
+    assert.deepEqual(readPngDimensions(Buffer.from(await ogPreviewRes.arrayBuffer())), {
+      width: 1200,
+      height: 630,
+    });
+    assert.equal(
+      (baseNgsw.assetGroups || []).some((g) => (g.urls || []).some((u) => u.includes('og-preview.png'))),
+      false,
+      'ngsw.json assetGroups must exclude og-preview.png'
+    );
 
     const manifestRes = await fetch(`${subpathUrl}manifest.webmanifest`);
     assert.equal(manifestRes.status, 200);

@@ -58,7 +58,12 @@ describe('TileComponent', () => {
       expect(button().classList.contains('selected-by-player')).toBeFalse();
       expect(button().querySelector('.tile-order')?.textContent?.trim()).toBe('2');
       expect(button().querySelector('app-icon[data-icon="check"] svg')).not.toBeNull();
+      expect(button().querySelectorAll('svg').length).toBe(1);
       expect(button().getAttribute('aria-label')).toBe('Tile 1, correct, sequence step 2');
+      const hitStyle = getComputedStyle(button());
+      expect(hitStyle.backgroundImage).toContain('radial-gradient');
+      expect(hitStyle.borderTopStyle).toBe('solid');
+      expect(hitStyle.borderTopWidth).toBe('2px');
 
       host.tile.set({
         id: 3,
@@ -72,7 +77,12 @@ describe('TileComponent', () => {
       fixture.detectChanges();
       expect(button().classList.contains('correct-not-clicked')).toBeTrue();
       expect(button().querySelector('.tile-order-missed')?.textContent?.trim()).toBe('4');
+      expect(button().querySelectorAll('svg').length).toBe(0);
       expect(button().getAttribute('aria-label')).toBe('Tile 4, missed target, sequence step 4');
+      const missStyle = getComputedStyle(button());
+      expect(missStyle.backgroundImage.match(/repeating-linear-gradient/g)?.length).toBe(1);
+      expect(missStyle.borderTopStyle).toBe('dashed');
+      expect(missStyle.borderTopWidth).toBe('2px');
 
       host.tile.set({
         id: 5,
@@ -86,8 +96,38 @@ describe('TileComponent', () => {
       fixture.detectChanges();
       expect(button().classList.contains('incorrect-clicked')).toBeTrue();
       expect(button().querySelector('app-icon[data-icon="x"] svg')).not.toBeNull();
+      expect(button().querySelectorAll('svg').length).toBe(1);
       expect(button().getAttribute('aria-label')).toBe('Tile 6, incorrect selection');
+      const wrongStyle = getComputedStyle(button());
+      expect(wrongStyle.backgroundImage.match(/repeating-linear-gradient/g)?.length).toBe(2);
+      expect(wrongStyle.borderTopStyle).toBe('solid');
+      expect(wrongStyle.borderTopWidth).toBe('2px');
     }
+  });
+
+  it('keeps active lit and player-selected tiles solid without background patterns', () => {
+    const button = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('button.tile') as HTMLButtonElement;
+
+    gameService.gameState.set('sequence');
+    host.tile.set({
+      id: 1,
+      lit: true,
+      selectedByPlayer: false,
+    });
+    fixture.detectChanges();
+    expect(button().classList.contains('lit')).toBeTrue();
+    expect(getComputedStyle(button()).backgroundImage).toBe('none');
+
+    gameService.gameState.set('input');
+    host.tile.set({
+      id: 1,
+      lit: false,
+      selectedByPlayer: true,
+    });
+    fixture.detectChanges();
+    expect(button().classList.contains('selected-by-player')).toBeTrue();
+    expect(getComputedStyle(button()).backgroundImage).toBe('none');
   });
 
   it('renders decoy visual class, zap icon, and aria-disabled during sequence, and clears in review states', () => {
