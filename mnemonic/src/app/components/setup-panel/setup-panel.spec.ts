@@ -78,7 +78,6 @@ describe('SetupPanelComponent', () => {
     expect(practiceBtn.querySelector('app-icon[data-icon="flask"] svg')).not.toBeNull();
     expect(practiceBtn.querySelector('.switch-track[aria-hidden="true"] .switch-thumb')).not.toBeNull();
     expect(host.querySelector('#span-test-button .switch-track')).toBeNull();
-    expect(host.querySelector('#rules-guide-button .switch-track')).toBeNull();
     expect(host.querySelector('.practice-controls')).toBeNull();
     expect(primaryBtn.textContent?.trim()).toBe('Start Game');
 
@@ -171,7 +170,7 @@ describe('SetupPanelComponent', () => {
     expect(startPracticeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('shows dismissible first-run briefing dialogs before launching runs and opens rules guide from #rules-guide-button', async () => {
+  it('shows dismissible first-run briefing dialogs before launching runs', async () => {
     jasmine.clock().install();
     try {
       const host = fixture.nativeElement as HTMLElement;
@@ -212,33 +211,6 @@ describe('SetupPanelComponent', () => {
       (host.querySelector('#span-test-button') as HTMLButtonElement).click();
       expect(startSpanSpy).toHaveBeenCalledTimes(2);
       gameService.endSpanTest();
-
-      // 4. Rules guide button (#rules-guide-button) renders help icon and opens guide mode
-      const guideBtn = host.querySelector('#rules-guide-button') as HTMLButtonElement;
-      expect(guideBtn.querySelector('app-icon[data-icon="help"] svg')).not.toBeNull();
-      guideBtn.click();
-      fixture.detectChanges();
-      await Promise.resolve();
-      expect(document.querySelector('app-mode-briefing-dialog')?.textContent).toContain('How to Play');
-      expect(document.querySelector('#reset-briefings-button')).not.toBeNull();
-      (document.querySelector('#briefing-close-button') as HTMLButtonElement).click();
-      jasmine.clock().tick(300);
-      await Promise.resolve();
-
-      // 5. Rules guide prioritizes active/finished Span Test over leftover Practice state
-      gameService.setPracticeEnabled(true);
-      gameService.runKind.set('span-test');
-      gameService.gameState.set('over');
-      fixture.detectChanges();
-      guideBtn.click();
-      fixture.detectChanges();
-      await Promise.resolve();
-      expect(
-        (document.querySelector('#guide-tab-span-test') as HTMLButtonElement | null)?.getAttribute('aria-selected')
-      ).toBe('true');
-      (document.querySelector('#briefing-close-button') as HTMLButtonElement).click();
-      jasmine.clock().tick(300);
-      await Promise.resolve();
     } finally {
       jasmine.clock().uninstall();
     }

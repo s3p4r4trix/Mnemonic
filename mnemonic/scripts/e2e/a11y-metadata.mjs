@@ -271,7 +271,7 @@ export async function verifyReviewTilePatterns(cdp, screenshotsDir) {
             'button.practice-toggle',
             'button.decoys-toggle',
             'button.span-test-trigger',
-            'button.rules-guide-trigger',
+            '#rules-guide-button',
             '.game-actions button',
           ]);
           await verifyInlineIcons(cdp, `over-light@${vp.key}`, {
@@ -285,7 +285,7 @@ export async function verifyReviewTilePatterns(cdp, screenshotsDir) {
           await assertButtonsNoWrapOrOverflow(
             cdp,
             `over-light@${vp.key}`,
-            '.practice-toggle, .decoys-toggle, .span-test-trigger, .rules-guide-trigger, .game-actions button'
+            '.practice-toggle, .decoys-toggle, .span-test-trigger, .game-actions button'
           );
           await cdp.screenshot(screenshotsDir, `over_light_${vp.key}.png`);
         }

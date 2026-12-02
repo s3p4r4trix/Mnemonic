@@ -21,7 +21,7 @@ Launch an isolated static server (`docs/`) and headless Chrome instance via the 
 node .agents/skills/verify/scripts/control-mnemonic.mjs launch --run <id> --artifacts-dir <artifacts-dir>
 ```
 
-Ready means the command exits `0` and prints JSON with `runId`, `hostPid`, `chromePid`, `url`, `wsUrl`, and `artifactsDir`, after confirming HTTP `200`, an active CDP page target, and `<h1>Mnemonic Trainer</h1>` in the DOM. To drive an already-running `ng serve` (`http://localhost:4200/`), pass `--url http://127.0.0.1:4200`. Always pair `launch` with `stop` (see Cleanup).
+Ready means the command exits `0` and prints JSON with `runId`, `hostPid`, `chromePid`, `url`, `wsUrl`, and `artifactsDir`, after confirming HTTP `200`, an active CDP page target, and `<h1>Mnemonic</h1>` in the DOM. To drive an already-running `ng serve` (`http://localhost:4200/`), pass `--url http://127.0.0.1:4200`. Always pair `launch` with `stop` (see Cleanup).
 
 ## Doctor
 
@@ -31,14 +31,15 @@ Run this read-only check before driving or whenever anything looks off:
 node .agents/skills/verify/scripts/control-mnemonic.mjs doctor --run <id>
 ```
 
-It verifies that both `hostPid` and `chromePid` are alive, the served URL returns HTTP `200`, the CDP target matches `wsUrl`, and the page renders `<h1>Mnemonic Trainer</h1>`.
+It verifies that both `hostPid` and `chromePid` are alive, the served URL returns HTTP `200`, the CDP target matches `wsUrl`, and the page renders `<h1>Mnemonic</h1>`.
 
 ## Drive
 
 Use `.agents/skills/verify/scripts/control-mnemonic.mjs` with stable IDs and ARIA handles from `mnemonic/src/app/components/`:
 
+- **Header controls:** `#stats-button`, `#mute-toggle-button`, `#haptics-toggle-button`, `#theme-toggle-button`, `#rules-guide-button`
 - **Mode & speed radios:** `click-role --role radio --name "Classic"` (`Reverse`, `Strict`, `Spatial`; `Relaxed`, `Normal`, `Speed`)
-- **Setup switches & triggers:** `#practice-toggle-button`, `#decoys-toggle-button`, `#span-test-button`, `#rules-guide-button`, `#start-primary-button`, `#daily-challenge-button`
+- **Setup switches & triggers:** `#practice-toggle-button`, `#decoys-toggle-button`, `#span-test-button`, `#start-primary-button`, `#daily-challenge-button`
 - **Briefing dialog:** `#briefing-dont-show`, `#briefing-start-button`, `#briefing-cancel-button`, `#reset-briefings-button`, `#briefing-close-button`
 - **Board & tiles:** `role="grid"` (`aria-label="Memory tile grid"`), `button[data-tile-id="<n>"]`, `#replay-sequence-button`
 - **Status banner:** `.message[role="status"]` (`Memorize...`, `Your turn`, `Level N cleared!`, `Game Over`)

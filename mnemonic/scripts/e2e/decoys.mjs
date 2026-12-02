@@ -277,7 +277,7 @@ export async function verifyDecoys(cdp, screenshotsDir) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `decoys-practice@${vp.key}`,
-      '#practice-toggle-button, #decoys-toggle-button, #span-test-button, #rules-guide-button'
+      '#practice-toggle-button, #decoys-toggle-button, #span-test-button'
     );
     practiceDecoysViewports[vp.key] = `${m.sw}x${m.sh}`;
   }

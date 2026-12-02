@@ -61,7 +61,7 @@ describe('ModeBriefingDialogComponent', () => {
     fixture.destroy();
   });
 
-  it('renders guide mode with all 7 tabs, switches topics, and resets dismissed briefings', () => {
+  it('renders guide mode with all 8 tabs including Install, switches topics, and resets dismissed briefings', () => {
     const tempService = new ModeBriefingService();
     tempService.dismiss('classic');
 
@@ -69,10 +69,15 @@ describe('ModeBriefingDialogComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
 
     expect(host.textContent).toContain('How to Play');
-    expect(host.querySelectorAll('.guide-tab').length).toBe(7);
+    expect(host.querySelectorAll('.guide-tab').length).toBe(8);
     expect(host.querySelector('#guide-tab-reverse')?.getAttribute('aria-selected')).toBe('true');
     expect(host.textContent).toContain('Reverse Recall');
     expect(host.querySelector('#reset-briefings-button')).not.toBeNull();
+
+    (host.querySelector('#guide-tab-install') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Install on Phone');
+    expect(host.textContent).toContain('Add to Home Screen');
 
     (host.querySelector('#guide-tab-span-test') as HTMLButtonElement).click();
     fixture.detectChanges();

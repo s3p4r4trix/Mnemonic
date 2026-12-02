@@ -10,8 +10,7 @@ Players can switch between Light and Dark themes, toggle Sound and Haptics, and 
 
 ## How to get to it (user POV)
 
-- Click the header theme toggle, sound mute toggle, or haptics toggle buttons.
-- Click the `?` button (`#rules-guide-button`, `aria-label="How to play and mode rules"`) in setup.
+- Click the header theme toggle, sound mute toggle, haptics toggle, or `?` (`#rules-guide-button`, `aria-label="How to play and mode rules"`) buttons.
 
 ## Driving it with control-mnemonic.mjs
 

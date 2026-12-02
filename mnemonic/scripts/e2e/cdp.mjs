@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
 const MIME_TYPES = {
@@ -21,11 +22,36 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function parseArgs(argv) {
   let url = null;
   let screenshotsDir = null;
+  let groups = null;
+  let workers = null;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--url' && argv[i + 1]) url = argv[++i];
-    else if (argv[i] === '--screenshots-dir' && argv[i + 1]) screenshotsDir = argv[++i];
+    const arg = argv[i];
+    if (arg === '--url') {
+      if (!argv[i + 1]) throw new Error('Missing value for --url');
+      url = argv[++i];
+    } else if (arg === '--screenshots-dir') {
+      if (!argv[i + 1]) throw new Error('Missing value for --screenshots-dir');
+      screenshotsDir = argv[++i];
+    } else if (arg === '--groups') {
+      if (argv[i + 1] === undefined) throw new Error('Missing value for --groups');
+      groups = argv[++i]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (groups.length === 0) {
+        throw new Error('--groups must specify at least one group name');
+      }
+    } else if (arg === '--workers') {
+      if (argv[i + 1] === undefined) throw new Error('Missing value for --workers');
+      const raw = argv[++i];
+      const parsed = Number(raw);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error(`Invalid --workers value "${raw}" (expected a positive integer)`);
+      }
+      workers = parsed;
+    }
   }
-  return { url, screenshotsDir };
+  return { url, screenshotsDir, groups, workers };
 }
 
 export function findChromeBinary() {
@@ -212,6 +238,161 @@ export async function waitForMessage(cdp, expectedSubstring, timeoutMs = 15000) 
   throw new Error(`Timed out waiting for status message containing "${expectedSubstring}"`);
 }
 
+export function signalProcessTree(child, signal) {
+  if (!(child?.pid > 0)) return;
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      // Ignore ESRCH when process group has already exited
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // Ignore when main process has already exited
+  }
+}
+
+export async function removeTempDir(dirPath) {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    try {
+      rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      return;
+    } catch (err) {
+      const code = err?.code;
+      if (code !== 'ENOTEMPTY' && code !== 'EBUSY' && code !== 'EPERM') {
+        console.warn(`Warning: unable to remove temporary Chrome profile ${dirPath}:`, err?.message || err);
+        return;
+      }
+      await sleep(100);
+    }
+  }
+  try {
+    rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  } catch (err) {
+    console.warn(`Warning: unable to remove temporary Chrome profile ${dirPath}:`, err?.message || err);
+  }
+}
+
+/**
+ * Launches headless Chrome with an isolated user-data-dir, connects CDP, and cleans up on exit.
+ */
+export async function withIsolatedChrome(
+  targetUrl,
+  fn,
+  { windowSize = '430,820', readySelector = 'h1', profilePrefix = 'mnemonic-e2e-' } = {}
+) {
+  const debugPort = await pickFreePort();
+  const chromeBin = findChromeBinary();
+  const userDataDir = mkdtempSync(join(tmpdir(), profilePrefix));
+  let chrome = null;
+  let ws = null;
+  let cdp = null;
+
+  try {
+    let launchError = null;
+    chrome = spawn(
+      chromeBin,
+      [
+        '--headless=new',
+        '--no-sandbox',
+        '--disable-gpu',
+        `--user-data-dir=${userDataDir}`,
+        `--remote-debugging-port=${debugPort}`,
+        `--window-size=${windowSize}`,
+        targetUrl,
+      ],
+      { stdio: 'ignore', detached: process.platform !== 'win32' }
+    );
+    chrome.on('error', (err) => {
+      launchError = err;
+    });
+    if (launchError) throw launchError;
+
+    const wsUrl = await waitForCdp(debugPort);
+    if (launchError) throw launchError;
+    ws = new WebSocket(wsUrl);
+    await new Promise((resolveOpen, rejectOpen) => {
+      ws.addEventListener('open', resolveOpen);
+      ws.addEventListener('error', rejectOpen);
+    });
+
+    cdp = new CdpClient(ws);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Network.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 430,
+      height: 820,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+
+    if (readySelector) {
+      for (let i = 0; i < 40; i++) {
+        try {
+          if (await cdp.eval(`Boolean(document.querySelector(${JSON.stringify(readySelector)}))`)) {
+            break;
+          }
+        } catch {
+          // Ignore transient execution context setup during initial load
+        }
+        await sleep(100);
+      }
+    }
+
+    return await fn(cdp);
+  } finally {
+    const sentGracefulClose = Boolean(cdp && ws?.readyState === WebSocket.OPEN);
+    if (sentGracefulClose) {
+      let closeTimeoutId = null;
+      await Promise.race([
+        cdp.send('Browser.close').catch(() => {}),
+        new Promise((resolveTimeout) => {
+          closeTimeoutId = setTimeout(resolveTimeout, 500);
+        }),
+      ]);
+      clearTimeout(closeTimeoutId);
+    }
+    if (ws) ws.close();
+    if (chrome) {
+      if (chrome.exitCode === null && chrome.signalCode === null) {
+        await new Promise((resolveExit) => {
+          let settled = false;
+          let termTimer = null;
+          let killTimer = null;
+          let giveUpTimer = null;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            chrome.off('close', finish);
+            clearTimeout(termTimer);
+            clearTimeout(killTimer);
+            clearTimeout(giveUpTimer);
+            resolveExit();
+          };
+          chrome.once('close', finish);
+          const termDelayMs = sentGracefulClose ? 1000 : 0;
+          termTimer = setTimeout(() => {
+            if (chrome.exitCode === null && chrome.signalCode === null) {
+              signalProcessTree(chrome, 'SIGTERM');
+            }
+          }, termDelayMs);
+          killTimer = setTimeout(() => {
+            if (chrome.exitCode === null && chrome.signalCode === null) {
+              signalProcessTree(chrome, 'SIGKILL');
+            }
+          }, termDelayMs + 1500);
+          giveUpTimer = setTimeout(finish, termDelayMs + 2500);
+        });
+      }
+      signalProcessTree(chrome, 'SIGKILL');
+    }
+    await removeTempDir(userDataDir);
+  }
+}
+
 export async function setViewport(cdp, width, height, mobile) {
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
@@ -219,7 +400,7 @@ export async function setViewport(cdp, width, height, mobile) {
     deviceScaleFactor: mobile ? 2 : 1,
     mobile,
   });
-  await sleep(120);
+  await cdp.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
 }
 
 /**

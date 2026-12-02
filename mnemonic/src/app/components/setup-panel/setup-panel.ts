@@ -84,25 +84,6 @@ export class SetupPanelComponent {
     this.#runWithBriefing('span-test', 'Start Span Test', () => this.gameService.startSpanTest());
   }
 
-  openRulesGuide(): void {
-    const activeTopic: BriefingTopicId = this.gameService.isSpanTest()
-      ? 'span-test'
-      : this.gameService.isDailyChallenge()
-        ? 'daily'
-        : this.gameService.practiceEnabled()
-          ? 'practice'
-          : this.gameService.mode();
-    this.#dialog.open(ModeBriefingDialogComponent, {
-      data: {
-        mode: 'guide',
-        activeTopic,
-      } satisfies ModeBriefingDialogData,
-      panelClass: 'app-dialog-panel',
-      maxWidth: 'min(92vw, 440px)',
-      maxHeight: '92dvh',
-    });
-  }
-
   retryLevel(): void {
     this.gameService.retryLastLevel();
   }

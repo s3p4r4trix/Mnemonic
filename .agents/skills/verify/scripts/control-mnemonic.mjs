@@ -257,8 +257,8 @@ async function cmdDoctor(flags) {
     }))()`);
   });
 
-  if (pageCheck.title !== 'Mnemonic Trainer') {
-    throw new Error(`Unexpected H1 "${pageCheck.title}" (expected "Mnemonic Trainer")`);
+  if (pageCheck.title !== 'Mnemonic') {
+    throw new Error(`Unexpected H1 "${pageCheck.title}" (expected "Mnemonic")`);
   }
 
   console.log(

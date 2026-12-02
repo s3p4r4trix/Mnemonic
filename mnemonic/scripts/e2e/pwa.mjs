@@ -1,66 +1,24 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  CdpClient,
   clearAndTrigger,
   disconnectSequenceRecorder,
   dismissBriefingIfOpen,
-  findChromeBinary,
   installSequenceRecorder,
-  pickFreePort,
   setViewport,
   sleep,
   startStaticServer,
   waitAndReadSequence,
-  waitForCdp,
   waitForHttp,
+  withIsolatedChrome,
 } from './cdp.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './icons.mjs';
 import { RESPONSIVE_VIEWPORTS, assertMinTouchTargets } from './responsive.mjs';
 import { measureContrastProbes } from './theme.mjs';
 
 const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-function signalProcessTree(child, signal) {
-  if (!(child?.pid > 0)) return;
-  if (process.platform !== 'win32') {
-    try {
-      process.kill(-child.pid, signal);
-    } catch {
-      // Ignore ESRCH when process group has already exited
-    }
-  }
-  try {
-    child.kill(signal);
-  } catch {
-    // Ignore when main process has already exited
-  }
-}
-
-async function removeTempDir(dirPath) {
-  for (let attempt = 0; attempt < 15; attempt++) {
-    try {
-      rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-      return;
-    } catch (err) {
-      const code = err?.code;
-      if (code !== 'ENOTEMPTY' && code !== 'EBUSY' && code !== 'EPERM') {
-        console.warn(`Warning: unable to remove temporary Chrome profile ${dirPath}:`, err?.message || err);
-        return;
-      }
-      await sleep(100);
-    }
-  }
-  try {
-    rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  } catch (err) {
-    console.warn(`Warning: unable to remove temporary Chrome profile ${dirPath}:`, err?.message || err);
-  }
-}
 
 function sha1Hex(text) {
   return createHash('sha1').update(text, 'utf8').digest('hex');
@@ -147,10 +105,6 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
   });
 
   const origin = new URL(subpathUrl).origin;
-  const userDataDir = mkdtempSync(join(tmpdir(), 'mnemonic-pwa-e2e-'));
-  let chrome = null;
-  let ws = null;
-  let cdp = null;
 
   try {
     await waitForHttp(subpathUrl);
@@ -221,46 +175,14 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
     assert.match(svgRes.headers.get('content-type') || '', /image\/svg\+xml/i);
 
     // 2. Launch isolated Chrome against /Mnemonic/
-    const debugPort = await pickFreePort();
-    const chromeBin = findChromeBinary();
-    let launchError = null;
-    chrome = spawn(
-      chromeBin,
-      [
-        '--headless=new',
-        '--no-sandbox',
-        '--disable-gpu',
-        `--user-data-dir=${userDataDir}`,
-        `--remote-debugging-port=${debugPort}`,
-        '--window-size=430,820',
-        subpathUrl,
-      ],
-      { stdio: 'ignore', detached: process.platform !== 'win32' }
-    );
-    chrome.on('error', (err) => {
-      launchError = err;
-    });
-    if (launchError) throw launchError;
-
-    const wsUrl = await waitForCdp(debugPort);
-    if (launchError) throw launchError;
-    ws = new WebSocket(wsUrl);
-    await new Promise((resolveOpen, rejectOpen) => {
-      ws.addEventListener('open', resolveOpen);
-      ws.addEventListener('error', rejectOpen);
-    });
-
-    cdp = new CdpClient(ws);
-    await cdp.send('Page.enable');
-    await cdp.send('Runtime.enable');
-    await cdp.send('Network.enable');
-    await setViewport(cdp, 430, 820, true);
-
-    await waitForPagePredicate(
-      cdp,
-      `document.querySelector('h1')?.textContent?.trim() === 'Mnemonic Trainer'`,
-      'initial Mnemonic Trainer boot at /Mnemonic/'
-    );
+    return await withIsolatedChrome(
+      subpathUrl,
+      async (cdp) => {
+        await waitForPagePredicate(
+          cdp,
+          `document.querySelector('h1')?.textContent?.trim() === 'Mnemonic'`,
+          'initial Mnemonic boot at /Mnemonic/'
+        );
 
     const linkHrefs = await cdp.eval(`({
       colorSchemeMeta: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content'),
@@ -592,6 +514,90 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
       'Clicking Later must dismiss update banner for the session'
     );
 
+    // 6. Verify #pwa-install-banner triggered by real Chrome beforeinstallprompt, contrast, responsive layout, and Later persistence
+    await waitForPagePredicate(cdp, `Boolean(document.querySelector('#pwa-install-banner'))`, 'PWA install banner');
+    assert.equal(
+      await cdp.eval(`document.querySelector('#pwa-install-action-button')?.textContent?.trim()`),
+      'Install'
+    );
+    await measureContrastProbes(cdp, [
+      {
+        key: 'installText',
+        selector: '#pwa-install-banner .pwa-update-text',
+        bgSelector: '#pwa-install-banner',
+        minRatio: 4.5,
+        label: 'light #pwa-install-banner text',
+      },
+      {
+        key: 'installActionBtn',
+        selector: '#pwa-install-action-button',
+        minRatio: 4.5,
+        label: 'light #pwa-install-action-button',
+      },
+      {
+        key: 'installDismissBtn',
+        selector: '#pwa-install-dismiss-button',
+        bgSelector: '#pwa-install-banner',
+        minRatio: 4.5,
+        label: 'light #pwa-install-dismiss-button',
+      },
+    ]);
+    for (const vp of RESPONSIVE_VIEWPORTS) {
+      await setViewport(cdp, vp.width, vp.height, vp.mobile);
+      const installLayout = await cdp.eval(`(() => ({
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+      }))()`);
+      assert.ok(
+        installLayout.scrollWidth <= installLayout.innerWidth,
+        `PWA install banner @${vp.key} horizontal overflow: ${installLayout.scrollWidth} > ${installLayout.innerWidth}`
+      );
+      assert.ok(
+        installLayout.scrollHeight <= installLayout.innerHeight,
+        `PWA install banner @${vp.key} vertical overflow: ${installLayout.scrollHeight} > ${installLayout.innerHeight}`
+      );
+      await assertMinTouchTargets(cdp, `pwa-install-banner@${vp.key}`, [
+        '#pwa-install-action-button',
+        '#pwa-install-dismiss-button',
+      ]);
+      await verifyInlineIcons(cdp, `pwa-install-banner@${vp.key}`, {
+        scope: '#pwa-install-banner',
+        minCount: 1,
+        requiredSelectors: ['#pwa-install-action-button app-icon[data-icon="download"] svg'],
+        iconFreeSelectors: ['#pwa-install-dismiss-button'],
+      });
+      await assertButtonsNoWrapOrOverflow(
+        cdp,
+        `pwa-install-banner@${vp.key}`,
+        '#pwa-install-banner button'
+      );
+      if (vp.key === 'mobile320' || vp.key === 'landscape667') {
+        await cdp.screenshot(screenshotsDir, `pwa_install_banner_${vp.key}.png`);
+      }
+    }
+    await setViewport(cdp, 430, 820, true);
+    await cdp.eval(`document.querySelector('#pwa-install-dismiss-button')?.click()`);
+    await sleep(100);
+    assert.equal(
+      await cdp.eval(`document.querySelector('#pwa-install-banner') === null`),
+      true,
+      'Clicking Later must dismiss install banner'
+    );
+    assert.equal(
+      await cdp.eval(`localStorage.getItem('mnemonic:install-dismissed')`),
+      '1',
+      'Install dismissal must persist in localStorage'
+    );
+    await normalReloadAndWait(cdp, '#start-primary-button');
+    await sleep(300);
+    assert.equal(
+      await cdp.eval(`document.querySelector('#pwa-install-banner') === null`),
+      true,
+      'Dismissed install banner must stay hidden across reload'
+    );
+
     assert.deepEqual(cdp.consoleErrors, [], `PWA E2E unexpected console errors: ${cdp.consoleErrors.join('; ')}`);
 
     return {
@@ -604,53 +610,10 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
       bannerViewportChecks,
       reducedMotion,
     };
+      },
+      { profilePrefix: 'mnemonic-pwa-e2e-', readySelector: null }
+    );
   } finally {
-    const sentGracefulClose = Boolean(cdp && ws?.readyState === WebSocket.OPEN);
-    if (sentGracefulClose) {
-      let closeTimeoutId = null;
-      await Promise.race([
-        cdp.send('Browser.close').catch(() => {}),
-        new Promise((resolveTimeout) => {
-          closeTimeoutId = setTimeout(resolveTimeout, 500);
-        }),
-      ]);
-      clearTimeout(closeTimeoutId);
-    }
-    if (ws) ws.close();
-    if (chrome) {
-      if (chrome.exitCode === null && chrome.signalCode === null) {
-        await new Promise((resolveExit) => {
-          let settled = false;
-          let termTimer = null;
-          let killTimer = null;
-          let giveUpTimer = null;
-          const finish = () => {
-            if (settled) return;
-            settled = true;
-            chrome.off('close', finish);
-            clearTimeout(termTimer);
-            clearTimeout(killTimer);
-            clearTimeout(giveUpTimer);
-            resolveExit();
-          };
-          chrome.once('close', finish);
-          const termDelayMs = sentGracefulClose ? 1000 : 0;
-          termTimer = setTimeout(() => {
-            if (chrome.exitCode === null && chrome.signalCode === null) {
-              signalProcessTree(chrome, 'SIGTERM');
-            }
-          }, termDelayMs);
-          killTimer = setTimeout(() => {
-            if (chrome.exitCode === null && chrome.signalCode === null) {
-              signalProcessTree(chrome, 'SIGKILL');
-            }
-          }, termDelayMs + 1500);
-          giveUpTimer = setTimeout(finish, termDelayMs + 2500);
-        });
-      }
-      signalProcessTree(chrome, 'SIGKILL');
-    }
     await new Promise((resolveClose) => server.close(resolveClose));
-    await removeTempDir(userDataDir);
   }
 }

@@ -11,15 +11,16 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import {
   BriefingTopicId,
-  MODE_BRIEFING_LIST,
-  MODE_BRIEFINGS,
+  GUIDE_BRIEFINGS,
+  GUIDE_BRIEFING_LIST,
+  GuideTopicId,
 } from '../../models/mode-briefing.model';
 import { ModeBriefingService } from '../../services/mode-briefing.service';
 import { IconComponent } from '../icon/icon';
 
 export type ModeBriefingDialogData =
   | { readonly mode: 'pre-run'; readonly topic: BriefingTopicId; readonly startLabel: string }
-  | { readonly mode: 'guide'; readonly activeTopic: BriefingTopicId };
+  | { readonly mode: 'guide'; readonly activeTopic: GuideTopicId };
 
 @Component({
   selector: 'app-mode-briefing-dialog',
@@ -34,12 +35,12 @@ export class ModeBriefingDialogComponent {
   readonly #dialogRef = inject(MatDialogRef<ModeBriefingDialogComponent>);
   readonly #hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  readonly topics = MODE_BRIEFING_LIST;
-  readonly selectedTopic = signal<BriefingTopicId>(
+  readonly topics = GUIDE_BRIEFING_LIST;
+  readonly selectedTopic = signal<GuideTopicId>(
     this.data.mode === 'pre-run' ? this.data.topic : this.data.activeTopic
   );
   readonly dontShowAgain = signal(false);
-  readonly activeBriefing = computed(() => MODE_BRIEFINGS[this.selectedTopic()]);
+  readonly activeBriefing = computed(() => GUIDE_BRIEFINGS[this.selectedTopic()]);
 
   constructor() {
     effect(() => {
@@ -53,7 +54,7 @@ export class ModeBriefingDialogComponent {
     });
   }
 
-  selectTopic(topic: BriefingTopicId): void {
+  selectTopic(topic: GuideTopicId): void {
     this.selectedTopic.set(topic);
   }
 

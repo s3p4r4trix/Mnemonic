@@ -245,7 +245,7 @@ export async function verifyResponsiveGameOverReview(cdp, screenshotsDir) {
       'button.practice-toggle',
       'button.decoys-toggle',
       'button.span-test-trigger',
-      'button.rules-guide-trigger',
+      '#rules-guide-button',
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `over@${vp.key}`, {
@@ -260,7 +260,7 @@ export async function verifyResponsiveGameOverReview(cdp, screenshotsDir) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `over@${vp.key}`,
-      '.practice-toggle, .decoys-toggle, .span-test-trigger, .rules-guide-trigger, .game-actions button'
+      '.practice-toggle, .decoys-toggle, .span-test-trigger, .game-actions button'
     );
     await cdp.screenshot(screenshotsDir, `over_${vp.key}.png`);
     results[vp.key] = { boardTop: Math.round(m.board.top), setupTop: Math.round(m.setup.top) };
@@ -341,7 +341,7 @@ export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light')
       'button.practice-toggle',
       'button.decoys-toggle',
       'button.span-test-trigger',
-      'button.rules-guide-trigger',
+      '#rules-guide-button',
       '.game-actions button',
     ]);
     await verifyInlineIcons(cdp, `idle-${theme}@${vp.key}`, {
@@ -360,7 +360,7 @@ export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light')
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `idle-${theme}@${vp.key}`,
-      '.practice-toggle, .decoys-toggle, .span-test-trigger, .rules-guide-trigger, .game-actions button'
+      '.practice-toggle, .decoys-toggle, .span-test-trigger, .game-actions button'
     );
 
     const shotName = IDLE_SHOT_NAMES[theme]?.[vp.key];

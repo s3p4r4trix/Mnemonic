@@ -1,10 +1,15 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { SwUpdate, UnrecoverableStateEvent, VersionEvent } from '@angular/service-worker';
 import { Subject } from 'rxjs';
 import { App } from './app';
 import { GameService } from './services/game.service';
 import { HAPTICS_STORAGE_KEY } from './services/haptics.service';
+import {
+  BeforeInstallPromptEvent,
+  PWA_INSTALL_DISMISSED_KEY,
+} from './services/pwa-install.service';
 import { PWA_RELOAD_PAGE } from './services/pwa-update.service';
 
 describe('App', () => {
@@ -65,6 +70,7 @@ describe('App', () => {
     document.documentElement.classList.remove('light', 'dark');
     localStorage.removeItem('theme');
     localStorage.removeItem(HAPTICS_STORAGE_KEY);
+    localStorage.removeItem(PWA_INSTALL_DISMISSED_KEY);
   });
 
   it('should create the app', () => {
@@ -73,11 +79,16 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render title', () => {
+  it('should render title and header help button without switch track', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Mnemonic Trainer');
+    expect(compiled.querySelector('h1')?.textContent).toContain('Mnemonic');
+    expect(compiled.querySelector('h1')?.textContent).not.toContain('Trainer');
+    const guideBtn = compiled.querySelector('#rules-guide-button') as HTMLButtonElement | null;
+    expect(guideBtn).not.toBeNull();
+    expect(guideBtn?.querySelector('app-icon[data-icon="help"] svg')).not.toBeNull();
+    expect(guideBtn?.querySelector('.switch-track')).toBeNull();
   });
 
   it('should toggle theme between light and dark modes on documentElement and update theme-color meta', () => {
@@ -262,5 +273,186 @@ describe('App', () => {
     await fixture.whenStable();
     expect(mockSwUpdate.activateUpdate).toHaveBeenCalledTimes(1);
     expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the PWA install banner on idle/over, yields to update banner, and persists Later dismiss', async () => {
+    const fixture = TestBed.createComponent(App);
+    const gameService = TestBed.inject(GameService);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelector('#pwa-install-banner')).toBeNull();
+
+    const promptSpy = jasmine.createSpy('prompt').and.resolveTo();
+    const promptEvent = new Event('beforeinstallprompt', { cancelable: true }) as BeforeInstallPromptEvent;
+    Object.defineProperty(promptEvent, 'prompt', { value: promptSpy });
+    Object.defineProperty(promptEvent, 'userChoice', {
+      value: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
+    });
+    window.dispatchEvent(promptEvent);
+    fixture.detectChanges();
+
+    const installBanner = host.querySelector('#pwa-install-banner');
+    expect(installBanner).not.toBeNull();
+    expect(installBanner?.textContent).toContain('Play offline from your home screen.');
+    expect(host.querySelector('#pwa-install-action-button app-icon')?.getAttribute('data-icon')).toBe('download');
+    expect(host.querySelector('#pwa-install-action-button')?.textContent?.trim()).toBe('Install');
+    expect(host.querySelector('#pwa-install-dismiss-button svg')).toBeNull();
+
+    for (const activeState of ['sequence', 'input', 'checking'] as const) {
+      gameService.gameState.set(activeState);
+      fixture.detectChanges();
+      expect(host.querySelector('#pwa-install-banner')).toBeNull();
+    }
+
+    gameService.gameState.set('over');
+    fixture.detectChanges();
+    expect(host.querySelector('#pwa-install-banner')).not.toBeNull();
+
+    gameService.gameState.set('idle');
+    gameService.setPracticeEnabled(true);
+    fixture.detectChanges();
+    expect(host.querySelector('#pwa-install-banner')).toBeNull();
+    gameService.setPracticeEnabled(false);
+    fixture.detectChanges();
+    expect(host.querySelector('#pwa-install-banner')).not.toBeNull();
+
+    versionUpdates$.next({
+      type: 'VERSION_READY',
+      currentVersion: { hash: 'v1' },
+      latestVersion: { hash: 'v2' },
+    });
+    fixture.detectChanges();
+    expect(host.querySelector('#pwa-update-banner')).not.toBeNull();
+    expect(host.querySelector('#pwa-install-banner')).toBeNull();
+
+    (host.querySelector('#pwa-update-dismiss-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('#pwa-install-banner')).not.toBeNull();
+
+    (host.querySelector('#pwa-install-dismiss-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('#pwa-install-banner')).toBeNull();
+    expect(localStorage.getItem(PWA_INSTALL_DISMISSED_KEY)).toBe('1');
+  });
+
+  it('opens the Install guide tab when How to install is clicked in manual mode', async () => {
+    const originalUa = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+      configurable: true,
+    });
+    const fixture = TestBed.createComponent(App);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      expect(host.querySelector('#pwa-install-action-button')?.textContent?.trim()).toBe('How to install');
+      (host.querySelector('#pwa-install-action-button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await Promise.resolve();
+
+      const dialogEl = document.querySelector('app-mode-briefing-dialog');
+      expect(dialogEl).not.toBeNull();
+      expect(dialogEl?.querySelector('#guide-tab-install')?.getAttribute('aria-selected')).toBe('true');
+      expect(dialogEl?.textContent).toContain('Install on Phone');
+    } finally {
+      fixture.debugElement.injector.get(MatDialog).closeAll();
+      fixture.destroy();
+      if (originalUa) {
+        Object.defineProperty(navigator, 'userAgent', originalUa);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>)['userAgent'];
+      }
+    }
+  });
+
+  it('ignores rapid double-taps on Install without falling back to the manual Install guide', async () => {
+    const originalUa = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0.0.0 Mobile',
+      configurable: true,
+    });
+    const fixture = TestBed.createComponent(App);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      let resolvePrompt!: () => void;
+      const promptSpy = jasmine.createSpy('prompt').and.returnValue(
+        new Promise<void>((resolve) => {
+          resolvePrompt = resolve;
+        })
+      );
+      const promptEvent = new Event('beforeinstallprompt', { cancelable: true }) as BeforeInstallPromptEvent;
+      Object.defineProperty(promptEvent, 'prompt', { value: promptSpy });
+      Object.defineProperty(promptEvent, 'userChoice', {
+        value: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
+      });
+      window.dispatchEvent(promptEvent);
+      fixture.detectChanges();
+
+      const btn = host.querySelector('#pwa-install-action-button') as HTMLButtonElement;
+      expect(btn.textContent?.trim()).toBe('Install');
+      btn.click();
+      fixture.detectChanges();
+      expect(btn.textContent?.trim()).toBe('Install');
+      btn.click();
+      fixture.detectChanges();
+      await Promise.resolve();
+
+      expect(promptSpy).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('app-mode-briefing-dialog')).toBeNull();
+
+      resolvePrompt();
+      await Promise.resolve();
+      await Promise.resolve();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(host.querySelector('#pwa-install-banner')).toBeNull();
+    } finally {
+      fixture.debugElement.injector.get(MatDialog).closeAll();
+      fixture.destroy();
+      if (originalUa) {
+        Object.defineProperty(navigator, 'userAgent', originalUa);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>)['userAgent'];
+      }
+    }
+  });
+
+  it('opens rules guide from header #rules-guide-button and prioritizes Span Test over leftover Practice state', async () => {
+    jasmine.clock().install();
+    const fixture = TestBed.createComponent(App);
+    const gameService = TestBed.inject(GameService);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const guideBtn = host.querySelector('#rules-guide-button') as HTMLButtonElement;
+
+      guideBtn.click();
+      fixture.detectChanges();
+      await Promise.resolve();
+      expect(document.querySelector('app-mode-briefing-dialog')?.textContent).toContain('How to Play');
+      expect(document.querySelector('#guide-tab-classic')?.getAttribute('aria-selected')).toBe('true');
+
+      fixture.debugElement.injector.get(MatDialog).closeAll();
+      jasmine.clock().tick(300);
+      await Promise.resolve();
+      gameService.setPracticeEnabled(true);
+      gameService.runKind.set('span-test');
+      gameService.gameState.set('over');
+      fixture.detectChanges();
+
+      guideBtn.click();
+      fixture.detectChanges();
+      await Promise.resolve();
+      expect(document.querySelector('#guide-tab-span-test')?.getAttribute('aria-selected')).toBe('true');
+    } finally {
+      fixture.debugElement.injector.get(MatDialog).closeAll();
+      jasmine.clock().tick(300);
+      fixture.destroy();
+      jasmine.clock().uninstall();
+    }
   });
 });
