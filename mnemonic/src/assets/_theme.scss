@@ -196,6 +196,9 @@ $ink-iris-overrides: (
   --game-tile-wrong-bg: light-dark(#fee2e2, #991b1b);
   --game-tile-wrong-border: light-dark(#dc2626, #f87171);
   --game-tile-wrong-text: light-dark(#991b1b, #fee2e2);
+  --game-tile-hit-pattern: light-dark(rgba(22, 163, 74, 0.16), rgba(5, 46, 22, 0.34));
+  --game-tile-miss-pattern: light-dark(rgba(91, 70, 245, 0.12), rgba(167, 139, 250, 0.14));
+  --game-tile-wrong-pattern: light-dark(rgba(220, 38, 38, 0.11), rgba(69, 10, 10, 0.28));
   --game-success-bg: light-dark(#dcfce7, #166534);
   --game-success-text: light-dark(#14532d, #dcfce7);
   --game-accent-bg: light-dark(#fef3c7, #78350f);

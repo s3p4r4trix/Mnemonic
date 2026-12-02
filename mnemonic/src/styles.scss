@@ -188,6 +188,14 @@ body {
   border: 0;
 }
 
+@media (prefers-contrast: more) {
+  html {
+    --game-tile-hit-pattern: light-dark(rgba(22, 163, 74, 0.26), rgba(5, 46, 22, 0.5));
+    --game-tile-miss-pattern: light-dark(rgba(91, 70, 245, 0.22), rgba(167, 139, 250, 0.24));
+    --game-tile-wrong-pattern: light-dark(rgba(220, 38, 38, 0.15), rgba(69, 10, 10, 0.4));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
