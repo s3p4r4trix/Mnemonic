@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test-and-build:
+  build:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,14 +39,15 @@ jobs:
       - name: Run repository guardrails check
         run: npm run check:guardrails
 
-      - name: Run unit tests
-        run: npm run test:ci
-
       - name: Build production bundle
         run: npm run build
 
-      - name: Run live-browser E2E check
-        run: npm run test:e2e
+      - name: Upload built bundle for E2E shards
+        uses: actions/upload-artifact@v6
+        with:
+          name: mnemonic-docs
+          path: docs
+          retention-days: 1
 
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -54,9 +55,61 @@ jobs:
         with:
           path: docs
 
+  test-unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mnemonic
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mnemonic/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm run test:ci
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - shard: core-diagnostics-pwa
+            groups: core-daily,briefings-span,pwa
+          - shard: modifiers-analytics
+            groups: practice-replay,decoys,analytics-haptics
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download built bundle
+        uses: actions/download-artifact@v7
+        with:
+          name: mnemonic-docs
+          path: docs
+
+      - name: Run live-browser E2E shard (${{ matrix.shard }})
+        working-directory: mnemonic
+        run: node scripts/e2e-check.mjs --groups ${{ matrix.groups }} --workers 2
+
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test-and-build
+    needs: [build, test-unit, e2e]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
