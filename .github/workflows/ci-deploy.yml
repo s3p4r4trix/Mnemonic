@@ -107,9 +107,21 @@ jobs:
         working-directory: mnemonic
         run: node scripts/e2e-check.mjs --groups ${{ matrix.groups }} --workers 2
 
+  test-and-build:
+    needs: [build, test-unit, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all required CI jobs succeeded
+        run: |
+          if [ "${{ needs.build.result }}" != "success" ] || [ "${{ needs.test-unit.result }}" != "success" ] || [ "${{ needs.e2e.result }}" != "success" ]; then
+            echo "Required CI checks did not succeed: build=${{ needs.build.result }}, test-unit=${{ needs.test-unit.result }}, e2e=${{ needs.e2e.result }}"
+            exit 1
+          fi
+
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, test-unit, e2e]
+    needs: [test-and-build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -127,7 +127,7 @@ npm run verify
 
 ## CI and deployment
 
-On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails` and `npm run build` in parallel with `npm run test:ci`, then runs the live-browser E2E suite across two parallel shards (`--groups core-daily,briefings-span,pwa` and `--groups practice-replay,decoys,analytics-haptics` with `--workers 2`). Pushes to `main` deploy the built `docs/` artifact to GitHub Pages after all checks pass.
+On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails` and `npm run build` in parallel with `npm run test:ci`, runs the live-browser E2E suite across two parallel shards (`--groups core-daily,briefings-span,pwa` and `--groups practice-replay,decoys,analytics-haptics` with `--workers 2`), and reports the `test-and-build` summary status check. Pushes to `main` deploy the built `docs/` artifact to GitHub Pages after `test-and-build` succeeds.
 
 ## License
 
