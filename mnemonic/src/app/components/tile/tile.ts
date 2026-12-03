@@ -22,6 +22,7 @@ import {IconName} from '../icon/icon-registry';
       [class.correct-clicked]="gameService.isReviewState() && tile().isCorrectAndClicked"
       [class.correct-not-clicked]="gameService.isReviewState() && tile().isCorrectAndNotClicked"
       [class.incorrect-clicked]="gameService.isReviewState() && tile().isIncorrectAndClicked"
+      [class.feature-mismatch]="gameService.isReviewState() && tile().isIncorrectAndClicked && tile().isFeatureMismatch && !!tile().feature"
       [attr.aria-pressed]="tile().selectedByPlayer"
       [attr.aria-disabled]="gameService.gameState() !== 'input'"
       [attr.aria-label]="ariaLabel()"
@@ -40,9 +41,21 @@ import {IconName} from '../icon/icon-registry';
             </span>
           }
         } @else if (tile().isIncorrectAndClicked) {
-          <span class="tile-badge tile-badge-miss" aria-hidden="true">
-            <app-icon name="x" [strokeWidth]="2.5" aria-hidden="true" />
-          </span>
+          @if (tile().isFeatureMismatch && tile().feature; as feature) {
+            <span class="tile-badge tile-badge-miss tile-badge-miss-compact" aria-hidden="true">
+              <app-icon name="x" [strokeWidth]="2.5" aria-hidden="true" />
+            </span>
+            <span class="tile-badge tile-badge-feature" aria-hidden="true">
+              <app-icon [name]="featureIcon(feature)" [strokeWidth]="2.25" aria-hidden="true" />
+            </span>
+            @if (tile().sequenceOrder !== undefined) {
+              <span class="tile-order" aria-hidden="true">{{ tile().sequenceOrder }}</span>
+            }
+          } @else {
+            <span class="tile-badge tile-badge-miss" aria-hidden="true">
+              <app-icon name="x" [strokeWidth]="2.5" aria-hidden="true" />
+            </span>
+          }
         }
       } @else if (tile().decoy) {
         <span class="tile-badge tile-badge-decoy" aria-hidden="true">
