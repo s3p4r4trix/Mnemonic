@@ -77,14 +77,42 @@ describe('cognitive-analytics', () => {
     const plot = buildCognitiveProgressPlot(newestFirst);
     expect(plot.runCount).toBe(4);
     expect(plot.timedRunCount).toBe(2);
+    expect(plot.medianWindowSize).toBe(4);
     expect(plot.spanLinePath).toBeTruthy();
     expect(plot.paceLinePath).toBeTruthy();
+    expect(plot.spanYTicks.map(t => t.label)).toEqual(['7', '5', '3']);
     expect(plot.paceYTicks.length).toBe(3);
     expect(plot.points[0].paceY).toBeNull();
     expect(plot.points[1].paceY).toBeNull();
     expect(plot.points[2].paceY).not.toBeNull();
     expect(plot.points[3].paceY).not.toBeNull();
+    expect(plot.latestSpan).toBe(6);
+    expect(plot.latestRecallMs).toBe(650);
+    expect(plot.latestMedianSpan).toBe(4.5);
     expect(plot.latestMedianRecallMs).toBe(600);
+  });
+
+  it('plots actual per-run spans and paces instead of flattening peaks into rolling medians', () => {
+    // Newest-first runs matching chronological spans [6, 7, 8, 9, 12]
+    const newestFirst: RunRecord[] = [
+      makeRun(5, 12, 640),
+      makeRun(4, 9, 770),
+      makeRun(3, 8, 740),
+      makeRun(2, 7, 515),
+      makeRun(1, 6, 740),
+    ];
+
+    const plot = buildCognitiveProgressPlot(newestFirst);
+    expect(plot.runCount).toBe(5);
+    expect(plot.medianWindowSize).toBe(5);
+    expect(plot.spanYTicks.map(t => t.label)).toEqual(['12', '9', '6']);
+    expect(plot.points[0].spanY).toBe(plot.spanYTicks[2].pos);
+    expect(plot.points[3].spanY).toBe(plot.spanYTicks[1].pos);
+    expect(plot.points[4].spanY).toBe(plot.spanYTicks[0].pos);
+    expect(plot.latestSpan).toBe(12);
+    expect(plot.latestRecallMs).toBe(640);
+    expect(plot.latestMedianSpan).toBe(8);
+    expect(plot.latestMedianRecallMs).toBe(740);
   });
 
   it('omits paceLinePath when fewer than 2 timed runs exist and pads flat span domains', () => {

@@ -397,7 +397,8 @@ describe("StatsDialogComponent", () => {
     expect(chartSvg?.getAttribute("aria-hidden")).toBe("true");
     expect(chartSvg?.querySelector(".chart-span-line")).not.toBeNull();
     expect(chartSvg?.querySelector(".chart-pace-line")).not.toBeNull();
-    expect(host.querySelector("app-progress-chart .chart-caption")?.textContent).toContain("5-run median span: 4");
-    expect(host.querySelector("app-progress-chart .chart-caption")?.textContent).toContain("recall pace: 580 ms/tile");
+    const caption = host.querySelector("app-progress-chart .chart-caption")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    expect(caption).toContain("Latest: span 5 · 510 ms/tile");
+    expect(caption).toContain("2-run median: span 4 · 580 ms/tile");
   });
 });

@@ -10,9 +10,10 @@
 }
 
 html {
-  color-scheme: light;
+  color-scheme: light dark;
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
+  height: 100%;
   min-height: 100%;
   --page-max-width: 480px;
 
@@ -84,13 +85,40 @@ html.dark {
 // General body styles
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100%;
   min-height: 100dvh;
   font-family: Roboto, "Helvetica Neue", sans-serif;
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   transition: background-color 0.3s ease, color 0.3s ease;
   touch-action: manipulation;
+}
+
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    html.light body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background-color: #11101a;
+      pointer-events: none;
+      z-index: 999;
+    }
+  }
+}
+
+.cdk-overlay-container {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+}
+
+.cdk-global-overlay-wrapper {
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 
 .app-dialog-panel {
@@ -109,7 +137,7 @@ body {
       display: flex;
       flex-direction: column;
       flex: 1 1 auto;
-      max-height: calc(92dvh - 2px);
+      max-height: min(calc(92dvh - 2px), calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px));
       min-height: 0;
       overflow: hidden;
     }

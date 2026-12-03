@@ -6,9 +6,9 @@
     </div>
     <figcaption class="chart-caption">
       <span>
-        Baseline span {{ formatSpan(p.latestMedianSpan) }}@if (p.latestMedianRecallMs !== null) { &middot; recall pace {{ p.latestMedianRecallMs }} ms/tile}.
+        Baseline span {{ formatSpan(p.latestSpan) }}@if (p.latestRecallMs !== null) { &middot; recall pace {{ p.latestRecallMs }} ms/tile}.
       </span>
-      <span>Finish 1 more ranked {{ modeLabel() }} run to plot 5-run rolling median trends.</span>
+      <span>Finish 1 more ranked {{ modeLabel() }} run to plot your span and pace trend.</span>
     </figcaption>
   </figure>
 } @else if (p.runCount >= 2) {
@@ -60,7 +60,10 @@
 
     <figcaption class="chart-caption">
       <span>
-        5-run median span: {{ formatSpan(p.latestMedianSpan) }}@if (p.timedRunCount >= 2 && p.latestMedianRecallMs !== null) { &middot; recall pace: {{ p.latestMedianRecallMs }} ms/tile}@else if (p.timedRunCount === 1 && p.latestMedianRecallMs !== null) { &middot; baseline pace: {{ p.latestMedianRecallMs }} ms/tile (1 more timed run to plot pace)}@else { &middot; play 2 timed runs to plot recall pace}
+        Latest: span {{ formatSpan(p.latestSpan) }}@if (p.latestRecallMs !== null) { &middot; {{ p.latestRecallMs }} ms/tile}@if (p.timedRunCount === 1 && p.latestMedianRecallMs !== null) {@if (p.latestRecallMs === null) { &middot; baseline pace: {{ p.latestMedianRecallMs }} ms/tile} (1 more timed run to plot pace)}@else if (p.timedRunCount === 0) { &middot; play 2 timed runs to plot recall pace}
+      </span>
+      <span>
+        {{ p.medianWindowSize }}-run median: span {{ formatSpan(p.latestMedianSpan) }}@if (p.timedRunCount >= 2 && p.latestMedianRecallMs !== null) { &middot; {{ p.latestMedianRecallMs }} ms/tile}
       </span>
       @if (p.runCount > 5 && p.baselineMedianSpan !== null) {
         <span class="chart-baseline">

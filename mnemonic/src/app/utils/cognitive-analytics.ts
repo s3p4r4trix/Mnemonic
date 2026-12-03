@@ -37,6 +37,7 @@ export interface ChartPlotPoint {
 export interface CognitiveProgressPlot {
   readonly runCount: number;
   readonly timedRunCount: number;
+  readonly medianWindowSize: number;
   readonly trend: readonly CognitiveTrendPoint[];
   readonly points: readonly ChartPlotPoint[];
   readonly spanMarkers: readonly ChartPlotPoint[];
@@ -47,6 +48,8 @@ export interface CognitiveProgressPlot {
   readonly spanYTicks: readonly ChartTick[];
   readonly paceYTicks: readonly ChartTick[];
   readonly xLabels: readonly XAxisTick[];
+  readonly latestSpan: number | null;
+  readonly latestRecallMs: number | null;
   readonly latestMedianSpan: number | null;
   readonly latestMedianRecallMs: number | null;
   readonly baselineMedianSpan: number | null;
@@ -76,6 +79,10 @@ export function formatPaceAxisTick(ms: number): string {
   return `${(Math.round(ms / 100) / 10).toFixed(1)}s`;
 }
 
+function isValidRecallMs(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value > 0;
+}
+
 /**
  * Builds chronological rolling-median trend points from newest-first RunRecord history.
  */
@@ -94,11 +101,7 @@ export function buildCognitiveTrend(
     const rollingMedianSpan = median(spanWindow) ?? run.maxSpan;
 
     let rollingMedianRecallMs: number | null = null;
-    if (
-      run.recallMsPerTile !== null &&
-      Number.isFinite(run.recallMsPerTile) &&
-      run.recallMsPerTile > 0
-    ) {
+    if (isValidRecallMs(run.recallMsPerTile)) {
       timedHistory.push(run.recallMsPerTile);
       const paceWindow = timedHistory.slice(-ROLLING_MEDIAN_WINDOW);
       const medPace = median(paceWindow);
@@ -118,14 +121,15 @@ export function buildCognitiveTrend(
 }
 
 /**
- * Projects chronological cognitive trends onto dual-axis SVG coordinates.
+ * Projects chronological per-run cognitive metrics onto dual-axis SVG coordinates.
  */
 export function buildCognitiveProgressPlot(
   runs: readonly RunRecord[]
 ): CognitiveProgressPlot {
   const trend = buildCognitiveTrend(runs);
   const runCount = trend.length;
-  const timedTrend = trend.filter(t => t.rollingMedianRecallMs !== null);
+  const medianWindowSize = Math.min(ROLLING_MEDIAN_WINDOW, runCount);
+  const timedTrend = trend.filter(t => isValidRecallMs(t.recallMsPerTile));
   const timedRunCount = timedTrend.length;
 
   const plotW = CHART_W - PAD_LEFT - PAD_RIGHT;
@@ -143,6 +147,7 @@ export function buildCognitiveProgressPlot(
     return {
       runCount: 0,
       timedRunCount: 0,
+      medianWindowSize: 0,
       trend,
       points: [],
       spanMarkers: [],
@@ -153,6 +158,8 @@ export function buildCognitiveProgressPlot(
       spanYTicks: [],
       paceYTicks: [],
       xLabels: [],
+      latestSpan: null,
+      latestRecallMs: null,
       latestMedianSpan: null,
       latestMedianRecallMs: null,
       baselineMedianSpan: null,
@@ -160,7 +167,7 @@ export function buildCognitiveProgressPlot(
     };
   }
 
-  const spanValues = trend.map(t => t.rollingMedianSpan);
+  const spanValues = trend.map(t => t.maxSpan);
   const rawMinSpan = Math.min(...spanValues);
   const rawMaxSpan = Math.max(...spanValues);
   const minSpanDomain =
@@ -196,7 +203,7 @@ export function buildCognitiveProgressPlot(
   let maxPaceDomain = 0;
   let paceYTicks: ChartTick[] = [];
   if (timedRunCount >= 2) {
-    const paceValues = timedTrend.map(t => t.rollingMedianRecallMs!);
+    const paceValues = timedTrend.map(t => t.recallMsPerTile!);
     const rawMinPace = Math.min(...paceValues);
     const rawMaxPace = Math.max(...paceValues);
     const pad =
@@ -228,10 +235,10 @@ export function buildCognitiveProgressPlot(
   const points: ChartPlotPoint[] = trend.map((pt, idx) => ({
     runNumber: pt.runNumber,
     x: xFor(idx),
-    spanY: spanYFor(pt.rollingMedianSpan),
+    spanY: spanYFor(pt.maxSpan),
     paceY:
-      timedRunCount >= 2 && pt.rollingMedianRecallMs !== null
-        ? paceYFor(pt.rollingMedianRecallMs)
+      timedRunCount >= 2 && isValidRecallMs(pt.recallMsPerTile)
+        ? paceYFor(pt.recallMsPerTile)
         : null,
   }));
 
@@ -265,14 +272,17 @@ export function buildCognitiveProgressPlot(
     xLabels.push({ label: `#${runCount}`, pos: points[runCount - 1].x, anchor: 'end' });
   }
 
-  const latestMedianSpan = trend[runCount - 1].rollingMedianSpan;
+  const latestPoint = trend[runCount - 1];
+  const latestSpan = latestPoint.maxSpan;
+  const latestRecallMs = isValidRecallMs(latestPoint.recallMsPerTile)
+    ? Math.round(latestPoint.recallMsPerTile)
+    : null;
+  const latestMedianSpan = latestPoint.rollingMedianSpan;
   const latestMedianRecallMs =
     timedTrend.length > 0 ? timedTrend[timedTrend.length - 1].rollingMedianRecallMs : null;
 
   const baselineMedianSpan = median(trend.map(t => t.maxSpan));
-  const rawTimedValues = trend
-    .map(t => t.recallMsPerTile)
-    .filter((v): v is number => v !== null && Number.isFinite(v) && v > 0);
+  const rawTimedValues = timedTrend.map(t => t.recallMsPerTile!);
   const rawBaselinePace = median(rawTimedValues);
   const baselineMedianRecallMs =
     rawBaselinePace !== null ? Math.round(rawBaselinePace) : null;
@@ -280,6 +290,7 @@ export function buildCognitiveProgressPlot(
   return {
     runCount,
     timedRunCount,
+    medianWindowSize,
     trend,
     points,
     spanMarkers,
@@ -290,6 +301,8 @@ export function buildCognitiveProgressPlot(
     spanYTicks,
     paceYTicks,
     xLabels,
+    latestSpan,
+    latestRecallMs,
     latestMedianSpan,
     latestMedianRecallMs,
     baselineMedianSpan,

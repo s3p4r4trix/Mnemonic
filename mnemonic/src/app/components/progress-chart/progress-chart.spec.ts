@@ -88,8 +88,11 @@ describe('ProgressChartComponent', () => {
 
     expect(svg!.querySelectorAll('.chart-span-point').length).toBe(3);
     expect(svg!.querySelectorAll('.chart-pace-point').length).toBe(3);
-    expect(el.querySelector('.chart-caption')?.textContent).toContain('5-run median span: 5');
-    expect(el.querySelector('.chart-caption')?.textContent).toContain('recall pace: 590 ms/tile');
+    const axisSpans = Array.from(svg!.querySelectorAll('.chart-axis-span')).map(el => el.textContent?.trim());
+    expect(axisSpans).toEqual(['6', '5', '4']);
+    const caption = el.querySelector('.chart-caption')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    expect(caption).toContain('Latest: span 6 · 510 ms/tile');
+    expect(caption).toContain('3-run median: span 5 · 590 ms/tile');
   });
 
   it('omits pace path when migrated runs lack timing data', () => {
@@ -119,8 +122,9 @@ describe('ProgressChartComponent', () => {
     const svg = el.querySelector('svg.chart-svg') as SVGSVGElement;
     expect(svg.querySelectorAll('.chart-span-point').length).toBe(1);
     expect(svg.querySelectorAll('.chart-pace-point').length).toBe(1);
-    const caption = el.querySelector('.chart-caption')?.textContent ?? '';
-    expect(caption).toContain('5-run median span: 7 · recall pace: 480 ms/tile');
+    const caption = el.querySelector('.chart-caption')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    expect(caption).toContain('Latest: span 7 · 480 ms/tile');
+    expect(caption).toContain('5-run median: span 7 · 480 ms/tile');
     expect(caption).toContain('Base (100 runs): span 5 · 620 ms/tile');
   });
 });

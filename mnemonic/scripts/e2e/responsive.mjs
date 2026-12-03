@@ -58,10 +58,12 @@ export async function assertDialogSurfaceAtCurrentViewport(
 ) {
   const probe = await cdp.eval(`(() => {
     const dialog = document.querySelector(${JSON.stringify(tagName)});
+    const overlay = document.querySelector('.cdk-overlay-container');
     const surface = dialog?.closest('.mat-mdc-dialog-surface');
     const content = dialog?.querySelector('.mat-mdc-dialog-content');
     const actions = [...(dialog?.querySelectorAll('.mat-mdc-dialog-actions button') || [])];
-    if (!dialog || !surface || !content) return null;
+    if (!dialog || !overlay || !surface || !content) return null;
+    const or = overlay.getBoundingClientRect();
     const sr = surface.getBoundingClientRect();
     const actionChecks = actions.map((btn) => {
       const br = btn.getBoundingClientRect();
@@ -91,7 +93,10 @@ export async function assertDialogSurfaceAtCurrentViewport(
     return {
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,
+      clientWidth: document.documentElement.clientWidth,
+      clientHeight: document.documentElement.clientHeight,
       docOverflowX: document.documentElement.scrollWidth > window.innerWidth,
+      overlay: { top: or.top, left: or.left, bottom: or.bottom, right: or.right },
       surface: { top: sr.top, left: sr.left, bottom: sr.bottom, right: sr.right },
       contentScrollable: content.scrollHeight <= content.clientHeight + 1 || canScroll,
       contentHasOverflowY: content.scrollHeight > content.clientHeight + 1,
@@ -103,6 +108,13 @@ export async function assertDialogSurfaceAtCurrentViewport(
   assert.ok(probe, `${contextLabel}: ${tagName} missing`);
   assert.equal(probe.docOverflowX, false, `${contextLabel}: horizontal document overflow`);
   assert.equal(probe.contentOverflowX, false, `${contextLabel}: horizontal content overflow`);
+  assert.ok(
+    probe.overlay.top <= 0.5 &&
+      probe.overlay.left <= 0.5 &&
+      probe.overlay.bottom >= probe.clientHeight - 0.5 &&
+      probe.overlay.right >= probe.clientWidth - 0.5,
+    `${contextLabel}: .cdk-overlay-container does not fill viewport: ${JSON.stringify(probe.overlay)} vs ${probe.clientWidth}x${probe.clientHeight}`
+  );
   assert.ok(
     probe.surface.top >= -0.5 &&
       probe.surface.left >= -0.5 &&
