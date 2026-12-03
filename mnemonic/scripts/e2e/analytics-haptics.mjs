@@ -378,7 +378,8 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
       spanPoints: svg?.querySelectorAll('.chart-span-point').length ?? 0,
       pacePoints: svg?.querySelectorAll('.chart-pace-point').length ?? 0,
       emptyPaths: paths.filter((p) => !(p.getAttribute('d') || '').trim()).length,
-      caption: document.querySelector('app-progress-chart .chart-caption')?.textContent?.trim() || '',
+      spanAxisTop: svg?.querySelector('.chart-axis-span')?.textContent?.trim() || '',
+      caption: document.querySelector('app-progress-chart .chart-caption')?.textContent?.replace(/\\s+/g, ' ').trim() || '',
     };
   })()`);
   assert.equal(chartProbe.hasChart, true);
@@ -388,7 +389,8 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
   assert.equal(chartProbe.spanPoints, 4);
   assert.equal(chartProbe.pacePoints, 2);
   assert.equal(chartProbe.emptyPaths, 0);
-  assert.match(chartProbe.caption, /^5-run median span: .+ · recall pace: \d+ ms\/tile$/);
+  assert.equal(chartProbe.spanAxisTop, '5');
+  assert.match(chartProbe.caption, /^Latest: span \d+ · \d+ ms\/tile\s+4-run median: span .+ · \d+ ms\/tile$/);
 
   await verifyInlineIcons(cdp, 'stats-analytics-light', {
     scope: 'app-stats-dialog',
@@ -514,7 +516,10 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
     { text: '#50', anchor: 'middle' },
     { text: '#100', anchor: 'end' },
   ]);
-  assert.match(chart100Probe.caption, /5-run median span: .+ · recall pace: \d+ ms\/tile\s+Base \(100 runs\): span /);
+  assert.match(
+    chart100Probe.caption,
+    /^Latest: span \d+ · \d+ ms\/tile\s+5-run median: span .+ · \d+ ms\/tile\s+Base \(100 runs\): span /
+  );
 
   const chart100Viewports = [
     RESPONSIVE_VIEWPORTS[0],

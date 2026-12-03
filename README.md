@@ -51,7 +51,7 @@ All four ranked modes support consecutive-clear streaks, **1x Replay**, and **In
 
 ### Cognitive stats and analytics
 
-Cleared rounds track input recall pace (`ms/tile`, excluding playback and 1x Replay playback, capped at `10 s/tile`), shown in **Game Over** and plotted per ranked mode in **Stats** as a 5-run rolling median span and recall pace trend across up to `100` recent runs with a full-history `Base (N runs)` comparison (with automatic migration from `mnemonic:stats:v5` to `mnemonic:stats:v6`).
+Cleared rounds track input recall pace (`ms/tile`, excluding playback and 1x Replay playback, capped at `10 s/tile`), shown in **Game Over** and plotted per ranked mode in **Stats** as a per-run span and recall pace trend across up to `100` recent runs alongside a 5-run rolling median and full-history `Base (N runs)` summary (with automatic migration from `mnemonic:stats:v5` to `mnemonic:stats:v6`).
 
 ### Audio, haptics, and briefings
 
