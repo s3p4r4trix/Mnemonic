@@ -5,7 +5,7 @@ description: "Drive and verify Mnemonic's Angular 22 web UI in a real headless C
 
 # Verify Mnemonic
 
-Mnemonic is a client-only Angular 22 SPA and PWA (`mnemonic/`, built into `docs/`). All persistent state lives in browser `localStorage` (`mnemonic:stats:v6`, `mnemonic:daily:v1`, `mnemonic:span:v1`, `mnemonic:briefings:v1`, `mnemonic:theme`, `mnemonic:muted`, `mnemonic:haptics`). Concurrent verification runs are isolated using ephemeral `127.0.0.1` ports and separate `/tmp/mnemonic-verify-<runId>/chrome-profile` directories.
+Mnemonic is a client-only Angular 22 SPA and PWA (`mnemonic/`, built into `docs/`). All persistent state lives in browser `localStorage` (`mnemonic:stats:v6`, `mnemonic:daily:v1`, `mnemonic:span-test`, `mnemonic:briefings:v1`, `theme`, `mnemonic:muted`, `mnemonic:haptics`). Concurrent verification runs are isolated using ephemeral `127.0.0.1` ports and separate `/tmp/mnemonic-verify-<runId>/chrome-profile` directories.
 
 ## Launch
 
@@ -38,10 +38,10 @@ It verifies that both `hostPid` and `chromePid` are alive, the served URL return
 Use `.agents/skills/verify/scripts/control-mnemonic.mjs` with stable IDs and ARIA handles from `mnemonic/src/app/components/`:
 
 - **Header controls:** `#stats-button`, `#mute-toggle-button`, `#haptics-toggle-button`, `#theme-toggle-button`, `#rules-guide-button`
-- **Mode & speed radios:** `click-role --role radio --name "Classic"` (`Reverse`, `Strict`, `Spatial`; `Relaxed`, `Normal`, `Speed`)
+- **Mode & speed radios:** `click-role --role radio --name "Classic"` (`Reverse`, `Strict`, `Flash`, `Dual`; `Relaxed`, `Normal`, `Speed`)
 - **Setup switches & triggers:** `#practice-toggle-button`, `#decoys-toggle-button`, `#span-test-button`, `#start-primary-button`, `#daily-challenge-button`
 - **Briefing dialog:** `#briefing-dont-show`, `#briefing-start-button`, `#briefing-cancel-button`, `#reset-briefings-button`, `#briefing-close-button`
-- **Board & tiles:** `role="grid"` (`aria-label="Memory tile grid"`), `button[data-tile-id="<n>"]`, `#replay-sequence-button`
+- **Board & tiles:** `role="grid"` (`aria-label="Memory tile grid"`), `button[data-tile-id="<n>"]`, `#feature-chip-<circle|diamond|triangle|star>` (Dual mode), `#replay-sequence-button`
 - **Status banner:** `.message[role="status"]` (`Memorize...`, `Your turn`, `Level N cleared!`, `Game Over`)
 - **Dialogs:** `app-game-over-dialog`, `app-stats-dialog` (`#stats-tab-daily`, `#stats-tab-span`, `#reset-stats-button`, `#confirm-reset-stats`), `app-span-round-dialog` (`#span-next-round-button`, `#span-round-end-button`), `app-span-test-dialog` (`#span-age-bracket`, `#retest-span-button`)
 
@@ -58,6 +58,7 @@ Store all proof artifacts under the `--artifacts-dir` passed to `launch` (defaul
 - Capture **both** an accessibility snapshot (`snapshot --run <id> --out <feature>/state.aria.txt`) and a PNG screenshot (`screenshot --run <id> --out <feature>/state.png`).
 - Exercise the real user path (click setup controls, dismiss briefings through `#briefing-start-button`, observe flashed tiles, click `button[data-tile-id="..."]` back) rather than calling internal Angular service methods.
 - Capture the action and the resulting state (for example, sequence playback / input state and the cleared or Game Over state), and verify `localStorage` side effects via `eval` when testing persistence.
+- Seed non-monotonic sample data (e.g., `[12, 9, 8]`) when verifying charts or rolling aggregates so smoothing or sorting bugs are visible.
 
 ## Cleanup
 

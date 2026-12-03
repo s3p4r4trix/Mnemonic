@@ -10,6 +10,7 @@
     "check:guardrails": "node scripts/guardrails-check.mjs",
     "test:ci": "ng test --watch=false --browsers=ChromeHeadless",
     "test:e2e": "node scripts/e2e-check.mjs",
+    "preverify": "node -e \"if(!require('node:fs').existsSync('node_modules/.bin/ng'))require('node:child_process').execSync('npm ci',{stdio:'inherit'})\"",
     "verify": "npm run check:guardrails && npm run test:ci && npm run build && npm run test:e2e"
   },
   "private": true,

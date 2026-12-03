@@ -37,8 +37,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Ranked round and 1x Replay](./ranked-round.md) covers mode/speed setup, briefing dismissal, sequence playback, tile recall, 1x Replay, and Game Over.
+- [Ranked round and 1x Replay](./ranked-round.md) covers mode/speed setup (including Dual-Feature Recall), briefing dismissal, sequence playback, tile recall, 1x Replay, and Game Over.
 - [Practice sandbox](./practice-mode.md) covers the Practice switch, level 1–30 stepper, Decoys toggle, review board, and stats isolation.
-- [Daily Challenge and Stats](./daily-challenge.md) covers deterministic daily runs, locked official score, and the Stats Daily heatmap/share card.
+- [Daily Challenge and Stats](./daily-challenge.md) covers deterministic daily runs, locked official score, Cognitive Analytics trend charts, and the Stats Daily heatmap/share card.
 - [Adaptive Span Test](./span-test.md) covers the 10-round 4x4 staircase diagnostic, between-round dialog, and results/Corsi curve.
 - [Theme, Haptics, and Rules Guide](./theme-and-briefings.md) covers Light/Dark theme toggling, Mute/Haptics persistence, and the `?` Rules Guide dialog.

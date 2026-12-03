@@ -94,6 +94,17 @@ function checkPwaSubpathHygiene(violations) {
           });
         }
       }
+      for (const field of ['background_color', 'theme_color']) {
+        if (manifest[field] !== '#252238') {
+          violations.push({
+            file: manifestRel,
+            line: 1,
+            rule: 'pwa-dark-chrome',
+            message: `Manifest "${field}" must equal "#252238" (Ink & Iris slate) for standalone PWA chrome.`,
+            snippet: `"${field}": ${JSON.stringify(manifest[field])}`,
+          });
+        }
+      }
       if (!Array.isArray(manifest.icons) || manifest.icons.length === 0) {
         violations.push({
           file: manifestRel,
@@ -131,7 +142,7 @@ function checkPwaSubpathHygiene(violations) {
   }
 
   const indexHtmlRel = relative(MNEMONIC_ROOT, INDEX_HTML_PATH);
-  const indexText = readFileSync(INDEX_HTML_PATH, 'utf8');
+  const indexText = stripHtmlComments(readFileSync(INDEX_HTML_PATH, 'utf8'));
   const indexLines = indexText.split(/\r?\n/);
   const linkPattern = /<link\b[^>]*>/gi;
   let linkMatch;
@@ -151,14 +162,64 @@ function checkPwaSubpathHygiene(violations) {
       });
     }
   }
+
+  const nameMetaLists = findAllMetaEntries(indexText, 'name');
+  const pwaMetaChecks = [
+    {
+      key: 'viewport',
+      valid: (val) => /(?:^|,|\s)viewport-fit\s*=\s*cover(?:$|,|\s)/i.test(val),
+      message: '<meta name="viewport"> must include viewport-fit=cover for edge-to-edge PWA rendering.',
+    },
+    {
+      key: 'color-scheme',
+      valid: (val) => {
+        const tokens = val.trim().toLowerCase().split(/\s+/);
+        return tokens.includes('light') && tokens.includes('dark');
+      },
+      message: '<meta name="color-scheme"> must include light dark to avoid light system bars.',
+    },
+    {
+      key: 'theme-color',
+      valid: (val) => /^#[0-9a-f]{3}([0-9a-f]{3}|[0-9a-f]{5})?$/i.test(val),
+      message: '<meta name="theme-color"> must define a valid hex color value.',
+    },
+  ];
+  for (const check of pwaMetaChecks) {
+    const entries = nameMetaLists.get(check.key) || [];
+    if (entries.length === 0) {
+      violations.push({
+        file: indexHtmlRel,
+        line: 1,
+        rule: 'pwa-dark-chrome',
+        message: check.message,
+        snippet: `(missing <meta name="${check.key}">)`,
+      });
+      continue;
+    }
+    for (const entry of entries) {
+      if (!check.valid(entry.content)) {
+        violations.push({
+          file: indexHtmlRel,
+          line: entry.line,
+          rule: 'pwa-dark-chrome',
+          message: check.message,
+          snippet: entry.snippet,
+        });
+      }
+    }
+  }
+}
+
+function stripHtmlComments(htmlText) {
+  return htmlText.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\r\n]/g, ' '));
 }
 
 function getHtmlAttr(tag, attrName) {
-  const match = new RegExp(`\\b${attrName}=(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
-  return (match?.[2] ?? match?.[1] ?? '').trim();
+  const match = new RegExp(`(?:^|\\s)${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\\x60]+))`, 'i').exec(tag);
+  return (match?.[3] ?? match?.[2] ?? match?.[1] ?? '').trim();
 }
 
-function findMetaEntries(htmlText, attrKey) {
+function findAllMetaEntries(htmlText, attrKey) {
   const entries = new Map();
   const metaPattern = /<meta\b[^>]*>/gi;
   let match;
@@ -166,11 +227,21 @@ function findMetaEntries(htmlText, attrKey) {
     const tag = match[0];
     const key = getHtmlAttr(tag, attrKey).toLowerCase();
     if (!key) continue;
-    entries.set(key, {
+    const list = entries.get(key) || [];
+    list.push({
       content: getHtmlAttr(tag, 'content'),
       line: lineAtOffset(htmlText, match.index),
       snippet: tag.trim(),
     });
+    entries.set(key, list);
+  }
+  return entries;
+}
+
+function findMetaEntries(htmlText, attrKey) {
+  const entries = new Map();
+  for (const [key, list] of findAllMetaEntries(stripHtmlComments(htmlText), attrKey)) {
+    entries.set(key, list[list.length - 1]);
   }
   return entries;
 }

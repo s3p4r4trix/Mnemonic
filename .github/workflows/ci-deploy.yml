@@ -107,6 +107,7 @@ jobs:
         working-directory: mnemonic
         run: node scripts/e2e-check.mjs --groups ${{ matrix.groups }} --workers 2
 
+  # Required status check in GitHub Ruleset 28088077 — never rename or remove this job ID.
   test-and-build:
     needs: [build, test-unit, e2e]
     if: always()

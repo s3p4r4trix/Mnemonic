@@ -4,7 +4,7 @@ Ranked round lets a player pick a mode and speed preset, dismiss the first-run b
 
 ## Sub-features
 
-- `ranked-setup` selects a ranked mode (`Classic`, `Reverse`, `Strict`, `Spatial`) and speed (`Relaxed`, `Normal`, `Speed`).
+- `ranked-setup` selects a ranked mode (`Classic`, `Reverse`, `Strict`, `Flash`, `Dual`) and speed (`Relaxed`, `Normal`, `Speed`).
 - `ranked-briefing` opens and dismisses the mode briefing dialog on first run.
 - `ranked-clear` records the flashed sequence, clicks the matching tiles back, and advances to Level 2.
 - `ranked-replay` triggers the one-time **Replay (1)** lifeline before the first tap and resets streak to `0`.
@@ -12,7 +12,8 @@ Ranked round lets a player pick a mode and speed preset, dismiss the first-run b
 
 ## How to get to it (user POV)
 
-- Choose a mode radio (`Classic`, `Reverse`, `Strict`, `Spatial`) and speed radio (`Relaxed`, `Normal`, `Speed`) in setup, then click `Start Game`.
+- Choose a mode radio (`Classic`, `Reverse`, `Strict`, `Flash`, `Dual`) and speed radio (`Relaxed`, `Normal`, `Speed`) in setup, then click `Start Game`.
+- In `Dual` mode, select the active feature chip (`#feature-chip-circle`, `#feature-chip-diamond`, `#feature-chip-triangle`, `#feature-chip-star`) or press `1`–`4` before tapping tiles.
 - During input before tapping any tile, click `Replay (1)` or press `R` to replay the sequence once.
 
 ## Driving it with control-mnemonic.mjs
