@@ -1,0 +1,57 @@
+@let s = summary();
+@if (s) {
+  @if (!hasBaseline()) {
+    <figure class="chart-figure chart-baseline-pending" [attr.aria-label]="figureAriaLabel()">
+      <div class="chart-header">
+        <span class="chart-title">Global Distribution</span>
+      </div>
+      <figcaption class="chart-caption">
+        <span>Collecting global baseline ({{ s.totalRuns }} / {{ s.minSampleSize }} runs).</span>
+      </figcaption>
+    </figure>
+  } @else if (histogram(); as hist) {
+    <figure class="chart-figure" [attr.aria-label]="figureAriaLabel()">
+      <div class="chart-header">
+        <span class="chart-title">Global Distribution</span>
+        <span class="chart-legend">
+          @if (hist.hasHighlight) {
+            <span class="legend-item">
+              <span class="legend-swatch is-you" aria-hidden="true"></span>
+              You
+            </span>
+          }
+          <span class="legend-item">
+            <span class="legend-swatch is-global" aria-hidden="true"></span>
+            Global ({{ s.totalRuns }} runs)
+          </span>
+        </span>
+      </div>
+
+      <svg
+        class="chart-svg"
+        viewBox="0 0 320 76"
+        aria-hidden="true"
+        focusable="false">
+        <path class="chart-grid" [attr.d]="hist.baselinePath" />
+        @if (hist.otherBarsPath) {
+          <path class="dist-bars" [attr.d]="hist.otherBarsPath" />
+        }
+        @if (hist.highlightBarPath) {
+          <path class="dist-bar-highlight" [attr.d]="hist.highlightBarPath" />
+        }
+        <text class="chart-axis-text" x="14" y="70" text-anchor="start">{{ hist.minLabel }}</text>
+        <text class="chart-axis-text" x="306" y="70" text-anchor="end">{{ hist.maxLabel }}</text>
+      </svg>
+
+      <figcaption class="chart-caption">
+        @if (topPercent() !== null && ordinalPercentile() !== null && formattedUserValue(); as userText) {
+          <span>
+            Your score ({{ userText }}): Top {{ topPercent() }}% ({{ ordinalPercentile() }} percentile &middot; {{ s.totalRuns }} runs)
+          </span>
+        } @else {
+          <span>Global sample: {{ s.totalRuns }} anonymous runs</span>
+        }
+      </figcaption>
+    </figure>
+  }
+}

@@ -22,6 +22,7 @@ import { SPAN_TEST_STORAGE_KEY } from '../models/span-test.model';
 import { TILE_FEATURE_IDS } from '../models/tile-feature.model';
 import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from './daily-challenge.service';
 import { HAPTICS_STORAGE_KEY, HapticsService } from './haptics.service';
+import { PercentileService } from './percentile.service';
 import { SoundService } from './sound.service';
 import { SpanTestService } from './span-test.service';
 import {
@@ -1524,6 +1525,110 @@ describe("GameService", () => {
       expect(service.practiceOutcome()).toBe("missed");
       expect(service.tiles().find(t => t.id === pSeq[0])?.isFeatureMismatch).toBeTrue();
       expect(statsService.statsForMode("dual-feature")().gamesPlayed).toBe(gamesBeforePractice);
+    });
+  });
+
+  describe("PercentileService boundary integration", () => {
+    it("submits ranked, official daily, and completed span-test runs while skipping unranked retries and practice", () => {
+      const percentileService = TestBed.inject(PercentileService);
+      const submitSpy = spyOn(percentileService, "submitCompletedRun");
+
+      // 1. Ranked run submits
+      service.setMode("classic");
+      service.setSpeedPreset("speed");
+      service.startGame();
+      const seq1 = [...service.getSequence()];
+      service.completeSequencePlayback();
+      seq1.forEach(id => service.handlePlayerTileClick(id));
+      service.advanceToNextRound();
+      const seq2 = [...service.getSequence()];
+      const wrong2 = service.tiles().find(t => !seq2.includes(t.id))!;
+      service.completeSequencePlayback();
+      seq2.slice(0, seq2.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong2.id);
+
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+      expect(submitSpy.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({
+          runKind: "ranked",
+          mode: "classic",
+          dateKeyOrAll: "all",
+          score: 6,
+          level: 2,
+          speedPreset: "speed",
+          usedDecoys: false,
+        })
+      );
+      expect(submitSpy.calls.mostRecent().args[0].elapsedMs).toBeGreaterThan(0);
+
+      // 2. Unranked retryLevel does not submit
+      service.retryLastLevel();
+      const seqRetry = [...service.getSequence()];
+      const wrongRetry = service.tiles().find(t => !seqRetry.includes(t.id))!;
+      service.completeSequencePlayback();
+      seqRetry.slice(0, seqRetry.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrongRetry.id);
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+
+      // 3. Practice does not submit
+      service.setPracticeLevel(1);
+      service.startPractice();
+      const pSeq = [...service.getSequence()];
+      const pWrong = service.tiles().find(t => !pSeq.includes(t.id))!;
+      service.completeSequencePlayback();
+      pSeq.slice(0, pSeq.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(pWrong.id);
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+
+      // 4. Official Daily Challenge submits; Daily Replay does not
+      service.startDailyChallenge(new Date(2026, 11, 3, 12, 0));
+      const dSeq = [...service.getSequence()];
+      const dWrong = service.tiles().find(t => !dSeq.includes(t.id))!;
+      service.completeSequencePlayback();
+      dSeq.slice(0, dSeq.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(dWrong.id);
+      expect(submitSpy).toHaveBeenCalledTimes(2);
+      expect(submitSpy.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({
+          runKind: "daily",
+          mode: "classic",
+          dateKeyOrAll: "2026-12-03",
+          score: 0,
+          level: 1,
+          speedPreset: "normal",
+          usedDecoys: false,
+        })
+      );
+
+      service.replayActiveDailyChallenge();
+      const rSeq = [...service.getSequence()];
+      const rWrong = service.tiles().find(t => !rSeq.includes(t.id))!;
+      service.completeSequencePlayback();
+      rSeq.slice(0, rSeq.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(rWrong.id);
+      expect(submitSpy).toHaveBeenCalledTimes(2);
+
+      // 5. Completed 10-round Span Test submits
+      service.startSpanTest();
+      for (let i = 0; i < 10; i++) {
+        const sSeq = [...service.getSequence()];
+        service.completeSequencePlayback();
+        sSeq.forEach(id => service.handlePlayerTileClick(id));
+        if (i < 9) service.advanceToNextRound();
+      }
+      expect(submitSpy).toHaveBeenCalledTimes(3);
+      expect(submitSpy.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({
+          runKind: "span-test",
+          mode: "strict",
+          dateKeyOrAll: "all",
+          score: 0,
+          level: 10,
+          speedPreset: "normal",
+          usedDecoys: false,
+        })
+      );
+      expect(submitSpy.calls.mostRecent().args[0].convergedSpan).toBeGreaterThanOrEqual(2);
     });
   });
 });

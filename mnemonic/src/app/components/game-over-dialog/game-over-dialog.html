@@ -60,6 +60,9 @@
     }
     <p>Correctly clicked in sequence: {{ correctlyClickedTilesInSequence() }}</p>
     <p>Correctly clicked not in sequence: {{ correctlyClickedTilesNotInSequence() }}</p>
+    @if (globalPercentileText(); as rankText) {
+      <p id="game-over-global-percentile" class="global-percentile-note">{{ rankText }}</p>
+    }
 
     <span class="final-score-label">Final Score:</span>
     <span class="final-score-value">{{ gameService.score() }}</span>

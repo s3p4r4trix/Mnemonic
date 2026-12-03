@@ -8,17 +8,26 @@ import { compareSpanToBracket, CORSI_AGE_BRACKETS } from '../../models/span-test
 import { RunRecord } from '../../models/stats.model';
 import { DailyChallengeService } from '../../services/daily-challenge.service';
 import { GameService } from '../../services/game.service';
+import { PercentileLookupQuery, PercentileService } from '../../services/percentile.service';
 import { SpanTestService } from '../../services/span-test.service';
 import { StatsService } from '../../services/stats.service';
 import { formatRoundOutcomes } from '../../utils/daily-rng';
 import { IconComponent } from '../icon/icon';
+import { PercentileDistributionComponent } from '../percentile-distribution/percentile-distribution';
 import { ProgressChartComponent } from '../progress-chart/progress-chart';
 
 export type StatsTab = GameMode | "daily" | "span";
 
 @Component({
   selector: "app-stats-dialog",
-  imports: [DatePipe, IconComponent, MatDialogModule, MatButtonModule, ProgressChartComponent],
+  imports: [
+    DatePipe,
+    IconComponent,
+    MatDialogModule,
+    MatButtonModule,
+    PercentileDistributionComponent,
+    ProgressChartComponent,
+  ],
   templateUrl: "./stats-dialog.html",
   styleUrls: ["./stats-dialog.scss"],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,6 +36,7 @@ export class StatsDialogComponent {
   readonly statsService = inject(StatsService);
   readonly dailyService = inject(DailyChallengeService);
   readonly spanTestService = inject(SpanTestService);
+  readonly percentileService = inject(PercentileService);
   readonly #gameService = inject(GameService);
   readonly #dialogRef = inject(MatDialogRef<StatsDialogComponent>);
   readonly #hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -86,8 +96,67 @@ export class StatsDialogComponent {
   });
   readonly shareText = computed(() => this.dailyService.getShareText());
 
+  readonly distributionMeta = computed<{
+    readonly query: PercentileLookupQuery;
+    readonly label: string;
+    readonly unitLabel: string;
+    readonly userValue: number | null;
+  }>(() => {
+    const tab = this.selectedTab();
+    if (tab === "daily") {
+      const score = this.dailyService.todayResult()?.score ?? null;
+      return {
+        query: {
+          runKind: "daily",
+          mode: "classic",
+          dateKeyOrAll: this.dailyService.todayKey(),
+          score,
+        },
+        label: "Daily Challenge",
+        unitLabel: "pts",
+        userValue: score,
+      };
+    }
+    if (tab === "span") {
+      const span = this.spanTestService.bestSpan();
+      return {
+        query: {
+          runKind: "span-test",
+          mode: "strict",
+          dateKeyOrAll: "all",
+          score: span,
+        },
+        label: "Span Test",
+        unitLabel: "tiles",
+        userValue: span,
+      };
+    }
+    const stats = this.statsService.statsForMode(tab)();
+    const bestScore = stats.gamesPlayed > 0 ? stats.bestScore : null;
+    return {
+      query: {
+        runKind: "ranked",
+        mode: tab,
+        dateKeyOrAll: "all",
+        score: bestScore,
+      },
+      label: GAME_MODE_CONFIGS[tab].label,
+      unitLabel: "pts",
+      userValue: bestScore,
+    };
+  });
+
+  readonly activeDistribution = computed(() =>
+    this.percentileService.cachedDistributionFor(this.distributionMeta().query)
+  );
+
   constructor() {
     this.dailyService.refreshToday();
+    effect(() => {
+      if (!this.percentileService.isActive()) return;
+      const { query } = this.distributionMeta();
+      void this.percentileService.loadDistribution(query);
+    });
     let resizeObserver: ResizeObserver | null = null;
     effect(() => {
       this.selectedTab();
@@ -234,6 +303,10 @@ export class StatsDialogComponent {
       this.statsService.resetStats(tab);
     }
     this.confirmingReset.set(false);
+  }
+
+  togglePercentiles(): void {
+    this.percentileService.setEnabled(!this.percentileService.enabled());
   }
 
   close(): void {
