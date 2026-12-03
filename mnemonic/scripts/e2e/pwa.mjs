@@ -186,12 +186,16 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
 
     const linkHrefs = await cdp.eval(`({
       colorSchemeMeta: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content'),
+      appleCapable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute('content'),
+      appleStatusBar: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute('content'),
       manifest: document.querySelector('link[rel="manifest"]')?.getAttribute('href'),
       apple: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href'),
       svgIcon: document.querySelector('link[rel="icon"][type="image/svg+xml"]')?.getAttribute('href'),
     })`);
     assert.deepEqual(linkHrefs, {
       colorSchemeMeta: 'light dark',
+      appleCapable: 'yes',
+      appleStatusBar: 'black-translucent',
       manifest: 'manifest.webmanifest',
       apple: 'icons/apple-touch-icon.png',
       svgIcon: 'icons/icon.svg',
