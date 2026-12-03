@@ -87,7 +87,7 @@ jobs:
           - shard: core-diagnostics-pwa
             groups: core-daily,briefings-span,pwa
           - shard: modifiers-analytics
-            groups: practice-replay,decoys,analytics-haptics
+            groups: practice-replay,decoys,dual-feature,analytics-haptics
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

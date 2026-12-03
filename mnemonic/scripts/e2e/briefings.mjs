@@ -71,7 +71,7 @@ export async function verifyModeBriefingsAndGuide(cdp, screenshotsDir) {
     hasReset: Boolean(document.querySelector('#reset-briefings-button')),
   })`);
   assert.equal(guideInit.title, 'How to Play');
-  assert.equal(guideInit.tabCount, 8);
+  assert.equal(guideInit.tabCount, 9);
   assert.equal(guideInit.hasReset, true);
   await cdp.eval(`document.querySelector('#guide-tab-install')?.click()`);
   await sleep(100);

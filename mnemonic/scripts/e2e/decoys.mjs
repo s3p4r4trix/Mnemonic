@@ -322,7 +322,7 @@ export async function verifyDecoys(cdp, screenshotsDir) {
   // 2. Verify Rules Guide documents Decoys in ranked modes and Practice
   await cdp.eval(`document.querySelector('#rules-guide-button')?.click()`);
   await sleep(200);
-  for (const tabId of ['classic', 'reverse', 'strict', 'spatial-flash', 'practice']) {
+  for (const tabId of ['classic', 'reverse', 'strict', 'spatial-flash', 'dual-feature', 'practice']) {
     await cdp.eval(`document.querySelector('#guide-tab-${tabId}')?.click()`);
     await sleep(60);
     const guideText = await cdp.eval(`document.querySelector('app-mode-briefing-dialog')?.innerText || ''`);

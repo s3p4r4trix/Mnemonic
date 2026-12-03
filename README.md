@@ -26,7 +26,7 @@ Each speed pill displays the active mode's flash hint in parentheses.
 
 ### Ranked modes
 
-All four ranked modes support consecutive-clear streaks, **1x Replay**, and **Interleaved Decoys**.
+All five ranked modes support consecutive-clear streaks, **1x Replay**, and **Interleaved Decoys**.
 
 | Mode | Recall rule | Scoring | Miss ends round | Max streak |
 | :--- | :--- | :--- | :--- | :--- |
@@ -34,6 +34,7 @@ All four ranked modes support consecutive-clear streaks, **1x Replay**, and **In
 | **Reverse Recall** | Reverse sequence | `3` pts exact reverse, `1` pt out of order | After full selection count | `2x` |
 | **Strict Order** | Exact forward order | `2` pts per tile | Immediately on first wrong tap | `2.5x` |
 | **Spatial Flash** | Simultaneous burst | `1` pt per target tile in any order | After full selection count | `2x` |
+| **Dual-Feature** | Position + color/symbol (`Circle`, `Diamond`, `Triangle`, `Star`, keys `1`–`4`) | `3` pts exact order & feature, `1` pt out of order with matching feature | After full selection count (wrong tile or wrong feature) | `2x` |
 
 ### Run modifiers
 
@@ -127,7 +128,7 @@ npm run verify
 
 ## CI and deployment
 
-On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails` and `npm run build` in parallel with `npm run test:ci`, runs the live-browser E2E suite across two parallel shards (`--groups core-daily,briefings-span,pwa` and `--groups practice-replay,decoys,analytics-haptics` with `--workers 2`), and reports the `test-and-build` summary status check. Pushes to `main` deploy the built `docs/` artifact to GitHub Pages after `test-and-build` succeeds.
+On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails` and `npm run build` in parallel with `npm run test:ci`, runs the live-browser E2E suite across two parallel shards (`--groups core-daily,briefings-span,pwa` and `--groups practice-replay,decoys,dual-feature,analytics-haptics` with `--workers 2`), and reports the `test-and-build` summary status check. Pushes to `main` deploy the built `docs/` artifact to GitHub Pages after `test-and-build` succeeds.
 
 ## License
 
