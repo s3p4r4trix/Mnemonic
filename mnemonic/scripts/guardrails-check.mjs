@@ -95,12 +95,12 @@ function checkPwaSubpathHygiene(violations) {
         }
       }
       for (const field of ['background_color', 'theme_color']) {
-        if (manifest[field] !== '#11101a') {
+        if (manifest[field] !== '#252238') {
           violations.push({
             file: manifestRel,
             line: 1,
             rule: 'pwa-dark-chrome',
-            message: `Manifest "${field}" must equal "#11101a" so standalone PWA bars never flash white.`,
+            message: `Manifest "${field}" must equal "#252238" (Ink & Iris slate) for standalone PWA chrome.`,
             snippet: `"${field}": ${JSON.stringify(manifest[field])}`,
           });
         }

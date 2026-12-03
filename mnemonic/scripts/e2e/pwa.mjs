@@ -143,8 +143,8 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
     assert.equal(manifest.scope, './');
     assert.equal(manifest.display, 'standalone');
     assert.equal(manifest.orientation, 'any');
-    assert.equal(manifest.theme_color, '#11101a');
-    assert.equal(manifest.background_color, '#11101a');
+    assert.equal(manifest.theme_color, '#252238');
+    assert.equal(manifest.background_color, '#252238');
     assert.equal(manifest.icons.length, 4);
 
     const expectedIcons = [
