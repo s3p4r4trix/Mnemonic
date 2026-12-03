@@ -213,6 +213,28 @@
   font-size: var(--tile-badge-miss-size, 1.35rem);
 }
 
+.tile.feature-mismatch {
+  container-type: inline-size;
+
+  .tile-badge-miss-compact {
+    position: absolute;
+    top: min(4px, 8cqi);
+    left: min(4px, 8cqi);
+    font-size: min(var(--tile-badge-hit-size, 0.72rem), 30cqi);
+  }
+
+  .tile-badge-feature {
+    top: min(4px, 8cqi);
+    right: min(4px, 8cqi);
+    font-size: min(var(--tile-badge-hit-size, 0.72rem), 30cqi);
+  }
+
+  .tile-order {
+    font-size: min(var(--tile-order-size, 1.05rem), 42cqi);
+    margin-top: min(10px, 28cqi);
+  }
+}
+
 .tile-feature-symbol {
   display: inline-flex;
   align-items: center;

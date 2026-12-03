@@ -136,9 +136,14 @@ export async function waitForHttp(url, timeoutMs = 15000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-export async function waitForCdp(port, timeoutMs = 15000) {
+export async function waitForCdp(port, timeoutMs = 30000, chrome = null) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (chrome && (chrome.exitCode !== null || chrome.signalCode !== null)) {
+      throw new Error(
+        `Chrome exited before opening CDP on port ${port} (code=${chrome.exitCode}, signal=${chrome.signalCode})`
+      );
+    }
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/list`);
       const targets = await res.json();
@@ -281,9 +286,8 @@ export async function removeTempDir(dirPath) {
 export async function withIsolatedChrome(
   targetUrl,
   fn,
-  { windowSize = '430,820', readySelector = 'h1', profilePrefix = 'mnemonic-e2e-' } = {}
+  { windowSize = '430,820', readySelector = 'h1', profilePrefix = 'mnemonic-e2e-', appMode = false } = {}
 ) {
-  const debugPort = await pickFreePort();
   const chromeBin = findChromeBinary();
   const userDataDir = mkdtempSync(join(tmpdir(), profilePrefix));
   let chrome = null;
@@ -291,27 +295,42 @@ export async function withIsolatedChrome(
   let cdp = null;
 
   try {
-    let launchError = null;
-    chrome = spawn(
-      chromeBin,
-      [
-        '--headless=new',
-        '--no-sandbox',
-        '--disable-gpu',
-        `--user-data-dir=${userDataDir}`,
-        `--remote-debugging-port=${debugPort}`,
-        `--window-size=${windowSize}`,
-        targetUrl,
-      ],
-      { stdio: 'ignore', detached: process.platform !== 'win32' }
-    );
-    chrome.on('error', (err) => {
-      launchError = err;
-    });
-    if (launchError) throw launchError;
+    let wsUrl = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const debugPort = await pickFreePort();
+      let launchError = null;
+      chrome = spawn(
+        chromeBin,
+        [
+          '--headless=new',
+          '--no-sandbox',
+          '--disable-gpu',
+          `--user-data-dir=${userDataDir}`,
+          `--remote-debugging-port=${debugPort}`,
+          `--window-size=${windowSize}`,
+          appMode ? `--app=${targetUrl}` : targetUrl,
+        ],
+        { stdio: 'ignore', detached: process.platform !== 'win32' }
+      );
+      chrome.on('error', (err) => {
+        launchError = err;
+      });
+      if (launchError) throw launchError;
 
-    const wsUrl = await waitForCdp(debugPort);
-    if (launchError) throw launchError;
+      try {
+        wsUrl = await waitForCdp(debugPort, 30000, chrome);
+        if (launchError) throw launchError;
+        break;
+      } catch (err) {
+        signalProcessTree(chrome, 'SIGKILL');
+        chrome = null;
+        if (attempt === 2) throw err;
+        await removeTempDir(userDataDir);
+        mkdirSync(userDataDir, { recursive: true });
+        await sleep(300);
+      }
+    }
+
     ws = new WebSocket(wsUrl);
     await new Promise((resolveOpen, rejectOpen) => {
       ws.addEventListener('open', resolveOpen);

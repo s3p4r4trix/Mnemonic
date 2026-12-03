@@ -15,7 +15,12 @@ import {
   withIsolatedChrome,
 } from './cdp.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './icons.mjs';
-import { RESPONSIVE_VIEWPORTS, assertMinTouchTargets } from './responsive.mjs';
+import {
+  PIXEL_10_VIEWPORT,
+  RESPONSIVE_VIEWPORTS,
+  assertDialogSurfaceAtCurrentViewport,
+  assertMinTouchTargets,
+} from './responsive.mjs';
 import { measureContrastProbes } from './theme.mjs';
 
 const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -56,6 +61,146 @@ async function normalReloadAndWait(cdp, readySelector, timeoutMs = 10000) {
     `!window.__pwaReloadSentinel && Boolean(document.querySelector(${JSON.stringify(readySelector)}))`,
     `reload waiting for "${readySelector}"`,
     timeoutMs
+  );
+}
+
+async function verifyStandalonePixel10(subpathUrl, screenshotsDir) {
+  return withIsolatedChrome(
+    subpathUrl,
+    async (cdp) => {
+      await cdp.send('Emulation.setUserAgentOverride', {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36',
+      });
+      await normalReloadAndWait(cdp, '#start-primary-button');
+      await setViewport(
+        cdp,
+        PIXEL_10_VIEWPORT.width,
+        PIXEL_10_VIEWPORT.height,
+        PIXEL_10_VIEWPORT.mobile
+      );
+
+      // Simulate beforeinstallprompt firing to verify standalone mode keeps #pwa-install-banner suppressed
+      await cdp.eval(`(() => {
+        const ev = new Event('beforeinstallprompt', { cancelable: true });
+        ev.prompt = async () => {};
+        ev.userChoice = Promise.resolve({ outcome: 'dismissed', platform: 'android' });
+        window.dispatchEvent(ev);
+      })()`);
+      await sleep(100);
+
+      const themeChecks = {};
+      for (const theme of ['light', 'dark']) {
+        const isDark = await cdp.eval(`document.documentElement.classList.contains('dark')`);
+        if ((theme === 'dark') !== isDark) {
+          await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+          await sleep(350);
+        }
+
+        const expectedMeta = theme === 'dark' ? '#11101a' : '#f8f7fc';
+        const expectedBg = theme === 'dark' ? 'rgb(17, 16, 26)' : 'rgb(248, 247, 252)';
+
+        const layout = await cdp.eval(`(() => {
+          const html = document.documentElement;
+          const body = document.body;
+          const main = document.querySelector('.main-container');
+          const header = document.querySelector('.app-header');
+          const gameArea = document.querySelector('.game-area');
+          const htmlR = html.getBoundingClientRect();
+          const bodyR = body.getBoundingClientRect();
+          const mainR = main?.getBoundingClientRect();
+          const headerCs = header && getComputedStyle(header);
+          const gameCs = gameArea && getComputedStyle(gameArea);
+          return {
+            standaloneMatch: window.matchMedia('(display-mode: standalone)').matches,
+            hasThemeClass: html.classList.contains(${JSON.stringify(theme)}),
+            bodyHasThemeClass: body.classList.contains('light') || body.classList.contains('dark'),
+            themeColorMeta: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight,
+            scrollWidth: html.scrollWidth,
+            scrollHeight: html.scrollHeight,
+            htmlHeight: Math.round(htmlR.height),
+            htmlBottom: Math.round(htmlR.bottom),
+            bodyHeight: Math.round(bodyR.height),
+            bodyBottom: Math.round(bodyR.bottom),
+            mainHeight: Math.round(mainR?.height || 0),
+            mainBottom: Math.round(mainR?.bottom || 0),
+            htmlBg: getComputedStyle(html).backgroundColor,
+            bodyBg: getComputedStyle(body).backgroundColor,
+            installBannerPresent: Boolean(document.querySelector('#pwa-install-banner')),
+            headerPadTop: parseFloat(headerCs?.paddingTop || '0'),
+            headerPadLeft: parseFloat(headerCs?.paddingLeft || '0'),
+            headerPadRight: parseFloat(headerCs?.paddingRight || '0'),
+            gamePadBottom: parseFloat(gameCs?.paddingBottom || '0'),
+          };
+        })()`);
+
+        assert.equal(layout.standaloneMatch, true, `Pixel 10 ${theme}: display-mode: standalone must match`);
+        assert.equal(layout.hasThemeClass, true, `Pixel 10 ${theme}: <html> missing .${theme}`);
+        assert.equal(layout.bodyHasThemeClass, false, `Pixel 10 ${theme}: <body> must not carry theme class`);
+        assert.equal(layout.themeColorMeta, expectedMeta, `Pixel 10 ${theme}: theme-color mismatch`);
+        assert.equal(layout.installBannerPresent, false, `Pixel 10 ${theme}: #pwa-install-banner must hide in standalone`);
+        assert.ok(layout.scrollWidth <= layout.innerWidth, `Pixel 10 ${theme}: horizontal overflow`);
+        assert.ok(layout.scrollHeight <= layout.innerHeight, `Pixel 10 ${theme}: vertical overflow`);
+        assert.ok(layout.htmlHeight >= layout.innerHeight && layout.htmlBottom >= layout.innerHeight, `Pixel 10 ${theme}: <html> failed 100dvh fill`);
+        assert.ok(layout.bodyHeight >= layout.innerHeight && layout.bodyBottom >= layout.innerHeight, `Pixel 10 ${theme}: <body> failed 100dvh fill`);
+        assert.ok(layout.mainHeight >= layout.innerHeight && layout.mainBottom >= layout.innerHeight, `Pixel 10 ${theme}: .main-container failed 100dvh fill`);
+        assert.equal(layout.htmlBg, expectedBg, `Pixel 10 ${theme}: html surface mismatch`);
+        assert.equal(layout.bodyBg, expectedBg, `Pixel 10 ${theme}: body surface mismatch`);
+        assert.ok(layout.headerPadTop >= 12 && layout.headerPadLeft >= 16 && layout.headerPadRight >= 16, `Pixel 10 ${theme}: header safe-area padding too small`);
+        assert.ok(layout.gamePadBottom >= 20, `Pixel 10 ${theme}: bottom safe-area padding too small`);
+
+        await cdp.screenshot(screenshotsDir, `pwa_standalone_412x915_${theme}.png`);
+
+        // Open Stats dialog to confirm .cdk-overlay-container inset: 0 and safe-area wrapper padding
+        await cdp.eval(`document.querySelector('#stats-button')?.click()`);
+        await sleep(200);
+        await assertDialogSurfaceAtCurrentViewport(cdp, 'app-stats-dialog', `standalone-412-${theme}`);
+        const overlay = await cdp.eval(`(() => {
+          const oc = document.querySelector('.cdk-overlay-container');
+          const ow = document.querySelector('.cdk-global-overlay-wrapper');
+          const cs = oc && getComputedStyle(oc);
+          const r = oc?.getBoundingClientRect();
+          return {
+            top: cs?.top,
+            right: cs?.right,
+            bottom: cs?.bottom,
+            left: cs?.left,
+            width: Math.round(r?.width || 0),
+            height: Math.round(r?.height || 0),
+            hasWrapper: Boolean(ow),
+          };
+        })()`);
+        assert.deepEqual(overlay, {
+          top: '0px',
+          right: '0px',
+          bottom: '0px',
+          left: '0px',
+          width: PIXEL_10_VIEWPORT.width,
+          height: PIXEL_10_VIEWPORT.height,
+          hasWrapper: true,
+        });
+        await cdp.eval(
+          `[...document.querySelectorAll('app-stats-dialog button')].find((b) => b.textContent.trim() === 'Close')?.click()`
+        );
+        await sleep(200);
+
+        themeChecks[theme] = {
+          themeColor: layout.themeColorMeta,
+          fillHeight: `${layout.mainHeight}px`,
+          overlay: `${overlay.width}x${overlay.height}`,
+        };
+      }
+
+      assert.deepEqual(cdp.consoleErrors, [], `Standalone Pixel 10 console errors: ${cdp.consoleErrors.join('; ')}`);
+      return themeChecks;
+    },
+    {
+      windowSize: `${PIXEL_10_VIEWPORT.width},${PIXEL_10_VIEWPORT.height}`,
+      profilePrefix: 'mnemonic-pwa-standalone-e2e-',
+      appMode: true,
+    }
   );
 }
 
@@ -175,7 +320,7 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
     assert.match(svgRes.headers.get('content-type') || '', /image\/svg\+xml/i);
 
     // 2. Launch isolated Chrome against /Mnemonic/
-    return await withIsolatedChrome(
+    const mainResult = await withIsolatedChrome(
       subpathUrl,
       async (cdp) => {
         await waitForPagePredicate(
@@ -617,6 +762,12 @@ export async function verifyPwaSubpathOfflineAndUpdates(docsDir, screenshotsDir)
       },
       { profilePrefix: 'mnemonic-pwa-e2e-', readySelector: null }
     );
+
+    const standalonePixel10 = await verifyStandalonePixel10(subpathUrl, screenshotsDir);
+    return {
+      ...mainResult,
+      standalonePixel10,
+    };
   } finally {
     await new Promise((resolveClose) => server.close(resolveClose));
   }

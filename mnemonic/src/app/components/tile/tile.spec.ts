@@ -182,7 +182,7 @@ describe('TileComponent', () => {
     expect(button().querySelector('.tile-feature-symbol app-icon[data-icon="shape-star"] svg')).not.toBeNull();
     expect(button().getAttribute('aria-label')).toBe('Tile 1, selected Star');
 
-    // Review: feature mismatch shows wrong state, clears data-feature, and describes expected vs selected
+    // Review: feature mismatch shows wrong state, clears data-feature, reveals expected feature + order + x, and describes expected vs selected
     gameService.gameState.set('over');
     host.tile.set({
       id: 0,
@@ -200,9 +200,49 @@ describe('TileComponent', () => {
     expect(button().getAttribute('data-feature')).toBeNull();
     expect(button().querySelector('.tile-feature-symbol')).toBeNull();
     expect(button().classList.contains('incorrect-clicked')).toBeTrue();
+    expect(button().classList.contains('feature-mismatch')).toBeTrue();
+    expect(button().querySelector('.tile-order')?.textContent?.trim()).toBe('1');
+    expect(button().querySelector('.tile-badge-miss app-icon[data-icon="x"] svg')).not.toBeNull();
+    expect(button().querySelector('.tile-badge-feature app-icon[data-icon="shape-diamond"] svg')).not.toBeNull();
     expect(button().getAttribute('aria-label')).toBe(
       'Tile 1, wrong feature: selected Star, expected Diamond, sequence step 1'
     );
+
+    // Review: wrong-tile miss (non-mismatch) keeps only centered x without order or expected feature badge
+    host.tile.set({
+      id: 4,
+      lit: false,
+      selectedByPlayer: true,
+      isCorrectAndClicked: false,
+      isCorrectAndNotClicked: false,
+      isIncorrectAndClicked: true,
+      isFeatureMismatch: false,
+      sequenceOrder: undefined,
+    });
+    fixture.detectChanges();
+    expect(button().classList.contains('incorrect-clicked')).toBeTrue();
+    expect(button().classList.contains('feature-mismatch')).toBeFalse();
+    expect(button().querySelector('.tile-order')).toBeNull();
+    expect(button().querySelector('.tile-badge-feature')).toBeNull();
+    expect(button().querySelector('.tile-badge-miss app-icon[data-icon="x"] svg')).not.toBeNull();
+
+    // Review: hit tile stays clean with sequence order and check badge only
+    host.tile.set({
+      id: 1,
+      lit: false,
+      feature: 'circle',
+      selectedByPlayer: true,
+      selectedFeature: 'circle',
+      isCorrectAndClicked: true,
+      isCorrectAndNotClicked: false,
+      isIncorrectAndClicked: false,
+      sequenceOrder: 3,
+    });
+    fixture.detectChanges();
+    expect(button().getAttribute('data-feature')).toBeNull();
+    expect(button().querySelector('.tile-order')?.textContent?.trim()).toBe('3');
+    expect(button().querySelector('.tile-badge-hit app-icon[data-icon="check"] svg')).not.toBeNull();
+    expect(button().querySelector('.tile-badge-feature')).toBeNull();
 
     // Review: missed target reveals corner feature badge alongside sequence step
     host.tile.set({

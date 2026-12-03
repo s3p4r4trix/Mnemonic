@@ -20,7 +20,7 @@ function readPngDimensions(buf) {
   };
 }
 
-function blendRgba(fg, bg, alpha) {
+export function blendRgba(fg, bg, alpha) {
   return {
     r: Math.round(fg.r * alpha + bg.r * (1 - alpha)),
     g: Math.round(fg.g * alpha + bg.g * (1 - alpha)),
@@ -29,7 +29,7 @@ function blendRgba(fg, bg, alpha) {
   };
 }
 
-function extractPatternColor(backgroundImage, label) {
+export function extractPatternColor(backgroundImage, label) {
   const matches = backgroundImage.match(/rgba?\([^)]+\)/g) || [];
   const visible = matches.map((s) => parseRgbString(s)).filter((c) => c && c.a > 0);
   assert.ok(visible.length > 0, `${label}: expected visible pattern color in "${backgroundImage}"`);
