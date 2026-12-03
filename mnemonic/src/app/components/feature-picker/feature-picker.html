@@ -1,0 +1,20 @@
+<div class="feature-picker" role="radiogroup" aria-label="Tile feature">
+  @for (feature of features; track feature.id) {
+    <button
+      type="button"
+      class="feature-chip"
+      [id]="'feature-chip-' + feature.id"
+      [attr.data-feature]="feature.id"
+      role="radio"
+      [attr.aria-checked]="gameService.activeFeature() === feature.id"
+      [class.active]="gameService.activeFeature() === feature.id"
+      [disabled]="gameService.gameState() !== 'input'"
+      [attr.aria-label]="feature.label + ', shortcut ' + feature.shortcut"
+      (click)="selectFeature(feature.id)">
+      <span class="feature-chip-swatch" aria-hidden="true">
+        <app-icon [name]="feature.icon" [strokeWidth]="2.25" aria-hidden="true" />
+      </span>
+      <span class="feature-chip-label">{{ feature.label }}</span>
+    </button>
+  }
+</div>

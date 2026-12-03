@@ -153,4 +153,71 @@ describe('TileComponent', () => {
     expect(button().classList.contains('decoy')).toBeFalse();
     expect(button().querySelector('.tile-badge-decoy')).toBeNull();
   });
+
+  it('renders feature symbol and data-feature when lit or selected, and clears data-feature with mismatch/missed review hints', () => {
+    const button = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('button.tile') as HTMLButtonElement;
+
+    gameService.gameState.set('sequence');
+    host.tile.set({
+      id: 0,
+      lit: true,
+      feature: 'diamond',
+      selectedByPlayer: false,
+    });
+    fixture.detectChanges();
+    expect(button().getAttribute('data-feature')).toBe('diamond');
+    expect(button().querySelector('.tile-feature-symbol app-icon[data-icon="shape-diamond"] svg')).not.toBeNull();
+    expect(button().getAttribute('aria-label')).toBe('Tile 1, flashed Diamond');
+
+    gameService.gameState.set('input');
+    host.tile.set({
+      id: 0,
+      lit: false,
+      selectedByPlayer: true,
+      selectedFeature: 'star',
+    });
+    fixture.detectChanges();
+    expect(button().getAttribute('data-feature')).toBe('star');
+    expect(button().querySelector('.tile-feature-symbol app-icon[data-icon="shape-star"] svg')).not.toBeNull();
+    expect(button().getAttribute('aria-label')).toBe('Tile 1, selected Star');
+
+    // Review: feature mismatch shows wrong state, clears data-feature, and describes expected vs selected
+    gameService.gameState.set('over');
+    host.tile.set({
+      id: 0,
+      lit: false,
+      feature: 'diamond',
+      selectedByPlayer: true,
+      selectedFeature: 'star',
+      isCorrectAndClicked: false,
+      isCorrectAndNotClicked: false,
+      isIncorrectAndClicked: true,
+      isFeatureMismatch: true,
+      sequenceOrder: 1,
+    });
+    fixture.detectChanges();
+    expect(button().getAttribute('data-feature')).toBeNull();
+    expect(button().querySelector('.tile-feature-symbol')).toBeNull();
+    expect(button().classList.contains('incorrect-clicked')).toBeTrue();
+    expect(button().getAttribute('aria-label')).toBe(
+      'Tile 1, wrong feature: selected Star, expected Diamond, sequence step 1'
+    );
+
+    // Review: missed target reveals corner feature badge alongside sequence step
+    host.tile.set({
+      id: 2,
+      lit: false,
+      feature: 'triangle',
+      selectedByPlayer: false,
+      isCorrectAndClicked: false,
+      isCorrectAndNotClicked: true,
+      isIncorrectAndClicked: false,
+      sequenceOrder: 2,
+    });
+    fixture.detectChanges();
+    expect(button().querySelector('.tile-order-missed')?.textContent?.trim()).toBe('2');
+    expect(button().querySelector('.tile-badge-feature app-icon[data-icon="shape-triangle"] svg')).not.toBeNull();
+    expect(button().getAttribute('aria-label')).toBe('Tile 3, missed target, Triangle, sequence step 2');
+  });
 });
