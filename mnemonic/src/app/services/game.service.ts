@@ -25,6 +25,7 @@ import {Tile} from '../models/tile.model';
 import {createSeededRng} from '../utils/daily-rng';
 import {DailyChallengeService} from './daily-challenge.service';
 import {HapticsService} from './haptics.service';
+import {PercentileService} from './percentile.service';
 import {SoundService} from './sound.service';
 import {SpanTestService} from './span-test.service';
 import {StatsService} from './stats.service';
@@ -109,6 +110,7 @@ export function streakMultiplier(streak: number, maxMultiplier = 2): number {
 export class GameService {
   readonly #dailyService = inject(DailyChallengeService);
   readonly #hapticsService = inject(HapticsService);
+  readonly #percentileService = inject(PercentileService);
   readonly #soundService = inject(SoundService);
   readonly #spanTestService = inject(SpanTestService);
   readonly #statsService = inject(StatsService);
@@ -229,6 +231,7 @@ export class GameService {
   #playerInput: number[] = [];
   #playerInputFeatures: TileFeatureId[] = [];
   #rng: () => number = Math.random;
+  #runStartedAt: number | null = null;
   #roundInputStartedAt: number | null = null;
   #runClearedRecallMs = 0;
   #runClearedTiles = 0;
@@ -294,6 +297,7 @@ export class GameService {
     this.activeDailyDateKey.set(null);
     this.#rng = Math.random;
     this.#resetRunState();
+    this.#runStartedAt = Date.now();
     this.runUsedDecoys.set(this.decoysEnabled());
     this.replaysRemaining.set(1);
     this.nextRound();
@@ -339,6 +343,7 @@ export class GameService {
     this.runKind.set('span-test');
     this.activeDailyDateKey.set(null);
     this.#rng = Math.random;
+    this.#runStartedAt = Date.now();
     this.nextRound();
   }
 
@@ -366,6 +371,7 @@ export class GameService {
     this.activeDailyDateKey.set(dateKey);
     this.isUnrankedRetry.set(Boolean(this.#dailyService.history()[dateKey]));
     this.#rng = createSeededRng(dateKey);
+    this.#runStartedAt = Date.now();
     this.nextRound();
   }
 
@@ -403,9 +409,11 @@ export class GameService {
     this.#decoys = [];
     this.#playbackSteps = [];
     this.activeFeature.set('circle');
+    this.#runStartedAt = null;
     this.#roundInputStartedAt = null;
     this.#runClearedRecallMs = 0;
     this.#runClearedTiles = 0;
+    this.#percentileService.clearLastRunResult();
     this.initializeGrid();
   }
 
@@ -425,9 +433,11 @@ export class GameService {
     this.lastRoundUsedDecoys.set(false);
     this.lastRunWasNewBest.set(false);
     this.lastRunRecallMsPerTile.set(null);
+    this.#runStartedAt = null;
     this.#roundInputStartedAt = null;
     this.#runClearedRecallMs = 0;
     this.#runClearedTiles = 0;
+    this.#percentileService.clearLastRunResult();
     // Ensure tiles are reset visually (no selections, no final state colors)
     // but maintain the current grid size and level parameters.
     this.tiles.update(tiles => tiles.map(t => this.#createDefaultTile(t.id)));
@@ -802,6 +812,7 @@ export class GameService {
       return;
     }
 
+    const elapsedMs = this.#consumeRunElapsedMs();
     if (this.isDailyChallenge()) {
       const dailyDate = this.activeDailyDateKey();
       if (!this.isUnrankedRetry() && dailyDate) {
@@ -814,6 +825,16 @@ export class GameService {
           inSequenceTiles: this.correctlyClickedTilesInSequence(),
           outOfSequenceTiles: this.correctlyClickedTilesNotInSequence(),
           roundOutcomes: this.roundOutcomes(),
+        });
+        this.#percentileService.submitCompletedRun({
+          runKind: 'daily',
+          mode: 'classic',
+          dateKeyOrAll: dailyDate,
+          score: this.score(),
+          level: this.currentLevel(),
+          speedPreset: 'normal',
+          usedDecoys: false,
+          elapsedMs,
         });
       }
       this.lastRunWasNewBest.set(false);
@@ -833,6 +854,16 @@ export class GameService {
         this.mode()
       );
       this.lastRunWasNewBest.set(isNewBestScore);
+      this.#percentileService.submitCompletedRun({
+        runKind: 'ranked',
+        mode: this.mode(),
+        dateKeyOrAll: 'all',
+        score: this.score(),
+        level: this.currentLevel(),
+        speedPreset: this.speedPreset(),
+        usedDecoys: this.runUsedDecoys(),
+        elapsedMs,
+      });
     } else {
       this.lastRunWasNewBest.set(false);
     }
@@ -861,6 +892,17 @@ export class GameService {
       );
       this.lastSpanTestRecord.set(record);
       this.lastSpanTestWasNewBest.set(isNewBestSpan);
+      this.#percentileService.submitCompletedRun({
+        runKind: 'span-test',
+        mode: 'strict',
+        dateKeyOrAll: 'all',
+        score: 0,
+        level: record.totalRounds,
+        convergedSpan: record.convergedSpan,
+        speedPreset: 'normal',
+        usedDecoys: false,
+        elapsedMs: this.#consumeRunElapsedMs(),
+      });
       if (passed) {
         this.#soundService.playRoundCleared(1);
         this.#hapticsService.playRoundCleared();
@@ -942,6 +984,12 @@ export class GameService {
 
   getPlaybackSteps(): readonly PlaybackStep[] {
     return this.#playbackSteps;
+  }
+
+  #consumeRunElapsedMs(): number {
+    const started = this.#runStartedAt;
+    this.#runStartedAt = null;
+    return started === null ? 1 : Math.max(1, Date.now() - started);
   }
 
   #loadSpeedPreset(): SpeedPreset {

@@ -2,8 +2,10 @@ import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@ang
 
 import {MatDialogModule, MatDialogRef} from '@angular/material/dialog';
 import {MatButtonModule} from '@angular/material/button';
+import {formatGlobalPercentileText} from '../../models/percentile.model';
 import {DailyChallengeService} from '../../services/daily-challenge.service';
 import {GameService} from '../../services/game.service';
+import {PercentileService} from '../../services/percentile.service';
 import {computeDailyStreaks, formatRoundOutcomes} from '../../utils/daily-rng';
 import {IconComponent} from '../icon/icon';
 
@@ -17,7 +19,14 @@ import {IconComponent} from '../icon/icon';
 export class GameOverDialogComponent {
   readonly gameService = inject(GameService);
   readonly dailyService = inject(DailyChallengeService);
+  readonly percentileService = inject(PercentileService);
   dialogRef = inject(MatDialogRef<GameOverDialogComponent>);
+
+  readonly globalPercentileText = computed(() =>
+    this.gameService.isUnrankedRetry()
+      ? null
+      : formatGlobalPercentileText(this.percentileService.lastRunResult())
+  );
 
   // Expose signals to the template
   readonly correctlyClickedTilesInSequence = this.gameService.correctlyClickedTilesInSequence;

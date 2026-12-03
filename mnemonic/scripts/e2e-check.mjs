@@ -34,6 +34,7 @@ import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
 import { verifyDecoys } from './e2e/decoys.mjs';
 import { verifyDualFeature } from './e2e/dual-feature.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
+import { verifyPercentiles } from './e2e/percentiles.mjs';
 import { verifyPracticeSandbox } from './e2e/practice.mjs';
 import { verifyPwaSubpathOfflineAndUpdates } from './e2e/pwa.mjs';
 import { verifyReplayLifeline } from './e2e/replay.mjs';
@@ -403,6 +404,10 @@ const GROUP_RUNNERS = {
   'analytics-haptics': ({ targetUrl, screenshotsDir }) =>
     runWithBrowser(targetUrl, 'analytics-haptics', (cdp) =>
       verifyAnalyticsAndHaptics(cdp, screenshotsDir)
+    ),
+  percentiles: ({ targetUrl, screenshotsDir }) =>
+    runWithBrowser(targetUrl, 'percentiles', (cdp) =>
+      verifyPercentiles(cdp, screenshotsDir)
     ),
   pwa: async ({ providedUrl, screenshotsDir }) => {
     if (!providedUrl) {

@@ -14,6 +14,9 @@
         <span class="hero-value">{{ rec.convergedSpan.toFixed(1) }}</span>
         <span class="hero-unit">tiles</span>
       </div>
+      @if (globalPercentileText(); as rankText) {
+        <p id="span-test-global-percentile" class="global-percentile-note">{{ rankText }}</p>
+      }
     </div>
 
     <div class="summary-grid" role="group" aria-label="Span test summary">

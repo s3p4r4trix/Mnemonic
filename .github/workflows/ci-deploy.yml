@@ -77,6 +77,10 @@ jobs:
       - name: Run unit tests
         run: npm run test:ci
 
+      - name: Run percentile API Worker tests
+        working-directory: worker
+        run: npm test
+
   e2e:
     needs: build
     runs-on: ubuntu-latest
@@ -87,7 +91,7 @@ jobs:
           - shard: core-diagnostics-pwa
             groups: core-daily,briefings-span,pwa
           - shard: modifiers-analytics
-            groups: practice-replay,decoys,dual-feature,analytics-haptics
+            groups: practice-replay,decoys,dual-feature,analytics-haptics,percentiles
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
