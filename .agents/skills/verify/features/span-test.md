@@ -22,9 +22,9 @@ Preconditions:
 - **Launch Span Test.** Click `#span-test-button`. Run `node .agents/skills/verify/scripts/control-mnemonic.mjs click --run <id> --selector "#span-test-button"`. Dismiss `app-mode-briefing-dialog` (`#briefing-dont-show` + `#briefing-start-button`). The HUD shows `ROUND 1 / 10`, `SPAN 4`, and a `4x4` grid (16 tiles).
 - **Complete Round 1.** Wait for `Your turn`, then click a tile to trigger either a clear or a miss (Span Test ends the round on the first wrong tap). After the `450 ms` review beat, `app-span-round-dialog` opens with `#span-next-round-button` (`Start Round 2`) and `#span-round-end-button` (`End Test`).
 - **Capture between-round proof.** Run `snapshot --run <id> --out span-test/between-round.aria.txt` and `screenshot --run <id> --out span-test/between-round.png`.
-- **Continue or abort.** Click `#span-next-round-button` to advance to Round 2 (or `#span-round-end-button` to return to idle without saving an incomplete diagnostic). Completing Round 10 opens `app-span-test-dialog` and writes `mnemonic:span:v1`.
+- **Continue or abort.** Click `#span-next-round-button` to advance to Round 2 (or `#span-round-end-button` to return to idle without saving an incomplete diagnostic). Completing Round 10 opens `app-span-test-dialog` and writes `mnemonic:span-test`.
 
 ## Gotchas
 
 - Span Test plays at fixed Normal sequential timing (`700 ms` lit, `300 ms` gap) **without** the final simultaneous all-tiles flash.
-- Aborting via `End Test` or `#end-span-test-button` discards the partial run and does not write to `mnemonic:span:v1`.
+- Aborting via `End Test` or `#end-span-test-button` discards the partial run and does not write to `mnemonic:span-test`.
