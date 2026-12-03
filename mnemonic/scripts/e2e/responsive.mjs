@@ -9,6 +9,8 @@ export const RESPONSIVE_VIEWPORTS = [
   { key: 'desktop1440', width: 1440, height: 900, mobile: false },
 ];
 
+export const PIXEL_10_VIEWPORT = { key: 'pixel412', width: 412, height: 915, mobile: true };
+
 export async function assertMinTouchTargets(cdp, contextLabel, selectors) {
   const probe = await cdp.eval(`(() => {
     const selectors = ${JSON.stringify(selectors)};

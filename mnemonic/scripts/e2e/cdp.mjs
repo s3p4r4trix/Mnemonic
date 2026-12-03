@@ -281,7 +281,7 @@ export async function removeTempDir(dirPath) {
 export async function withIsolatedChrome(
   targetUrl,
   fn,
-  { windowSize = '430,820', readySelector = 'h1', profilePrefix = 'mnemonic-e2e-' } = {}
+  { windowSize = '430,820', readySelector = 'h1', profilePrefix = 'mnemonic-e2e-', appMode = false } = {}
 ) {
   const debugPort = await pickFreePort();
   const chromeBin = findChromeBinary();
@@ -301,7 +301,7 @@ export async function withIsolatedChrome(
         `--user-data-dir=${userDataDir}`,
         `--remote-debugging-port=${debugPort}`,
         `--window-size=${windowSize}`,
-        targetUrl,
+        appMode ? `--app=${targetUrl}` : targetUrl,
       ],
       { stdio: 'ignore', detached: process.platform !== 'win32' }
     );

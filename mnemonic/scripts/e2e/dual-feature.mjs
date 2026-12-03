@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blendRgba, extractPatternColor } from './a11y-metadata.mjs';
 import {
   clearAndTrigger,
   disconnectSequenceRecorder,
@@ -13,11 +14,12 @@ import {
 } from './cdp.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './icons.mjs';
 import {
+  PIXEL_10_VIEWPORT,
   RESPONSIVE_VIEWPORTS,
   assertMinTouchTargets,
   verifyModalAcrossViewports,
 } from './responsive.mjs';
-import { contrastRatio, measureContrastProbes, measureElementContrast } from './theme.mjs';
+import { contrastRatio, measureContrastProbes, measureElementContrast, parseRgbString } from './theme.mjs';
 
 const FEATURE_IDS = ['circle', 'diamond', 'triangle', 'star'];
 
@@ -97,6 +99,183 @@ async function measureFeaturePickerContrast(cdp, themeLabel) {
   await cdp.eval(`document.querySelector('#feature-chip-circle')?.click()`);
   await sleep(50);
   return results;
+}
+
+function rectsOverlap(a, b) {
+  return a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+}
+
+async function sampleMismatchContrast(cdp, label) {
+  const raw = await cdp.eval(`(() => {
+    const tile = document.querySelector('button.tile.incorrect-clicked.feature-mismatch');
+    if (!tile) return null;
+    const cs = getComputedStyle(tile);
+    const order = tile.querySelector('.tile-order');
+    const missSvg = tile.querySelector('.tile-badge-miss app-icon svg');
+    const featSvg = tile.querySelector('.tile-badge-feature app-icon svg');
+    return {
+      bgImage: cs.backgroundImage,
+      bgColor: cs.backgroundColor,
+      orderColor: order ? getComputedStyle(order).color : null,
+      missColor: missSvg ? getComputedStyle(missSvg).color : null,
+      featColor: featSvg ? getComputedStyle(featSvg).color : null,
+    };
+  })()`);
+  assert.ok(raw && raw.orderColor && raw.missColor && raw.featColor, `${label}: missing feature-mismatch elements`);
+  const pat = extractPatternColor(raw.bgImage, `${label} mismatch`);
+  const bg1x = blendRgba(pat, parseRgbString(raw.bgColor), pat.a);
+  const bg2x = blendRgba(pat, bg1x, pat.a);
+  const ratios = {
+    order: contrastRatio(parseRgbString(raw.orderColor), bg2x),
+    miss: contrastRatio(parseRgbString(raw.missColor), bg2x),
+    feature: contrastRatio(parseRgbString(raw.featColor), bg2x),
+  };
+  for (const [part, cr] of Object.entries(ratios)) {
+    assert.ok(cr >= 4.5, `${label} mismatch ${part} contrast was ${cr}:1 (< 4.5:1)`);
+  }
+  return { alpha: pat.a, ...ratios };
+}
+
+async function verifyMismatchContrastThemes(cdp, screenshotsDir) {
+  const results = {};
+  const startedDark = await cdp.eval(`document.documentElement.classList.contains('dark')`);
+  try {
+    for (const theme of ['light', 'dark']) {
+      const isDark = await cdp.eval(`document.documentElement.classList.contains('dark')`);
+      if ((theme === 'dark') !== isDark) {
+        await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+        await sleep(350);
+      }
+      await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+      await sleep(80);
+      const normal = await sampleMismatchContrast(cdp, `${theme} default`);
+
+      await cdp.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-contrast', value: 'more' }],
+      });
+      await sleep(100);
+      const highContrast = await sampleMismatchContrast(cdp, `${theme} prefers-contrast:more`);
+      assert.ok(highContrast.alpha > normal.alpha, `${theme} mismatch pattern alpha did not rise under prefers-contrast:more`);
+
+      await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+      await sleep(80);
+      if (theme === 'dark') {
+        await cdp.screenshot(screenshotsDir, '40b_dual_gameover_review_dark.png');
+      }
+      results[theme] = { normal, highContrast };
+    }
+  } finally {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+    const isDark = await cdp.eval(`document.documentElement.classList.contains('dark')`);
+    if (isDark !== startedDark) {
+      await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
+      await sleep(350);
+    }
+  }
+  return results;
+}
+
+async function verifyDualGridSizesAndWrongTile(cdp) {
+  const viewports = [
+    RESPONSIVE_VIEWPORTS[0],
+    RESPONSIVE_VIEWPORTS[1],
+    PIXEL_10_VIEWPORT,
+    RESPONSIVE_VIEWPORTS[2],
+  ];
+
+  // Check wrong-tile miss (no feature mismatch) vs missed targets on Level 1 (3x3) Practice
+  await cdp.eval(`localStorage.setItem('mnemonic:practice-level', '1')`);
+  await reloadAndWait(cdp, '.mode-selector');
+  await cdp.eval(`document.querySelector('.mode-selector .mode-pill:nth-child(5)')?.click()`);
+  await cdp.eval(`document.querySelector('[aria-label="Speed preset"] button:nth-child(3)')?.click()`);
+  if (await cdp.eval(`document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked') !== 'true'`)) {
+    await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
+    await sleep(80);
+  }
+  await installSequenceRecorder(cdp);
+  await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click()`);
+  await dismissBriefingIfOpen(cdp);
+  const seq = await waitAndReadSequence(cdp, 3, { waitFor: 'Pick a feature', label: 'Dual Practice 3x3' });
+  await disconnectSequenceRecorder(cdp);
+
+  const wrongIds = await cdp.eval(`
+    [...document.querySelectorAll('button[data-tile-id]')]
+      .map((b) => Number(b.dataset.tileId))
+      .filter((id) => !${JSON.stringify(seq)}.includes(id))
+      .slice(0, 3)
+  `);
+  for (const id of wrongIds) {
+    await cdp.eval(`document.querySelector('button[data-tile-id="${id}"]')?.click()`);
+  }
+  await waitForMessage(cdp, 'Review the sequence');
+  const wrongTileCheck = await cdp.eval(`(() => {
+    const wrongs = [...document.querySelectorAll('button.tile.incorrect-clicked')];
+    const missed = [...document.querySelectorAll('button.tile.correct-not-clicked')];
+    return {
+      wrongCount: wrongs.length,
+      anyMismatchClass: wrongs.some((el) => el.classList.contains('feature-mismatch')),
+      anyOrder: wrongs.some((el) => Boolean(el.querySelector('.tile-order'))),
+      anyFeatureBadge: wrongs.some((el) => Boolean(el.querySelector('.tile-badge-feature'))),
+      allHaveX: wrongs.every((el) => Boolean(el.querySelector('.tile-badge-miss app-icon[data-icon="x"] svg'))),
+      missedCount: missed.length,
+      missedAllHaveFeature: missed.every((el) => Boolean(el.querySelector('.tile-badge-feature app-icon svg'))),
+    };
+  })()`);
+  assert.deepEqual(wrongTileCheck, {
+    wrongCount: 3,
+    anyMismatchClass: false,
+    anyOrder: false,
+    anyFeatureBadge: false,
+    allHaveX: true,
+    missedCount: 3,
+    missedAllHaveFeature: true,
+  });
+  await cdp.eval(`document.querySelector('#practice-change-setup-button')?.click()`);
+  await sleep(150);
+
+  // Verify 3x3 through 8x8 fit across 320x568, 390x664, 412x915, 667x375
+  const gridFits = {};
+  for (const [lvl, expectedSize] of [[1, '3'], [3, '4'], [7, '5'], [11, '6'], [17, '7'], [30, '8']]) {
+    await cdp.eval(`localStorage.setItem('mnemonic:practice-level', '${lvl}')`);
+    await reloadAndWait(cdp, '.mode-selector');
+    await cdp.eval(`document.querySelector('.mode-selector .mode-pill:nth-child(5)')?.click()`);
+    await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
+    await sleep(80);
+    await cdp.eval(`document.querySelector('#start-primary-button')?.click()`);
+    await waitForMessage(cdp, 'Memorize');
+    const vpMap = {};
+    for (const vp of viewports) {
+      await setViewport(cdp, vp.width, vp.height, vp.mobile);
+      const m = await cdp.eval(`(() => {
+        const grid = document.querySelector('.grid-container');
+        const tile = document.querySelector('button.tile');
+        const tr = tile?.getBoundingClientRect();
+        const chips = [...document.querySelectorAll('.feature-chip')];
+        return {
+          gridSize: grid?.style.getPropertyValue('--grid-size') || '',
+          overflowX: document.documentElement.scrollWidth > window.innerWidth,
+          overflowY: document.documentElement.scrollHeight > window.innerHeight,
+          tileW: tr?.width || 0,
+          tileH: tr?.height || 0,
+          chipRows: new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top))).size,
+          chipOverflow: chips.some((c) => c.scrollWidth > c.clientWidth + 1),
+        };
+      })()`);
+      assert.equal(m.gridSize, expectedSize, `Level ${lvl}@${vp.key}: expected gridSize ${expectedSize}`);
+      assert.equal(m.overflowX, false, `Dual ${expectedSize}x${expectedSize}@${vp.key} horizontal overflow`);
+      assert.equal(m.overflowY, false, `Dual ${expectedSize}x${expectedSize}@${vp.key} vertical overflow`);
+      assert.ok(Math.abs(m.tileW - m.tileH) <= 1, `Dual ${expectedSize}x${expectedSize}@${vp.key} tile not square`);
+      assert.equal(m.chipRows, 1, `Dual ${expectedSize}x${expectedSize}@${vp.key} feature chips wrapped`);
+      assert.equal(m.chipOverflow, false, `Dual ${expectedSize}x${expectedSize}@${vp.key} feature chip overflow`);
+      vpMap[vp.key] = `${Math.round(m.tileW)}px`;
+    }
+    gridFits[`${expectedSize}x${expectedSize}`] = vpMap;
+    await setViewport(cdp, 430, 820, true);
+    await cdp.eval(`document.querySelector('#end-practice-button')?.click()`);
+    await sleep(100);
+  }
+  await cdp.eval(`localStorage.removeItem('mnemonic:practice-level')`);
+  return { wrongTileCheck, gridFits };
 }
 
 /**
@@ -182,9 +361,9 @@ export async function verifyDualFeature(cdp, screenshotsDir) {
     `Expected at least 2 distinct features in Level 1 sequence: ${JSON.stringify(featSeq1)}`
   );
 
-  // 3. Verify feature picker across 4 viewports + light/dark contrast + keyboard shortcuts 1-4
+  // 3. Verify feature picker across 5 viewports + light/dark contrast + keyboard shortcuts 1-4
   const inputViewports = {};
-  for (const vp of RESPONSIVE_VIEWPORTS) {
+  for (const vp of [...RESPONSIVE_VIEWPORTS, PIXEL_10_VIEWPORT]) {
     await setViewport(cdp, vp.width, vp.height, vp.mobile);
     const m = await cdp.eval(`(() => {
       const hud = document.querySelector('.hud-panel')?.getBoundingClientRect();
@@ -322,22 +501,61 @@ export async function verifyDualFeature(cdp, screenshotsDir) {
   );
   await sleep(250);
 
+  const expectedMismatchFeature = featSeq2[featSeq2.length - 1].feature;
   const reviewProbe = await cdp.eval(`(() => {
-    const hits = document.querySelectorAll('button.tile.correct-clicked').length;
+    const toBox = (r) => r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } : null;
+    const hitTiles = [...document.querySelectorAll('button.tile.correct-clicked')];
     const missed = document.querySelectorAll('button.tile.correct-not-clicked').length;
     const wrongBtn = document.querySelector('button.tile.incorrect-clicked');
+    const orderEl = wrongBtn?.querySelector('.tile-order');
+    const missSvg = wrongBtn?.querySelector('.tile-badge-miss app-icon[data-icon="x"] svg');
+    const featBadge = wrongBtn?.querySelector('.tile-badge-feature');
+    const featSvg = featBadge?.querySelector('app-icon svg');
     return {
-      hits,
+      hits: hitTiles.length,
+      hitsClean: hitTiles.every((el) =>
+        el.getAttribute('data-feature') === null &&
+        Boolean(el.querySelector('.tile-order')) &&
+        Boolean(el.querySelector('.tile-badge-hit app-icon[data-icon="check"] svg')) &&
+        !el.querySelector('.tile-badge-feature')
+      ),
       missed,
       wrongCount: document.querySelectorAll('button.tile.incorrect-clicked').length,
+      hasMismatchClass: wrongBtn?.classList.contains('feature-mismatch') ?? false,
+      wrongDataFeature: wrongBtn?.getAttribute('data-feature') ?? null,
+      wrongOrderText: orderEl?.textContent?.trim() || '',
+      wrongFeatureIcon: wrongBtn?.querySelector('.tile-badge-feature app-icon')?.getAttribute('data-icon') || '',
       wrongAriaLabel: wrongBtn?.getAttribute('aria-label') || '',
+      wrongBox: toBox(wrongBtn?.getBoundingClientRect()),
+      orderBox: toBox(orderEl?.getBoundingClientRect()),
+      missBox: toBox(missSvg?.getBoundingClientRect()),
+      featBox: toBox(featSvg?.getBoundingClientRect()),
     };
   })()`);
   assert.equal(reviewProbe.hits, 3);
+  assert.equal(reviewProbe.hitsClean, true, 'Hit tiles must keep data-feature cleared, order + check, and no feature badge');
   assert.equal(reviewProbe.missed, 0);
   assert.equal(reviewProbe.wrongCount, 1);
+  assert.equal(reviewProbe.hasMismatchClass, true, 'Feature-mismatch review tile must have .feature-mismatch class');
+  assert.equal(reviewProbe.wrongDataFeature, null, 'Feature-mismatch review tile must clear data-feature');
+  assert.equal(reviewProbe.wrongOrderText, '4', 'Feature-mismatch review tile must show sequenceOrder');
+  assert.equal(reviewProbe.wrongFeatureIcon, `shape-${expectedMismatchFeature}`);
   assert.match(reviewProbe.wrongAriaLabel, /wrong feature: selected .+, expected .+, sequence step 4/i);
+  for (const [name, box] of [['order', reviewProbe.orderBox], ['miss', reviewProbe.missBox], ['feature', reviewProbe.featBox]]) {
+    assert.ok(box && box.width > 0 && box.height > 0, `Mismatch ${name} cue must have non-zero box`);
+    assert.ok(
+      box.left >= reviewProbe.wrongBox.left - 0.5 &&
+        box.right <= reviewProbe.wrongBox.right + 0.5 &&
+        box.top >= reviewProbe.wrongBox.top - 0.5 &&
+        box.bottom <= reviewProbe.wrongBox.bottom + 0.5,
+      `Mismatch ${name} cue escaped tile bounds: ${JSON.stringify(box)} vs ${JSON.stringify(reviewProbe.wrongBox)}`
+    );
+  }
+  assert.equal(rectsOverlap(reviewProbe.missBox, reviewProbe.featBox), false, 'Mismatch x and feature icon must not overlap');
+  assert.equal(rectsOverlap(reviewProbe.missBox, reviewProbe.orderBox), false, 'Mismatch x and order must not overlap');
+  assert.equal(rectsOverlap(reviewProbe.featBox, reviewProbe.orderBox), false, 'Mismatch feature icon and order must not overlap');
   await cdp.screenshot(screenshotsDir, '40_dual_gameover_review.png');
+  const mismatchContrast = await verifyMismatchContrastThemes(cdp, screenshotsDir);
 
   // 5. Verify mnemonic:stats:v6 records dual-feature and Stats > Dual renders cleanly, then reset
   const storedV6 = await cdp.eval(`JSON.parse(localStorage.getItem('mnemonic:stats:v6') || '{}')`);
@@ -366,16 +584,22 @@ export async function verifyDualFeature(cdp, screenshotsDir) {
   await sleep(200);
 
   // 6. Verify reduced motion zeros .feature-chip transitions
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-  });
-  await cdp.eval(`document.querySelector('#start-primary-button')?.click()`);
-  await sleep(150);
-  const reducedChipDur = await cdp.eval(
-    `getComputedStyle(document.querySelector('#feature-chip-circle')).transitionDuration`
-  );
-  assert.equal(reducedChipDur, '0s');
-  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  try {
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
+    await cdp.eval(`document.querySelector('#start-primary-button')?.click()`);
+    await sleep(150);
+    const reducedChipDur = await cdp.eval(
+      `getComputedStyle(document.querySelector('#feature-chip-circle')).transitionDuration`
+    );
+    assert.equal(reducedChipDur, '0s');
+  } finally {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  }
+
+  // 7. Verify wrong-tile miss distinction and 3x3 through 8x8 Dual-Feature fit across viewports
+  const gridAndWrongChecks = await verifyDualGridSizesAndWrongTile(cdp);
 
   return {
     idle320,
@@ -384,6 +608,8 @@ export async function verifyDualFeature(cdp, screenshotsDir) {
     lightPickerCr,
     darkPickerCr,
     inputViewports,
+    mismatchContrast,
+    gridAndWrongChecks,
     replayVerified: true,
     wrongFeatureGameOverVerified: true,
     statsVerified: true,
