@@ -32,6 +32,7 @@ import {
 } from './e2e/cdp.mjs';
 import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
 import { verifyDecoys } from './e2e/decoys.mjs';
+import { verifyDualFeature } from './e2e/dual-feature.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
 import { verifyPracticeSandbox } from './e2e/practice.mjs';
 import { verifyPwaSubpathOfflineAndUpdates } from './e2e/pwa.mjs';
@@ -397,6 +398,8 @@ const GROUP_RUNNERS = {
     }),
   decoys: ({ targetUrl, screenshotsDir }) =>
     runWithBrowser(targetUrl, 'decoys', (cdp) => verifyDecoys(cdp, screenshotsDir)),
+  'dual-feature': ({ targetUrl, screenshotsDir }) =>
+    runWithBrowser(targetUrl, 'dual-feature', (cdp) => verifyDualFeature(cdp, screenshotsDir)),
   'analytics-haptics': ({ targetUrl, screenshotsDir }) =>
     runWithBrowser(targetUrl, 'analytics-haptics', (cdp) =>
       verifyAnalyticsAndHaptics(cdp, screenshotsDir)

@@ -430,17 +430,24 @@ export async function reloadAndWait(cdp, readySelector, timeoutMs = 6000) {
 export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = false } = {}) {
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
+    window.__recordedFeatureSeq = [];
     window.__recordedDecoys = [];
     window.__recordedTimeline = [];
     window.__maxSimultaneousLit = 0;
     window.__seqObs?.disconnect();
     window.__seqObs = new MutationObserver(() => {
-      const lit = [...document.querySelectorAll('button.tile.lit')].map((b) => Number(b.dataset.tileId));
+      const litBtns = [...document.querySelectorAll('button.tile.lit')];
+      const lit = litBtns.map((b) => Number(b.dataset.tileId));
       ${trackMaxSimultaneous ? 'if (lit.length > window.__maxSimultaneousLit) window.__maxSimultaneousLit = lit.length;' : ''}
       if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
         window.__recordedSeq.push(lit[0]);
       }
       if (lit.length === 1) {
+        const feature = litBtns[0].getAttribute('data-feature') || null;
+        const lastFeat = window.__recordedFeatureSeq[window.__recordedFeatureSeq.length - 1];
+        if (!lastFeat || lastFeat.id !== lit[0]) {
+          window.__recordedFeatureSeq.push({ id: lit[0], feature });
+        }
         const last = window.__recordedTimeline[window.__recordedTimeline.length - 1];
         if (!last || last.kind !== 'target' || last.id !== lit[0]) {
           window.__recordedTimeline.push({ kind: 'target', id: lit[0] });
@@ -457,7 +464,7 @@ export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = fals
         }
       }
     });
-    window.__seqObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    window.__seqObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'data-feature'] });
   })()`);
 }
 
@@ -474,9 +481,18 @@ export async function disconnectSequenceRecorder(cdp) {
 export async function clearAndTrigger(cdp, triggerExpr) {
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
+    window.__recordedFeatureSeq = [];
     window.__recordedDecoys = [];
     window.__recordedTimeline = [];
     ${triggerExpr}
+  })()`);
+}
+
+export async function readRecordedFeatureSequence(cdp) {
+  return cdp.eval(`(() => {
+    const captured = [...(window.__recordedFeatureSeq || [])];
+    window.__recordedFeatureSeq = [];
+    return captured;
   })()`);
 }
 

@@ -69,6 +69,42 @@
   box-shadow: 0 0 12px 2px var(--game-tile-selected-glow), var(--game-tile-shadow);
 }
 
+.tile[data-feature='circle'] {
+  --tile-feature-bg: var(--game-feature-circle-bg);
+  --tile-feature-border: var(--game-feature-circle-border);
+  --tile-feature-text: var(--game-feature-circle-text);
+  --tile-feature-glow: var(--game-feature-circle-glow);
+}
+
+.tile[data-feature='diamond'] {
+  --tile-feature-bg: var(--game-feature-diamond-bg);
+  --tile-feature-border: var(--game-feature-diamond-border);
+  --tile-feature-text: var(--game-feature-diamond-text);
+  --tile-feature-glow: var(--game-feature-diamond-glow);
+}
+
+.tile[data-feature='triangle'] {
+  --tile-feature-bg: var(--game-feature-triangle-bg);
+  --tile-feature-border: var(--game-feature-triangle-border);
+  --tile-feature-text: var(--game-feature-triangle-text);
+  --tile-feature-glow: var(--game-feature-triangle-glow);
+}
+
+.tile[data-feature='star'] {
+  --tile-feature-bg: var(--game-feature-star-bg);
+  --tile-feature-border: var(--game-feature-star-border);
+  --tile-feature-text: var(--game-feature-star-text);
+  --tile-feature-glow: var(--game-feature-star-glow);
+}
+
+.tile.lit[data-feature],
+.tile.selected-by-player[data-feature] {
+  background-color: var(--tile-feature-bg);
+  border: 2px solid var(--tile-feature-border);
+  color: var(--tile-feature-text);
+  box-shadow: 0 0 14px 2px var(--tile-feature-glow), var(--game-tile-shadow);
+}
+
 .tile.round-cleared {
   animation: tile-clear-pulse 0.6s ease-out;
 }
@@ -163,7 +199,8 @@
   line-height: 1;
 }
 
-.tile-badge-hit {
+.tile-badge-hit,
+.tile-badge-feature {
   position: absolute;
   top: 4px;
   right: 4px;
@@ -171,8 +208,16 @@
 }
 
 .tile-badge-miss,
-.tile-badge-decoy {
+.tile-badge-decoy,
+.tile-feature-symbol {
   font-size: var(--tile-badge-miss-size, 1.35rem);
+}
+
+.tile-feature-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

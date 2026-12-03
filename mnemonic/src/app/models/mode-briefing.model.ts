@@ -8,6 +8,7 @@ export const BRIEFING_TOPIC_IDS: readonly BriefingTopicId[] = [
   'reverse',
   'strict',
   'spatial-flash',
+  'dual-feature',
   'practice',
   'daily',
   'span-test',
@@ -94,6 +95,23 @@ export const MODE_BRIEFINGS: Record<BriefingTopicId, ModeBriefing> = {
       'Turn on Decoys in setup to include amber decoy tiles during the flash burst to ignore for +25% round points.',
     ],
     scoringNote: 'Awards 1 point per target tile and builds consecutive clear streaks up to 2x.',
+  },
+  'dual-feature': {
+    id: 'dual-feature',
+    shortLabel: 'Dual',
+    title: 'Dual-Feature Recall',
+    badge: 'Ranked · Feature + Position',
+    summary:
+      'Watch each tile flash with a distinct color and symbol, then recall both tile position and feature.',
+    rules: [
+      'Each flashed step displays a Circle, Diamond, Triangle, or Star feature color and symbol.',
+      'Select the matching feature using the feature picker or keys 1–4 before tapping each tile.',
+      'Exact sequence order earns 3 points per tile with up to a 2x streak; out-of-order taps still clear at 1 point per tile if all tiles and features match.',
+      'Tapping any non-target tile or a target tile with the wrong feature ends the run.',
+      'Use your 1x Replay lifeline (or press R) before your first tap to rewatch the sequence; using it resets your streak to 0.',
+      'Turn on Decoys in setup to mix amber decoy flashes into sequence playback without a final full-pattern flash, earning +25% round points.',
+    ],
+    scoringNote: 'Personal bests and recent runs save under Stats > Dual.',
   },
   practice: {
     id: 'practice',

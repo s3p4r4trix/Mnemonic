@@ -26,11 +26,12 @@
 
 .mode-selector,
 .speed-selector {
+  --selector-gap: 6px;
   position: relative;
   display: grid;
   width: 100%;
   grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--selector-gap);
   padding: 4px;
   border-radius: 12px;
   background: var(--mat-sys-surface-container);
@@ -42,10 +43,10 @@
     top: 4px;
     bottom: 4px;
     left: 4px;
-    width: calc((100% - 8px - (var(--cols, 4) - 1) * 6px) / var(--cols, 4));
+    width: calc((100% - 8px - (var(--cols, 4) - 1) * var(--selector-gap)) / var(--cols, 4));
     border-radius: 8px;
     background: var(--mat-sys-primary);
-    transform: translateX(calc(var(--active-index, 0) * (100% + 6px)));
+    transform: translateX(calc(var(--active-index, 0) * (100% + var(--selector-gap))));
     transition: transform var(--motion-dur-fast) var(--motion-ease-out);
     pointer-events: none;
   }
@@ -258,6 +259,15 @@
 @media (max-width: 380px) {
   :host {
     gap: 8px;
+  }
+
+  .mode-selector {
+    --selector-gap: 4px;
+
+    .mode-pill {
+      padding: 8px 2px;
+      font-size: 0.76rem;
+    }
   }
 
   .mode-picker,

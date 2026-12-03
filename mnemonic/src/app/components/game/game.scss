@@ -137,6 +137,10 @@
   --board-height-cap: calc(100dvh - 325px);
 }
 
+.game-area.is-playing.is-dual-feature:not(.is-practice-review) .board-stage {
+  --board-height-cap: calc(100dvh - 385px);
+}
+
 .game-area.is-practice-review .board-stage {
   --board-height-cap: calc(100dvh - 405px);
 }
@@ -243,6 +247,10 @@
   .stats {
     padding: 8px 12px;
   }
+
+  .game-area.is-playing.is-dual-feature:not(.is-practice-review) .board-stage {
+    --board-height-cap: calc(100dvh - 350px);
+  }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -261,7 +269,8 @@
     }
 
     &.is-practice,
-    &.is-span-test {
+    &.is-span-test,
+    &.is-playing.is-dual-feature {
       grid-template-columns: minmax(250px, 276px) minmax(0, 1fr);
     }
 
@@ -304,6 +313,8 @@
   .board-stage,
   .game-area.is-practice .board-stage,
   .game-area.is-span-test .board-stage,
+  .game-area.is-dual-feature .board-stage,
+  .game-area.is-playing.is-dual-feature:not(.is-practice-review) .board-stage,
   .game-area.is-practice-review .board-stage,
   .game-area.has-replay-action .board-stage {
     grid-column: 2;

@@ -8,6 +8,8 @@ import {GridComponent} from '../grid/grid';
 
 import {MatDialog, MatDialogModule} from '@angular/material/dialog';
 import {MatButtonModule} from '@angular/material/button';
+import {TILE_FEATURE_IDS} from '../../models/tile-feature.model';
+import {FeaturePickerComponent} from '../feature-picker/feature-picker';
 import {GameOverDialogComponent} from '../game-over-dialog/game-over-dialog';
 import {IconComponent} from '../icon/icon';
 import {SetupPanelComponent} from '../setup-panel/setup-panel';
@@ -20,7 +22,15 @@ const SPAN_ROUND_DIALOG_DELAY_MS = 450;
 
 @Component({
   selector: 'app-game',
-  imports: [GridComponent, IconComponent, SetupPanelComponent, StatTickDirective, MatDialogModule, MatButtonModule],
+  imports: [
+    FeaturePickerComponent,
+    GridComponent,
+    IconComponent,
+    SetupPanelComponent,
+    StatTickDirective,
+    MatDialogModule,
+    MatButtonModule,
+  ],
   templateUrl: './game.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./game.scss'],
@@ -126,7 +136,6 @@ export class GameComponent {
 
   onWindowKeydown(event: KeyboardEvent): void {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key.toLowerCase() !== 'r') return;
     if (this.dialog.openDialogs.length > 0) return;
 
     const target = event.target as { tagName?: string; isContentEditable?: boolean } | null;
@@ -140,9 +149,25 @@ export class GameComponent {
       return;
     }
 
-    if (!this.gameService.canUseReplay()) return;
-    event.preventDefault();
-    this.replaySequence();
+    if (event.key.toLowerCase() === 'r') {
+      if (!this.gameService.canUseReplay()) return;
+      event.preventDefault();
+      this.replaySequence();
+      return;
+    }
+
+    if (
+      this.gameService.isDualFeature() &&
+      this.gameService.gameState() === 'input' &&
+      event.key >= '1' &&
+      event.key <= '4'
+    ) {
+      const feature = TILE_FEATURE_IDS[Number(event.key) - 1];
+      if (feature) {
+        event.preventDefault();
+        this.gameService.selectFeature(feature);
+      }
+    }
   }
 
   async displaySequence(token = ++this.#playbackToken): Promise<void> {

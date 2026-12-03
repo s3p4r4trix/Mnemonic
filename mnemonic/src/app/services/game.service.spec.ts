@@ -16,8 +16,10 @@ import {
   SPEED_PRESET_STORAGE_KEY,
   streakMultiplier,
 } from './game.service';
+import { GAME_MODE_CONFIGS } from '../models/game-mode.model';
 import { computePlaybackTimings } from '../models/speed-preset.model';
 import { SPAN_TEST_STORAGE_KEY } from '../models/span-test.model';
+import { TILE_FEATURE_IDS } from '../models/tile-feature.model';
 import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from './daily-challenge.service';
 import { HAPTICS_STORAGE_KEY, HapticsService } from './haptics.service';
 import { SoundService } from './sound.service';
@@ -1334,6 +1336,194 @@ describe("GameService", () => {
       service.handlePlayerTileClick(wrongStrict.id);
       expect(tapSpy).toHaveBeenCalledTimes(2);
       expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("Dual-Feature Recall", () => {
+    it("exposes dual-feature config and generates non-uniform features for sequence length >= 2", () => {
+      const cfg = GAME_MODE_CONFIGS["dual-feature"];
+      expect(cfg.shortLabel).toBe("Dual");
+      expect(cfg.playback).toBe("sequential");
+      expect(cfg.orderMatters).toBeTrue();
+      expect(cfg.inSequencePoints).toBe(3);
+      expect(cfg.maxStreakMultiplier).toBe(2);
+
+      // Even with a fixed RNG returning 0 (all picks would be 'circle'), at least one feature differs
+      const originalRandom = Math.random;
+      spyOn(Math, "random").and.returnValue(0);
+      try {
+        service.setMode("dual-feature");
+        service.startGame();
+        const features = service.getSequenceFeatures();
+        expect(features.length).toBe(3);
+        expect(features.every(f => TILE_FEATURE_IDS.includes(f))).toBeTrue();
+        expect(new Set(features).size).toBeGreaterThan(1);
+      } finally {
+        Math.random = originalRandom;
+      }
+    });
+
+    it("populates and clears tile features during playback, scores 3 pts in-order up to 2x streak, and 1 pt out-of-order", () => {
+      service.setMode("dual-feature");
+      service.startGame();
+
+      const seq1 = [...service.getSequence()];
+      const features1 = [...service.getSequenceFeatures()];
+      service.setLitTiles([seq1[0]]);
+      expect(service.tiles().find(t => t.id === seq1[0])?.feature).toBe(features1[0]);
+      service.clearLitTiles();
+      expect(service.tiles().find(t => t.id === seq1[0])?.feature).toBeUndefined();
+
+      service.completeSequencePlayback();
+      expect(service.activeFeature()).toBe("circle");
+
+      // Clear Round 1 in exact order -> 3 * 3 = 9 pts, streak 1
+      seq1.forEach((tileId, idx) => {
+        service.selectFeature(features1[idx]);
+        service.handlePlayerTileClick(tileId);
+      });
+      expect(service.gameState()).toBe("round-cleared");
+      expect(service.lastRoundPoints()).toBe(9);
+      expect(service.streak()).toBe(1);
+      expect(service.correctlyClickedTilesInSequence()).toBe(3);
+
+      // Advance to Round 2 -> activeFeature resets to 'circle'; clear in exact order -> 4 * 3 * 1.25 = 15 pts
+      service.selectFeature("star");
+      service.advanceToNextRound();
+      expect(service.activeFeature()).toBe("circle");
+      const seq2 = [...service.getSequence()];
+      const features2 = [...service.getSequenceFeatures()];
+      service.completeSequencePlayback();
+      seq2.forEach((tileId, idx) => {
+        service.selectFeature(features2[idx]);
+        service.handlePlayerTileClick(tileId);
+      });
+      expect(service.gameState()).toBe("round-cleared");
+      expect(service.lastRoundPoints()).toBe(15);
+      expect(service.streak()).toBe(2);
+
+      // Advance to Round 3 (5 tiles) -> tap out-of-order with matching features -> 5 * 1 = 5 pts, streak resets to 0
+      service.advanceToNextRound();
+      const seq3 = [...service.getSequence()];
+      const features3 = [...service.getSequenceFeatures()];
+      service.completeSequencePlayback();
+      const rotatedIndices = [1, 2, 3, 4, 0];
+      rotatedIndices.forEach(idx => {
+        service.selectFeature(features3[idx]);
+        service.handlePlayerTileClick(seq3[idx]);
+      });
+      expect(service.gameState()).toBe("round-cleared");
+      expect(service.lastRoundPoints()).toBe(5);
+      expect(service.streak()).toBe(0);
+      expect(service.correctlyClickedTilesNotInSequence()).toBe(5);
+      expect(service.correctlyClickedTilesInSequence()).toBe(7);
+    });
+
+    it("ends the run on wrong feature for a target tile, marks mismatch review metadata, and records stats under dual-feature", () => {
+      service.setMode("dual-feature");
+      service.startGame();
+      const seq1 = [...service.getSequence()];
+      const features1 = [...service.getSequenceFeatures()];
+      service.completeSequencePlayback();
+
+      // Tap tile 0 correctly, tile 1 with wrong feature, leave tile 2 unclicked by tapping a non-target tile
+      service.selectFeature(features1[0]);
+      service.handlePlayerTileClick(seq1[0]);
+
+      const wrongFeature = TILE_FEATURE_IDS.find(f => f !== features1[1])!;
+      service.selectFeature(wrongFeature);
+      service.handlePlayerTileClick(seq1[1]);
+
+      const nonTarget = service.tiles().find(t => !seq1.includes(t.id))!;
+      service.selectFeature("star");
+      service.handlePlayerTileClick(nonTarget.id);
+
+      expect(service.gameState()).toBe("over");
+      const tiles = service.tiles();
+      const tile0 = tiles.find(t => t.id === seq1[0])!;
+      const tile1 = tiles.find(t => t.id === seq1[1])!;
+      const tile2 = tiles.find(t => t.id === seq1[2])!;
+      const wrongTile = tiles.find(t => t.id === nonTarget.id)!;
+
+      expect(tile0.isCorrectAndClicked).toBeTrue();
+      expect(tile0.isFeatureMismatch).toBeFalse();
+      expect(tile0.feature).toBe(features1[0]);
+
+      expect(tile1.isCorrectAndClicked).toBeFalse();
+      expect(tile1.isIncorrectAndClicked).toBeTrue();
+      expect(tile1.isFeatureMismatch).toBeTrue();
+      expect(tile1.feature).toBe(features1[1]);
+      expect(tile1.selectedFeature).toBe(wrongFeature);
+      expect(tile1.sequenceOrder).toBe(2);
+
+      expect(tile2.isCorrectAndNotClicked).toBeTrue();
+      expect(tile2.feature).toBe(features1[2]);
+      expect(tile2.sequenceOrder).toBe(3);
+
+      expect(wrongTile.isIncorrectAndClicked).toBeTrue();
+      expect(wrongTile.isFeatureMismatch).toBeFalse();
+
+      const dualStats = statsService.statsForMode("dual-feature")();
+      expect(dualStats.gamesPlayed).toBe(1);
+      expect(dualStats.recentRuns.length).toBe(1);
+    });
+
+    it("supports 1x Replay, Decoys +25% bonus, Practice review, and retryLastLevel in dual-feature", () => {
+      service.setMode("dual-feature");
+      service.setDecoysEnabled(true);
+      service.startGame();
+
+      const seq1 = [...service.getSequence()];
+      const features1 = [...service.getSequenceFeatures()];
+      service.completeSequencePlayback();
+
+      expect(service.replaySequence()).toBeTrue();
+      expect(service.getSequence()).toEqual(seq1);
+      expect(service.getSequenceFeatures()).toEqual(features1);
+      expect(service.usedReplay()).toBeTrue();
+      service.completeSequencePlayback();
+
+      seq1.forEach((tileId, idx) => {
+        service.selectFeature(features1[idx]);
+        service.handlePlayerTileClick(tileId);
+      });
+      // Base 9 * 1x streak * 1.25 decoys = 11.25 -> 11 pts
+      expect(service.gameState()).toBe("round-cleared");
+      expect(service.lastRoundPoints()).toBe(11);
+      expect(service.lastRoundUsedDecoys()).toBeTrue();
+
+      // Advance and fail to verify retryLastLevel resets activeFeature
+      service.advanceToNextRound();
+      const seq2 = [...service.getSequence()];
+      const wrong2 = service.tiles().find(t => !seq2.includes(t.id))!;
+      service.completeSequencePlayback();
+      service.selectFeature("triangle");
+      seq2.slice(0, seq2.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong2.id);
+      expect(service.gameState()).toBe("over");
+
+      service.retryLastLevel();
+      expect(service.activeFeature()).toBe("circle");
+      expect(service.gameState()).toBe("sequence");
+
+      // Practice mode feature mismatch enters practice-review without altering StatsService
+      const gamesBeforePractice = statsService.statsForMode("dual-feature")().gamesPlayed;
+      service.setPracticeLevel(1);
+      service.startPractice();
+      const pSeq = [...service.getSequence()];
+      const pFeatures = [...service.getSequenceFeatures()];
+      service.completeSequencePlayback();
+      const wrongFeat = TILE_FEATURE_IDS.find(f => f !== pFeatures[0])!;
+      service.selectFeature(wrongFeat);
+      service.handlePlayerTileClick(pSeq[0]);
+      pSeq.slice(1).forEach((id, i) => {
+        service.selectFeature(pFeatures[i + 1]);
+        service.handlePlayerTileClick(id);
+      });
+      expect(service.gameState()).toBe("practice-review");
+      expect(service.practiceOutcome()).toBe("missed");
+      expect(service.tiles().find(t => t.id === pSeq[0])?.isFeatureMismatch).toBeTrue();
+      expect(statsService.statsForMode("dual-feature")().gamesPlayed).toBe(gamesBeforePractice);
     });
   });
 });

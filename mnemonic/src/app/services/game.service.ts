@@ -20,6 +20,7 @@ import {
   SpanTestRound,
   stepSpanTest,
 } from '../models/span-test.model';
+import {TILE_FEATURE_IDS, TileFeatureId} from '../models/tile-feature.model';
 import {Tile} from '../models/tile.model';
 import {createSeededRng} from '../utils/daily-rng';
 import {DailyChallengeService} from './daily-challenge.service';
@@ -122,6 +123,8 @@ export class GameService {
   readonly effectiveMode = computed<GameMode>(() =>
     this.isDailyChallenge() ? 'classic' : this.isSpanTest() ? 'strict' : this.mode()
   );
+  readonly isDualFeature = computed(() => this.effectiveMode() === 'dual-feature');
+  readonly activeFeature = signal<TileFeatureId>('circle');
   readonly modeConfig = computed(() => GAME_MODE_CONFIGS[this.effectiveMode()]);
   speedPreset = signal<SpeedPreset>(this.#loadSpeedPreset());
   decoysEnabled = signal<boolean>(this.#loadDecoysEnabled());
@@ -220,9 +223,11 @@ export class GameService {
 
   // Sequence and Player Input
   #sequence: number[] = [];
+  #sequenceFeatures: TileFeatureId[] = [];
   #decoys: number[] = [];
   #playbackSteps: PlaybackStep[] = [];
   #playerInput: number[] = [];
+  #playerInputFeatures: TileFeatureId[] = [];
   #rng: () => number = Math.random;
   #roundInputStartedAt: number | null = null;
   #runClearedRecallMs = 0;
@@ -240,7 +245,12 @@ export class GameService {
     }
     this.tiles.set(newTiles);
     this.#playerInput = [];
+    this.#playerInputFeatures = [];
     this.selectedCount.set(0);
+  }
+
+  selectFeature(feature: TileFeatureId): void {
+    this.activeFeature.set(feature);
   }
 
   setMode(mode: GameMode): void {
@@ -389,8 +399,10 @@ export class GameService {
     this.lastSpanTestRecord.set(null);
     this.lastSpanTestWasNewBest.set(false);
     this.#sequence = [];
+    this.#sequenceFeatures = [];
     this.#decoys = [];
     this.#playbackSteps = [];
+    this.activeFeature.set('circle');
     this.#roundInputStartedAt = null;
     this.#runClearedRecallMs = 0;
     this.#runClearedTiles = 0;
@@ -400,6 +412,8 @@ export class GameService {
   retryLastLevel(): void {
     if (this.isDailyChallenge() || this.isPractice() || this.isSpanTest()) return;
     this.#playerInput = []; // Clear previous input
+    this.#playerInputFeatures = [];
+    this.activeFeature.set('circle');
     this.selectedCount.set(0);
     this.isUnrankedRetry.set(true);
     this.runUsedDecoys.set(this.decoysEnabled());
@@ -425,6 +439,8 @@ export class GameService {
 
   nextRound(): void {
     this.#playerInput = [];
+    this.#playerInputFeatures = [];
+    this.activeFeature.set('circle');
     this.selectedCount.set(0);
     this.isReplayingSequence.set(false);
     this.#roundInputStartedAt = null;
@@ -476,13 +492,28 @@ export class GameService {
 
   setLitTiles(tileIds: ReadonlyArray<number>): void {
     const litSet = new Set(tileIds);
+    const featureByTileId = new Map<number, TileFeatureId>();
+    if (this.isDualFeature()) {
+      for (let i = 0; i < this.#sequence.length; i++) {
+        const feature = this.#sequenceFeatures[i];
+        if (feature !== undefined) {
+          featureByTileId.set(this.#sequence[i], feature);
+        }
+      }
+    }
     this.tiles.update(tiles =>
-      tiles.map(t => ({ ...t, lit: litSet.has(t.id) }))
+      tiles.map(t => ({
+        ...t,
+        lit: litSet.has(t.id),
+        feature: litSet.has(t.id) ? featureByTileId.get(t.id) : undefined,
+      }))
     );
   }
 
   clearLitTiles(): void {
-    this.tiles.update(tiles => tiles.map(t => (t.lit ? { ...t, lit: false } : t)));
+    this.tiles.update(tiles =>
+      tiles.map(t => (t.lit || t.feature !== undefined ? { ...t, lit: false, feature: undefined } : t))
+    );
   }
 
   setDecoyTiles(tileIds: ReadonlyArray<number>): void {
@@ -511,10 +542,13 @@ export class GameService {
       id,
       lit: false,
       decoy: false,
+      feature: undefined,
       selectedByPlayer: false,
+      selectedFeature: undefined,
       isCorrectAndClicked: false,
       isCorrectAndNotClicked: false,
       isIncorrectAndClicked: false,
+      isFeatureMismatch: false,
       sequenceOrder: undefined,
     };
   }
@@ -522,6 +556,7 @@ export class GameService {
   #generateSequence(): void {
     const availableTiles = this.tiles().map(t => t.id);
     this.#sequence = [];
+    this.#sequenceFeatures = [];
     this.#decoys = [];
     this.#playbackSteps = [];
     const numToLight = this.numTilesToLight();
@@ -530,6 +565,23 @@ export class GameService {
       if (availableTiles.length === 0) break;
       const randomIndex = Math.floor(this.#rng() * availableTiles.length);
       this.#sequence.push(availableTiles.splice(randomIndex, 1)[0]);
+    }
+
+    if (this.isDualFeature()) {
+      for (let i = 0; i < this.#sequence.length; i++) {
+        const featureIdx = Math.floor(this.#rng() * TILE_FEATURE_IDS.length);
+        this.#sequenceFeatures.push(TILE_FEATURE_IDS[featureIdx]);
+      }
+      if (
+        this.#sequence.length >= 2 &&
+        this.#sequenceFeatures.every(f => f === this.#sequenceFeatures[0])
+      ) {
+        const changeIdx = Math.floor(this.#rng() * this.#sequenceFeatures.length);
+        const current = this.#sequenceFeatures[changeIdx];
+        const alternatives = TILE_FEATURE_IDS.filter(f => f !== current);
+        const altIdx = Math.floor(this.#rng() * alternatives.length);
+        this.#sequenceFeatures[changeIdx] = alternatives[altIdx];
+      }
     }
 
     if (this.decoysActive()) {
@@ -555,10 +607,23 @@ export class GameService {
       return;
     }
     const tapIndex = this.#playerInput.length;
+    const isDual = this.isDualFeature();
+    const chosenFeature = isDual ? this.activeFeature() : undefined;
     this.#playerInput.push(tileId);
+    if (isDual && chosenFeature !== undefined) {
+      this.#playerInputFeatures.push(chosenFeature);
+    }
     this.selectedCount.set(this.#playerInput.length);
     this.tiles.update(tiles =>
-      tiles.map(t => (t.id === tileId ? { ...t, selectedByPlayer: true } : t))
+      tiles.map(t =>
+        t.id === tileId
+          ? {
+              ...t,
+              selectedByPlayer: true,
+              selectedFeature: isDual ? chosenFeature : undefined,
+            }
+          : t
+      )
     );
     this.#soundService.playStepTone(tapIndex, "input");
 
@@ -596,6 +661,38 @@ export class GameService {
       const correctCount = this.#playerInput.filter(id => expectedSet.has(id)).length;
       if (correctCount === expected.length) {
         this.#finishRoundCleared(0, correctCount, true);
+      } else {
+        this.#finishGameOver();
+      }
+      return;
+    }
+
+    if (this.isDualFeature()) {
+      let inSequenceCount = 0;
+      let notInSequenceCount = 0;
+      let hasMismatch = false;
+
+      for (let i = 0; i < this.#playerInput.length; i++) {
+        const tileId = this.#playerInput[i];
+        const tappedFeature = this.#playerInputFeatures[i];
+        const seqIdx = expected.indexOf(tileId);
+        if (seqIdx === -1 || tappedFeature !== this.#sequenceFeatures[seqIdx]) {
+          hasMismatch = true;
+          break;
+        }
+        if (seqIdx === i) {
+          inSequenceCount++;
+        } else {
+          notInSequenceCount++;
+        }
+      }
+
+      if (!hasMismatch && inSequenceCount + notInSequenceCount === expected.length) {
+        this.#finishRoundCleared(
+          inSequenceCount,
+          notInSequenceCount,
+          inSequenceCount === expected.length
+        );
       } else {
         this.#finishGameOver();
       }
@@ -791,16 +888,39 @@ export class GameService {
   #applyReviewTiles(): void {
     const expected = this.#expectedSequence();
     const playerInput = this.#playerInput;
+    const isDual = this.isDualFeature();
     this.tiles.update(tiles =>
       tiles.map(tile => {
         const seqIndex = expected.indexOf(tile.id);
         const isInSequence = seqIndex !== -1;
-        const isClickedByPlayer = playerInput.includes(tile.id);
+        const playerIndex = playerInput.indexOf(tile.id);
+        const isClickedByPlayer = playerIndex !== -1;
+
+        if (isDual) {
+          const expectedFeature = isInSequence ? this.#sequenceFeatures[seqIndex] : undefined;
+          const tappedFeature = isClickedByPlayer ? this.#playerInputFeatures[playerIndex] : undefined;
+          const featureMatched = isInSequence && isClickedByPlayer && tappedFeature === expectedFeature;
+          const isFeatureMismatch = isInSequence && isClickedByPlayer && tappedFeature !== expectedFeature;
+          return {
+            ...tile,
+            feature: expectedFeature,
+            selectedFeature: tappedFeature,
+            isCorrectAndClicked: featureMatched,
+            isCorrectAndNotClicked: isInSequence && !isClickedByPlayer,
+            isIncorrectAndClicked: isClickedByPlayer && (!isInSequence || isFeatureMismatch),
+            isFeatureMismatch,
+            sequenceOrder: isInSequence ? seqIndex + 1 : undefined,
+          };
+        }
+
         return {
           ...tile,
+          feature: undefined,
+          selectedFeature: undefined,
           isCorrectAndClicked: isInSequence && isClickedByPlayer,
           isCorrectAndNotClicked: isInSequence && !isClickedByPlayer,
           isIncorrectAndClicked: !isInSequence && isClickedByPlayer,
+          isFeatureMismatch: false,
           sequenceOrder: isInSequence ? seqIndex + 1 : undefined,
         };
       })
@@ -810,6 +930,10 @@ export class GameService {
   // Method to get the current sequence (e.g., for the grid component to light up tiles)
   getSequence(): ReadonlyArray<number> {
     return this.#sequence;
+  }
+
+  getSequenceFeatures(): readonly TileFeatureId[] {
+    return this.#sequenceFeatures;
   }
 
   getDecoys(): ReadonlyArray<number> {

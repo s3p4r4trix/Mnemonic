@@ -1,4 +1,4 @@
-export type GameMode = "classic" | "reverse" | "strict" | "spatial-flash";
+export type GameMode = "classic" | "reverse" | "strict" | "spatial-flash" | "dual-feature";
 
 export interface GameModeConfig {
   readonly id: GameMode;
@@ -17,6 +17,7 @@ export const GAME_MODE_IDS: readonly GameMode[] = [
   "reverse",
   "strict",
   "spatial-flash",
+  "dual-feature",
 ];
 
 export const GAME_MODE_CONFIGS: Record<GameMode, GameModeConfig> = {
@@ -62,6 +63,17 @@ export const GAME_MODE_CONFIGS: Record<GameMode, GameModeConfig> = {
     playback: "simultaneous",
     orderMatters: false,
     inSequencePoints: 1,
+    maxStreakMultiplier: 2,
+  },
+  "dual-feature": {
+    id: "dual-feature",
+    label: "Dual-Feature",
+    shortLabel: "Dual",
+    description: "Tiles flash with color and symbol. Recall both tile and feature.",
+    inputHint: "Pick a feature, then tap each flashed tile.",
+    playback: "sequential",
+    orderMatters: true,
+    inSequencePoints: 3,
     maxStreakMultiplier: 2,
   },
 };

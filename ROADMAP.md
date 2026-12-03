@@ -4,16 +4,9 @@ Planned work ordered by priority. See [README.md](README.md) for all shipped Pha
 
 | Horizon | Item | Phase | Gate |
 | :--- | :--- | :--- | :--- |
-| Up next | Dual-feature recall | Phase 4 | Ready now |
 | Later | Anonymized percentile API | Phase 6 | Recurring daily players |
 | Later | Google Play packaging via TWA | Phase 6 | Recurring daily players |
 | Later | Optional supporter cosmetics and cross-device sync | Phase 6 | Thousands of monthly active players |
-
-## Up next
-
-### Dual-feature recall (Phase 4)
-
-Flash tiles with distinct colors or symbols in addition to position so rounds require combined feature and spatial recall.
 
 ## Later
 

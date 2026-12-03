@@ -4,6 +4,7 @@
   [class.is-playing]="gameService.gameState() !== 'idle' && gameService.gameState() !== 'over'"
   [class.is-practice]="gameService.isPractice()"
   [class.is-span-test]="gameService.isSpanTest()"
+  [class.is-dual-feature]="gameService.isDualFeature()"
   [class.has-replay-action]="gameService.showReplayAction()"
   [class.is-practice-review]="gameService.gameState() === 'practice-review'"
   [class.is-over]="gameService.gameState() === 'over'">
@@ -165,6 +166,10 @@
         }
       }
     </div>
+
+    @if (gameService.isDualFeature() && gameService.gameState() !== 'idle' && gameService.gameState() !== 'over' && gameService.gameState() !== 'practice-review') {
+      <app-feature-picker />
+    }
 
     @if (gameService.gameState() === 'practice-review') {
       <div class="practice-actions">

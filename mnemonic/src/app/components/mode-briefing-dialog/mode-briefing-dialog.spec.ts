@@ -61,7 +61,7 @@ describe('ModeBriefingDialogComponent', () => {
     fixture.destroy();
   });
 
-  it('renders guide mode with all 8 tabs including Install, switches topics, and resets dismissed briefings', () => {
+  it('renders guide mode with all 9 tabs including Install, switches topics, and resets dismissed briefings', () => {
     const tempService = new ModeBriefingService();
     tempService.dismiss('classic');
 
@@ -69,7 +69,8 @@ describe('ModeBriefingDialogComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
 
     expect(host.textContent).toContain('How to Play');
-    expect(host.querySelectorAll('.guide-tab').length).toBe(8);
+    expect(host.querySelectorAll('.guide-tab').length).toBe(9);
+    expect(host.querySelector('#guide-tab-dual-feature')).not.toBeNull();
     expect(host.querySelector('#guide-tab-reverse')?.getAttribute('aria-selected')).toBe('true');
     expect(host.textContent).toContain('Reverse Recall');
     expect(host.querySelector('#reset-briefings-button')).not.toBeNull();
@@ -93,12 +94,18 @@ describe('ModeBriefingDialogComponent', () => {
     fixture.destroy();
   });
 
-  it('documents 1x Replay and shortcut R in all 4 ranked mode briefings', () => {
-    for (const topic of ['classic', 'reverse', 'strict', 'spatial-flash'] as const) {
+  it('documents 1x Replay and shortcut R in all 5 ranked mode briefings', () => {
+    for (const topic of ['classic', 'reverse', 'strict', 'spatial-flash', 'dual-feature'] as const) {
       const fixture = createDialog({ mode: 'guide', activeTopic: topic });
       const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
       expect(text).toContain('1x Replay');
       expect(text).toContain('press R');
+      if (topic === 'dual-feature') {
+        expect(text).toContain('Dual-Feature Recall');
+        expect(text).toContain('1–4');
+        expect(text).toContain('Decoys');
+        expect(text).toContain('Stats > Dual');
+      }
       fixture.destroy();
     }
   });

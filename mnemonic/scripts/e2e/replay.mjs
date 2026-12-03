@@ -106,7 +106,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   // 1. Verify ranked mode briefings document 1x Replay and shortcut R
   await cdp.eval(`document.querySelector('#rules-guide-button')?.click()`);
   await sleep(200);
-  for (const tabId of ['classic', 'reverse', 'strict', 'spatial-flash']) {
+  for (const tabId of ['classic', 'reverse', 'strict', 'spatial-flash', 'dual-feature']) {
     await cdp.eval(`document.querySelector('#guide-tab-${tabId}')?.click()`);
     await sleep(80);
     const guideText = await cdp.eval(

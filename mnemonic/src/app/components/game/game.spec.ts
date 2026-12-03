@@ -283,7 +283,7 @@ describe("GameComponent", () => {
     const modeSelector = host.querySelector(".mode-selector") as HTMLElement;
     const speedSelector = host.querySelector(".speed-selector") as HTMLElement;
 
-    expect(modeSelector.style.getPropertyValue("--cols")).toBe("4");
+    expect(modeSelector.style.getPropertyValue("--cols")).toBe("5");
     expect(modeSelector.style.getPropertyValue("--active-index")).toBe("0");
     expect(speedSelector.style.getPropertyValue("--cols")).toBe("3");
     expect(speedSelector.style.getPropertyValue("--active-index")).toBe("1");
@@ -296,6 +296,11 @@ describe("GameComponent", () => {
 
     expect(modeSelector.style.getPropertyValue("--active-index")).toBe("2");
     expect(speedSelector.style.getPropertyValue("--active-index")).toBe("2");
+
+    modePills[4].click();
+    fixture.detectChanges();
+    expect(gameService.mode()).toBe("dual-feature");
+    expect(modeSelector.style.getPropertyValue("--active-index")).toBe("4");
   });
 
   it("should show Practice HUD, stop on both win and miss without opening GameOverDialog, repeat same level, and cancel playback on End Practice", async () => {
@@ -809,5 +814,80 @@ describe("GameComponent", () => {
     jasmine.clock().tick(5000);
     await Promise.resolve();
     expect(gameService.gameState()).toBe("idle");
+  });
+
+  it("renders feature picker, plays dual-feature symbols, and handles 1-4 shortcuts only during active input", async () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const speedPills = host.querySelectorAll<HTMLButtonElement>(".speed-selector .mode-pill");
+    speedPills[2].click(); // Speed: 450ms lit, 250ms gap, 650ms full
+    const modePills = host.querySelectorAll<HTMLButtonElement>(".mode-selector .mode-pill");
+    modePills[4].click(); // Dual-Feature
+    fixture.detectChanges();
+
+    // Idle hides feature picker
+    expect(host.querySelector(".game-area.is-dual-feature")).not.toBeNull();
+    expect(host.querySelector("app-feature-picker")).toBeNull();
+
+    (host.querySelector("#start-primary-button") as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(gameService.gameState()).toBe("sequence");
+    expect(host.querySelector("app-feature-picker")).not.toBeNull();
+    const seq = [...gameService.getSequence()];
+    const seqFeatures = [...gameService.getSequenceFeatures()];
+
+    // First flashed tile carries its assigned feature
+    const firstTileEl = host.querySelector(`button.tile[data-tile-id="${seq[0]}"]`) as HTMLElement;
+    expect(firstTileEl.getAttribute("data-feature")).toBe(seqFeatures[0]);
+
+    // Shortcuts 1-4 are ignored while in sequence state
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }));
+    expect(gameService.activeFeature()).toBe("circle");
+
+    // Finish sequence playback (3 * 450 + 3 * 250 + 650)
+    for (let i = 0; i < 8; i++) {
+      jasmine.clock().tick(500);
+      await Promise.resolve();
+    }
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("input");
+    expect(host.querySelector("button.tile[data-feature]")).toBeNull();
+
+    // Shortcuts 1-4 switch activeFeature during input, respecting modifiers and open dialogs
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
+    fixture.detectChanges();
+    expect(gameService.activeFeature()).toBe("diamond");
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", ctrlKey: true, bubbles: true }));
+    expect(gameService.activeFeature()).toBe("diamond");
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }));
+    fixture.detectChanges();
+    expect(gameService.activeFeature()).toBe("star");
+
+    // Input-target guard ignores shortcuts from <input>
+    const inputEl = document.createElement("input");
+    document.body.appendChild(inputEl);
+    inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    expect(gameService.activeFeature()).toBe("star");
+    inputEl.remove();
+
+    // Open dialog guard ignores shortcuts
+    const dialogSpy = spyOnProperty(fixture.componentInstance.dialog, "openDialogs", "get").and.returnValue([
+      {} as never,
+    ]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    expect(gameService.activeFeature()).toBe("star");
+    dialogSpy.and.callThrough();
+
+    // Complete round with matching features
+    for (let i = 0; i < seq.length; i++) {
+      const shortcut = String(["circle", "diamond", "triangle", "star"].indexOf(seqFeatures[i]) + 1);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: shortcut, bubbles: true }));
+      gameService.handlePlayerTileClick(seq[i]);
+    }
+    fixture.detectChanges();
+    expect(gameService.gameState()).toBe("round-cleared");
+    expect(gameService.score()).toBe(9);
   });
 });
