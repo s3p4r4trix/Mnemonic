@@ -81,9 +81,9 @@ Mnemonic ships a relative-path web manifest (`manifest.webmanifest`) and `@angul
   - `src/app/directives/` holds the DOM-preserving HUD counter tick directive.
   - `src/app/components/` holds the game shell, setup panel, tile grid, inline SVG icon wrapper, trend chart, global distribution chart, and modal dialogs.
   - `ngsw-config.json`, `public/manifest.webmanifest`, `public/og-preview.png`, and `public/icons/` define offline asset caching, relative subpath PWA metadata, social link preview art, and Ink & Iris launcher icons.
-  - `scripts/guardrails-check.mjs` runs static checks for CSS tokens, `documentElement` theme scoping, `@for` array literals, single-quoted TypeScript imports, relative PWA subpath links, and web launch metadata.
+  - `scripts/guardrails-check.mjs` runs static checks for CSS tokens, `documentElement` theme scoping, `@for` array literals, single-quoted TypeScript imports, relative PWA subpath links, web launch metadata, and `index.html` Content Security Policy script hashes.
   - `scripts/e2e-check.mjs` and `scripts/e2e/` run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
-- `worker/` holds the zero-dependency Cloudflare Worker (`mnemonic-api`) and D1 SQLite migrations (`0001_init.sql`) for anonymized score buckets and rate limits. Run `npm test` from `worker/` for Worker unit tests, and run `npm run db:migrate:remote` / `npm run deploy` with Wrangler when deploying schema or Worker changes.
+- `worker/` holds the zero-dependency Cloudflare Worker (`mnemonic-api`) and D1 SQLite migrations (`0001_init.sql`) for anonymized score buckets and rate limits. Run `npm test` from `worker/` for Worker unit tests, configure `RATE_LIMIT_SALT` via `npx wrangler secret put RATE_LIMIT_SALT` in production (never commit production salts; `ALLOW_LOCALHOST_ORIGINS="true"` is enabled only for local/E2E runs), and run `npm run db:migrate:remote` / `npm run deploy` with Wrangler when deploying schema or Worker changes.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.
 - [AGENTS.md](AGENTS.md) defines repository rules for coding agents.

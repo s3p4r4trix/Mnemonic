@@ -4,7 +4,7 @@ compatibility_date = "2026-12-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://s3p4r4trix.github.io"
-RATE_LIMIT_SALT = "mnemonic-v1-salt"
+# Configure RATE_LIMIT_SALT via `npx wrangler secret put RATE_LIMIT_SALT` (never commit production salts).
 
 [[d1_databases]]
 binding = "DB"

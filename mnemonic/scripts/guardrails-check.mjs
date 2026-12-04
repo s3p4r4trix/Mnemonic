@@ -4,6 +4,7 @@
  * Enforces Ink & Iris CSS token rules, documentElement theme scoping,
  * zoneless template iteration hygiene, and single-quoted TypeScript imports.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -373,6 +374,63 @@ function checkWebLaunchMetadata(violations) {
   }
 }
 
+function checkIndexCspPolicy(violations) {
+  const indexHtmlRel = relative(MNEMONIC_ROOT, INDEX_HTML_PATH);
+  const indexText = stripHtmlComments(readFileSync(INDEX_HTML_PATH, 'utf8'));
+  const httpEquivMeta = findMetaEntries(indexText, 'http-equiv');
+  const cspEntry = httpEquivMeta.get('content-security-policy');
+  if (!cspEntry || !cspEntry.content) {
+    violations.push({
+      file: indexHtmlRel,
+      line: 1,
+      rule: 'csp-meta-policy',
+      message: 'index.html must define a <meta http-equiv="Content-Security-Policy"> policy.',
+      snippet: '(missing Content-Security-Policy meta tag)',
+    });
+    return;
+  }
+
+  const scriptSrcMatch = /(?:^|;)\s*script-src\s+([^;]+)/i.exec(cspEntry.content);
+  if (!scriptSrcMatch) {
+    violations.push({
+      file: indexHtmlRel,
+      line: cspEntry.line,
+      rule: 'csp-meta-policy',
+      message: 'Content-Security-Policy must explicitly define script-src.',
+      snippet: cspEntry.snippet,
+    });
+    return;
+  }
+
+  const scriptSrcTokens = scriptSrcMatch[1].trim().split(/\s+/);
+  if (scriptSrcTokens.includes("'unsafe-inline'") || scriptSrcTokens.includes("'unsafe-eval'")) {
+    violations.push({
+      file: indexHtmlRel,
+      line: cspEntry.line,
+      rule: 'csp-meta-policy',
+      message: "CSP script-src must not allow 'unsafe-inline' or 'unsafe-eval'.",
+      snippet: scriptSrcMatch[0].trim(),
+    });
+  }
+
+  const inlineScriptRe = /<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let match;
+  while ((match = inlineScriptRe.exec(indexText)) !== null) {
+    const body = match[1].replace(/\r\n?/g, '\n');
+    const hash = `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
+    if (!scriptSrcTokens.includes(hash)) {
+      const lineNum = lineAtOffset(indexText, match.index);
+      violations.push({
+        file: indexHtmlRel,
+        line: lineNum,
+        rule: 'csp-meta-policy',
+        message: `Inline <script> hash ${hash} is missing from CSP script-src.`,
+        snippet: `Expected ${hash} in script-src`,
+      });
+    }
+  }
+}
+
 function main() {
   const files = walkSourceFiles(SRC_DIR).sort();
   const violations = [];
@@ -407,6 +465,7 @@ function main() {
 
   checkPwaSubpathHygiene(violations);
   checkWebLaunchMetadata(violations);
+  checkIndexCspPolicy(violations);
 
   if (violations.length > 0) {
     console.error(`Guardrails check failed (${violations.length} violation(s) across ${files.length} files):`);
