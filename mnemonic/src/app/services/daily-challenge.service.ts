@@ -7,6 +7,10 @@ import {
   RoundOutcome,
 } from '../models/daily.model';
 import {
+  buildChallengeUrl,
+  copyTextToClipboard,
+} from '../utils/challenge-link';
+import {
   buildHeatmapGrid,
   buildShareText,
   computeDailyStreaks,
@@ -114,29 +118,31 @@ export class DailyChallengeService {
     return { recorded: true, result };
   }
 
-  getShareText(date: DailyDateKey = this.todayKey()): string | null {
+  getShareText(date: DailyDateKey = this.todayKey(), baseUrl?: string): string | null {
     const history = this.history();
     const result = history[date];
     if (!result) return null;
     const { currentStreak } = computeDailyStreaks(history, date);
-    return buildShareText(result, currentStreak);
+    const challengeUrl = buildChallengeUrl(
+      {
+        kind: 'daily',
+        date: result.date,
+        score: result.score,
+        level: result.level,
+        maxSpan: result.maxSpan,
+      },
+      baseUrl
+    );
+    return buildShareText(result, currentStreak, challengeUrl);
   }
 
   async copyShareText(
-    date: DailyDateKey = this.todayKey()
+    date: DailyDateKey = this.todayKey(),
+    baseUrl?: string
   ): Promise<"copied" | "error"> {
-    const text = this.getShareText(date);
+    const text = this.getShareText(date, baseUrl);
     if (!text) return "error";
-
-    try {
-      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
-        return "error";
-      }
-      await navigator.clipboard.writeText(text);
-      return "copied";
-    } catch {
-      return "error";
-    }
+    return copyTextToClipboard(text);
   }
 
   resetDailyStats(): void {
