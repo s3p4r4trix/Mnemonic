@@ -1,5 +1,6 @@
 import { checkAndIncrementRateLimit } from './rate-limit.ts';
 import type { D1Database, ScoreBucketRow, WorkerEnv } from './types.ts';
+import { checkAndRecordDailySubmission, recordUsageMetrics } from './usage.ts';
 import {
   buildPercentileResponse,
   MAX_BODY_BYTES,
@@ -201,17 +202,27 @@ export async function handleRequest(
     }
 
     const { runKind, mode, dateKeyOrAll, scoreBucket, bucketWidth } = validation.value;
-    const country = extractCountryCode(request);
-    await env.DB
-      .prepare(
-        `INSERT INTO score_buckets (run_kind, mode, date_key_or_all, score_bucket, country, count)
-         VALUES (?, ?, ?, ?, ?, 1)
-         ON CONFLICT(run_kind, mode, date_key_or_all, score_bucket, country) DO UPDATE SET
-           count = count + 1,
-           updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`
-      )
-      .bind(runKind, mode, dateKeyOrAll, scoreBucket, country)
-      .run();
+    let shouldPersistRun = true;
+    if (runKind === 'daily') {
+      const dailyGate = await checkAndRecordDailySubmission(env.DB, request, dateKeyOrAll, salt, now);
+      shouldPersistRun = dailyGate.accepted;
+    }
+
+    if (shouldPersistRun) {
+      const country = extractCountryCode(request);
+      await env.DB
+        .prepare(
+          `INSERT INTO score_buckets (run_kind, mode, date_key_or_all, score_bucket, country, count)
+           VALUES (?, ?, ?, ?, ?, 1)
+           ON CONFLICT(run_kind, mode, date_key_or_all, score_bucket, country) DO UPDATE SET
+             count = count + 1,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`
+        )
+        .bind(runKind, mode, dateKeyOrAll, scoreBucket, country)
+        .run();
+
+      await recordUsageMetrics(env.DB, request, salt, now);
+    }
 
     const buckets = await fetchBuckets(env.DB, runKind, mode, dateKeyOrAll);
     const payload = buildPercentileResponse(

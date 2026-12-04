@@ -1,7 +1,7 @@
 import type { D1Database, D1PreparedStatement, D1Result } from '../src/types.ts';
 
 /**
- * In-memory D1Database test double matching migrations/0001_init.sql queries.
+ * In-memory D1Database test double matching migrations/0001_init.sql and 0002_usage_and_daily_dedup.sql queries.
  */
 export class MemoryD1Database implements D1Database {
   readonly buckets = new Map<
@@ -18,6 +18,15 @@ export class MemoryD1Database implements D1Database {
   readonly rateLimits = new Map<
     string,
     { ip_hash: string; action: string; window_key: string; count: number }
+  >();
+  readonly dailySubmissions = new Map<
+    string,
+    { date_key: string; ip_hash: string; count: number }
+  >();
+  readonly usageVisitors = new Set<string>();
+  readonly usageSummary = new Map<
+    string,
+    { period_kind: string; period_key: string; unique_visitors: number; total_runs: number }
   >();
 
   prepare(query: string): D1PreparedStatement {
@@ -92,6 +101,29 @@ class MemoryD1Statement implements D1PreparedStatement {
       return { success: true, results: [{ count: nextCount } as T] };
     }
 
+    if (this.#sql.startsWith('INSERT INTO daily_submissions')) {
+      const [dateKey, ipHash] = this.#params as [string, string];
+      const key = `${dateKey}|${ipHash}`;
+      const existing = this.#db.dailySubmissions.get(key);
+      const nextCount = (existing?.count ?? 0) + 1;
+      this.#db.dailySubmissions.set(key, {
+        date_key: dateKey,
+        ip_hash: ipHash,
+        count: nextCount,
+      });
+      return { success: true, results: [{ count: nextCount } as T] };
+    }
+
+    if (this.#sql.startsWith('INSERT INTO usage_visitors')) {
+      const [periodKind, periodKey, visitorHash] = this.#params as [string, string, string];
+      const key = `${periodKind}|${periodKey}|${visitorHash}`;
+      if (this.#db.usageVisitors.has(key)) {
+        return { success: true, results: [] };
+      }
+      this.#db.usageVisitors.add(key);
+      return { success: true, results: [{ inserted: 1 } as T] };
+    }
+
     if (this.#sql.startsWith('SELECT score_bucket, SUM(count) AS count FROM score_buckets')) {
       const [runKind, mode, dateKeyOrAll] = this.#params as [string, string, string];
       const totals = new Map<number, number>();
@@ -117,6 +149,51 @@ class MemoryD1Statement implements D1PreparedStatement {
           this.#db.rateLimits.delete(key);
         }
       }
+      return { success: true, results: [] };
+    }
+
+    if (this.#sql.startsWith('DELETE FROM daily_submissions')) {
+      const [cutoff] = this.#params as [string];
+      for (const [key, row] of this.#db.dailySubmissions.entries()) {
+        if (row.date_key < cutoff) {
+          this.#db.dailySubmissions.delete(key);
+        }
+      }
+      return { success: true, results: [] };
+    }
+
+    if (this.#sql.startsWith("DELETE FROM usage_visitors WHERE period_kind = 'daily'")) {
+      const [cutoff] = this.#params as [string];
+      for (const key of this.#db.usageVisitors) {
+        const [kind, periodKey] = key.split('|');
+        if (kind === 'daily' && periodKey < cutoff) {
+          this.#db.usageVisitors.delete(key);
+        }
+      }
+      return { success: true, results: [] };
+    }
+
+    if (this.#sql.startsWith("DELETE FROM usage_visitors WHERE period_kind = 'monthly'")) {
+      const [cutoff] = this.#params as [string];
+      for (const key of this.#db.usageVisitors) {
+        const [kind, periodKey] = key.split('|');
+        if (kind === 'monthly' && periodKey < cutoff) {
+          this.#db.usageVisitors.delete(key);
+        }
+      }
+      return { success: true, results: [] };
+    }
+
+    if (this.#sql.startsWith('INSERT INTO usage_summary')) {
+      const [periodKind, periodKey, uniqueDelta] = this.#params as [string, string, number];
+      const key = `${periodKind}|${periodKey}`;
+      const existing = this.#db.usageSummary.get(key);
+      this.#db.usageSummary.set(key, {
+        period_kind: periodKind,
+        period_key: periodKey,
+        unique_visitors: (existing?.unique_visitors ?? 0) + Number(uniqueDelta),
+        total_runs: (existing?.total_runs ?? 0) + 1,
+      });
       return { success: true, results: [] };
     }
 

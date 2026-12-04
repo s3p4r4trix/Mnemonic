@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
+import type { D1Database, D1PreparedStatement, D1Result } from '../src/types.ts';
+import { DAILY_SUBMISSION_CAP_PER_IP } from '../src/usage.ts';
 import {
   computeMaxScoreForLevel,
   computeMinElapsedMs,
+  computeMinScoreForLevel,
   validateRunSubmission,
 } from '../src/validation.ts';
 import { handleRequest } from '../src/worker.ts';
@@ -422,5 +427,253 @@ describe('Worker HTTP routes, CORS, and rate limiting', () => {
     assert.equal(db.buckets.get('ranked|classic|all|5|XX')?.count, 1);
     assert.equal(body.totalRuns, 2);
     assert.deepEqual(body.buckets, [{ scoreBucket: 5, count: 2 }]);
+  });
+
+  it('enforces minimum mathematical score on ranked and daily runs', () => {
+    assert.equal(computeMinScoreForLevel('classic', 1, false), 0);
+    assert.equal(computeMinScoreForLevel('classic', 2, false), 3);
+    assert.equal(computeMinScoreForLevel('classic', 2, true), 4);
+    assert.equal(computeMinScoreForLevel('strict', 2, false), 6);
+    assert.equal(computeMinScoreForLevel('classic', 10, false), 63);
+
+    const lowClassic = validateRunSubmission(
+      {
+        runKind: 'ranked',
+        mode: 'classic',
+        dateKeyOrAll: 'all',
+        score: 0,
+        level: 10,
+        speedPreset: 'speed',
+        usedDecoys: false,
+        elapsedMs: computeMinElapsedMs('ranked', 'classic', 10, 'speed', false),
+      },
+      NOW
+    );
+    assert.equal(lowClassic.ok, false);
+    if (!lowClassic.ok) assert.equal(lowClassic.code, 'SCORE_BELOW_MIN');
+
+    const lowStrict = validateRunSubmission(
+      {
+        runKind: 'ranked',
+        mode: 'strict',
+        dateKeyOrAll: 'all',
+        score: 5,
+        level: 2,
+        speedPreset: 'speed',
+        usedDecoys: false,
+        elapsedMs: computeMinElapsedMs('ranked', 'strict', 2, 'speed', false),
+      },
+      NOW
+    );
+    assert.equal(lowStrict.ok, false);
+    if (!lowStrict.ok) assert.equal(lowStrict.code, 'SCORE_BELOW_MIN');
+
+    const validBoundary = validateRunSubmission(
+      {
+        runKind: 'ranked',
+        mode: 'classic',
+        dateKeyOrAll: 'all',
+        score: 63,
+        level: 10,
+        speedPreset: 'speed',
+        usedDecoys: false,
+        elapsedMs: computeMinElapsedMs('ranked', 'classic', 10, 'speed', false),
+      },
+      NOW
+    );
+    assert.equal(validBoundary.ok, true);
+  });
+
+  it('caps daily submissions per IP at 5 per date while still returning 200 percentile readouts', async () => {
+    const db = new MemoryD1Database();
+    const env = makeEnv(db);
+
+    for (let i = 0; i < DAILY_SUBMISSION_CAP_PER_IP + 2; i++) {
+      const res = await handleRequest(
+        makePost(
+          {
+            runKind: 'daily',
+            mode: 'classic',
+            dateKeyOrAll: '2026-12-03',
+            score: 6,
+            level: 2,
+            speedPreset: 'normal',
+            usedDecoys: false,
+            elapsedMs: 12000,
+          },
+          { 'CF-Connecting-IP': '198.51.100.10' }
+        ),
+        env,
+        NOW
+      );
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.totalRuns, Math.min(i + 1, DAILY_SUBMISSION_CAP_PER_IP));
+    }
+
+    // A second household/network IP on the same day is still accepted.
+    const otherIpRes = await handleRequest(
+      makePost(
+        {
+          runKind: 'daily',
+          mode: 'classic',
+          dateKeyOrAll: '2026-12-03',
+          score: 6,
+          level: 2,
+          speedPreset: 'normal',
+          usedDecoys: false,
+          elapsedMs: 12000,
+        },
+        { 'CF-Connecting-IP': '198.51.100.11' }
+      ),
+      env,
+      NOW
+    );
+    assert.equal(otherIpRes.status, 200);
+    const otherBody = await otherIpRes.json();
+    assert.equal(otherBody.totalRuns, DAILY_SUBMISSION_CAP_PER_IP + 1);
+    assert.equal(db.usageSummary.get('daily|2026-12-03')?.total_runs, DAILY_SUBMISSION_CAP_PER_IP + 1);
+    assert.equal(db.usageSummary.get('daily|2026-12-03')?.unique_visitors, 2);
+  });
+
+  it('executes migrations 0001 and 0002 on real SQLite to track daily/monthly uniques and prune stale rows', async () => {
+    const sqlite = new DatabaseSync(':memory:');
+    sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+    sqlite.exec(
+      readFileSync(new URL('../migrations/0002_usage_and_daily_dedup.sql', import.meta.url), 'utf8')
+    );
+
+    const realDb: D1Database = {
+      prepare(query: string): D1PreparedStatement {
+        const stmt = sqlite.prepare(query);
+        let params: unknown[] = [];
+        return {
+          bind(...values: unknown[]) {
+            params = values;
+            return this;
+          },
+          async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
+            const row = (stmt.get(...params) as Record<string, unknown> | undefined) ?? null;
+            if (!row) return null;
+            return (colName ? (row[colName] ?? null) : row) as T | null;
+          },
+          async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+            return { success: true, results: stmt.all(...params) as T[] };
+          },
+          async run<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+            stmt.run(...params);
+            return { success: true, results: [] };
+          },
+        };
+      },
+      async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
+        const out: D1Result<T>[] = [];
+        for (const statement of statements) {
+          out.push(await statement.run<T>());
+        }
+        return out;
+      },
+    };
+
+    const env = {
+      DB: realDb,
+      ALLOWED_ORIGINS: 'https://s3p4r4trix.github.io',
+      RATE_LIMIT_SALT: 'sqlite-test-salt',
+    };
+
+    const day1 = new Date('2026-12-03T10:00:00.000Z');
+    const day2 = new Date('2026-12-04T10:00:00.000Z');
+    const dayFuture = new Date('2027-02-01T10:00:00.000Z');
+
+    const rankedPayload = {
+      runKind: 'ranked',
+      mode: 'classic',
+      dateKeyOrAll: 'all',
+      score: 6,
+      level: 2,
+      speedPreset: 'speed',
+      usedDecoys: false,
+      elapsedMs: 10000,
+    };
+
+    // Day 1: 2 runs from IP A, 1 daily run from IP B -> 2 unique visitors, 3 total runs.
+    assert.equal((await handleRequest(makePost(rankedPayload, { 'CF-Connecting-IP': '192.0.2.1' }), env, day1)).status, 200);
+    assert.equal((await handleRequest(makePost(rankedPayload, { 'CF-Connecting-IP': '192.0.2.1' }), env, day1)).status, 200);
+    assert.equal(
+      (
+        await handleRequest(
+          makePost(
+            {
+              runKind: 'daily',
+              mode: 'classic',
+              dateKeyOrAll: '2026-12-03',
+              score: 6,
+              level: 2,
+              speedPreset: 'normal',
+              usedDecoys: false,
+              elapsedMs: 12000,
+            },
+            { 'CF-Connecting-IP': '192.0.2.2' }
+          ),
+          env,
+          day1
+        )
+      ).status,
+      200
+    );
+
+    // Day 2 (same month): IP A returns -> day2 has 1 unique / 1 run, 2026-12 still has 2 unique / 4 runs.
+    assert.equal((await handleRequest(makePost(rankedPayload, { 'CF-Connecting-IP': '192.0.2.1' }), env, day2)).status, 200);
+
+    const summaries = (
+      sqlite
+        .prepare('SELECT period_kind, period_key, unique_visitors, total_runs FROM usage_summary ORDER BY period_kind, period_key')
+        .all() as Array<{ period_kind: string; period_key: string; unique_visitors: number; total_runs: number }>
+    ).map(row => ({ ...row }));
+    assert.deepEqual(summaries, [
+      { period_kind: 'daily', period_key: '2026-12-03', unique_visitors: 2, total_runs: 3 },
+      { period_kind: 'daily', period_key: '2026-12-04', unique_visitors: 1, total_runs: 1 },
+      { period_kind: 'monthly', period_key: '2026-12', unique_visitors: 2, total_runs: 4 },
+    ]);
+
+    // >45 days later: stale daily usage_visitors and >7d daily_submissions are pruned while usage_summary stays intact.
+    assert.equal((await handleRequest(makePost({ ...rankedPayload }, { 'CF-Connecting-IP': '192.0.2.3' }), env, dayFuture)).status, 200);
+    assert.equal(
+      (
+        await handleRequest(
+          makePost(
+            {
+              runKind: 'daily',
+              mode: 'classic',
+              dateKeyOrAll: '2027-02-01',
+              score: 6,
+              level: 2,
+              speedPreset: 'normal',
+              usedDecoys: false,
+              elapsedMs: 12000,
+            },
+            { 'CF-Connecting-IP': '192.0.2.3' }
+          ),
+          env,
+          dayFuture
+        )
+      ).status,
+      200
+    );
+
+    const staleDailyVisitors = sqlite
+      .prepare("SELECT COUNT(*) AS c FROM usage_visitors WHERE period_kind = 'daily' AND period_key < '2026-12-18'")
+      .get() as { c: number };
+    assert.equal(staleDailyVisitors.c, 0);
+
+    const staleDailyDedup = sqlite
+      .prepare("SELECT COUNT(*) AS c FROM daily_submissions WHERE date_key < '2027-01-25'")
+      .get() as { c: number };
+    assert.equal(staleDailyDedup.c, 0);
+
+    const preservedSummaries = sqlite
+      .prepare('SELECT COUNT(*) AS c FROM usage_summary')
+      .get() as { c: number };
+    assert.equal(preservedSummaries.c, 5);
   });
 });
