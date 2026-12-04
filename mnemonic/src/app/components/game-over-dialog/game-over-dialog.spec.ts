@@ -274,6 +274,114 @@ describe('GameOverDialogComponent', () => {
     expect(host.querySelector('#game-over-recall-pace')).toBeNull();
   });
 
+  it('shows #copy-ranked-result-button on ranked runs, copies link card, and hides on unranked retry', async () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    Object.defineProperty(window, 'matchMedia', {
+      value: () => ({ matches: false }),
+      configurable: true,
+    });
+    const clipboardSpy = jasmine.createSpy('writeText').and.resolveTo();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: clipboardSpy },
+      configurable: true,
+    });
+
+    try {
+      gameService.setMode('reverse');
+      gameService.setSpeedPreset('speed');
+      gameService.setDecoysEnabled(true);
+      gameService.startGame();
+      gameService.score.set(48);
+      gameService.currentLevel.set(4);
+      gameService.maxClearedSpan.set(5);
+      gameService.roundOutcomes.set(['perfect', 'partial', 'fail']);
+      gameService.gameState.set('over');
+      fixture.detectChanges();
+
+      const btn = host.querySelector('#copy-ranked-result-button') as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      expect(btn?.textContent?.trim()).toBe('Copy Result');
+      expect(btn?.querySelector('app-icon[data-icon="copy"] svg')).not.toBeNull();
+
+      await component.onShareOrCopyResult();
+      fixture.detectChanges();
+
+      expect(clipboardSpy).toHaveBeenCalledTimes(1);
+      const copiedText = clipboardSpy.calls.mostRecent().args[0] as string;
+      expect(copiedText).toContain('Mnemonic Reverse Recall · Speed · Decoys');
+      expect(copiedText).toContain('🟩🟨🟥');
+      expect(copiedText).toContain('Score: 48 · Lvl 4 · Span 5');
+      expect(copiedText).toContain('?c=r.reverse.speed.1.48.4.5');
+      expect(btn?.textContent?.trim()).toBe('Copied!');
+
+      // Unranked retry hides #copy-ranked-result-button
+      gameService.retryLastLevel();
+      gameService.gameState.set('over');
+      fixture.detectChanges();
+      expect(host.querySelector('#copy-ranked-result-button')).toBeNull();
+    } finally {
+      if (originalMatchMedia) {
+        Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+      }
+    }
+  });
+
+  it('renders challenge outcome pill across beat, tied, and short states and adapts to mobile native share', async () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const shareSpy = jasmine.createSpy('share').and.resolveTo();
+
+    Object.defineProperty(navigator, 'share', {
+      value: shareSpy,
+      configurable: true,
+    });
+    Object.defineProperty(window, 'matchMedia', {
+      value: (query: string) => ({ matches: query === '(pointer: coarse)' }),
+      configurable: true,
+    });
+
+    try {
+      gameService.startGame();
+      gameService.lastRunChallengeOutcome.set({ status: 'beat', delta: 14, targetScore: 42 });
+      gameService.gameState.set('over');
+      fixture.detectChanges();
+
+      const pill = host.querySelector('#challenge-outcome-pill') as HTMLElement;
+      expect(pill.classList.contains('is-beat')).toBeTrue();
+      expect(pill.textContent?.trim()).toBe('Challenge Beaten! (+14 vs 42 pts)');
+      expect(pill.querySelector('app-icon[data-icon="trophy"] svg')).not.toBeNull();
+
+      const shareBtn = host.querySelector('#copy-ranked-result-button') as HTMLButtonElement;
+      expect(shareBtn.textContent?.trim()).toBe('Share Result');
+      expect(shareBtn.querySelector('app-icon[data-icon="share"] svg')).not.toBeNull();
+
+      await component.onShareOrCopyResult();
+      expect(shareSpy).toHaveBeenCalledTimes(1);
+
+      gameService.lastRunChallengeOutcome.set({ status: 'tied', delta: 0, targetScore: 42 });
+      fixture.detectChanges();
+      expect(host.querySelector('#challenge-outcome-pill')?.classList.contains('is-tied')).toBeTrue();
+      expect(host.querySelector('#challenge-outcome-pill')?.textContent?.trim()).toBe('Tied Challenge! (42 pts)');
+
+      gameService.lastRunChallengeOutcome.set({ status: 'short', delta: 6, targetScore: 42 });
+      fixture.detectChanges();
+      expect(host.querySelector('#challenge-outcome-pill')?.classList.contains('is-short')).toBeTrue();
+      expect(host.querySelector('#challenge-outcome-pill')?.textContent?.trim()).toBe('Target: 42 pts (6 short)');
+      expect(host.querySelector('#challenge-outcome-pill app-icon')).toBeNull();
+    } finally {
+      if (originalShare) {
+        Object.defineProperty(navigator, 'share', originalShare);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>)['share'];
+      }
+      if (originalMatchMedia) {
+        Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+      }
+    }
+  });
+
   it('shows #game-over-global-percentile only when PercentileService resolves for a ranked/daily run', async () => {
     const fetchSpy = spyOn(globalThis, 'fetch').and.resolveTo(
       new Response(

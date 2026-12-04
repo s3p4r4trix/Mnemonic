@@ -160,7 +160,11 @@ export function formatRoundOutcomes(outcomes: readonly RoundOutcome[]): string {
   return outcomes.map((outcome) => OUTCOME_EMOJI[outcome]).join("");
 }
 
-export function buildShareText(result: DailyRunResult, streak: number): string {
+export function buildShareText(
+  result: DailyRunResult,
+  streak: number,
+  challengeUrl?: string
+): string {
   const strip = formatRoundOutcomes(result.roundOutcomes);
   const lines = [`Mnemonic Daily ${result.date}`];
   if (strip.length > 0) {
@@ -169,5 +173,8 @@ export function buildShareText(result: DailyRunResult, streak: number): string {
   lines.push(
     `Score: ${result.score} · Lvl ${result.level} · Span ${result.maxSpan} · Streak: ${streak}d`
   );
+  if (challengeUrl) {
+    lines.push(`Beat my score: ${challengeUrl}`);
+  }
   return lines.join("\n");
 }

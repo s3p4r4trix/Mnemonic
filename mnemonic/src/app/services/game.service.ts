@@ -22,6 +22,13 @@ import {
 } from '../models/span-test.model';
 import {TILE_FEATURE_IDS, TileFeatureId} from '../models/tile-feature.model';
 import {Tile} from '../models/tile.model';
+import {
+  CHALLENGE_QUERY_PARAM,
+  ChallengeComparison,
+  ChallengeTarget,
+  compareScoreToChallenge,
+  parseChallengeFromSearch,
+} from '../utils/challenge-link';
 import {createSeededRng} from '../utils/daily-rng';
 import {DailyChallengeService} from './daily-challenge.service';
 import {HapticsService} from './haptics.service';
@@ -129,8 +136,30 @@ export class GameService {
   readonly activeFeature = signal<TileFeatureId>('circle');
   readonly modeConfig = computed(() => GAME_MODE_CONFIGS[this.effectiveMode()]);
   speedPreset = signal<SpeedPreset>(this.#loadSpeedPreset());
+  runMode = signal<GameMode>('classic');
+  runSpeedPreset = signal<SpeedPreset>(this.speedPreset());
   decoysEnabled = signal<boolean>(this.#loadDecoysEnabled());
   runUsedDecoys = signal<boolean>(false);
+  activeChallenge = signal<ChallengeTarget | null>(null);
+  lastRunChallengeOutcome = signal<ChallengeComparison | null>(null);
+  readonly activeRunChallenge = computed<ChallengeTarget | null>(() => {
+    const challenge = this.activeChallenge();
+    if (!challenge || this.isUnrankedRetry()) return null;
+    if (challenge.kind === 'ranked') {
+      return this.runKind() === 'ranked' &&
+        this.mode() === challenge.mode &&
+        this.speedPreset() === challenge.speed &&
+        this.decoysEnabled() === challenge.decoys
+        ? challenge
+        : null;
+    }
+    return this.isDailyChallenge() && this.activeDailyDateKey() === challenge.date
+      ? challenge
+      : null;
+  });
+  readonly showChallengeBadge = computed(
+    () => this.gameState() !== 'idle' && this.activeRunChallenge() !== null
+  );
   readonly decoysActive = computed(
     () => (this.runKind() === 'ranked' || this.runKind() === 'practice') && this.runUsedDecoys()
   );
@@ -257,7 +286,12 @@ export class GameService {
   }
 
   setMode(mode: GameMode): void {
+    const active = this.activeChallenge();
+    if (active && (active.kind !== 'ranked' || active.mode !== mode)) {
+      this.clearActiveChallenge();
+    }
     this.mode.set(mode);
+    this.runMode.set(mode);
     this.#statsService.activeMode.set(mode);
     this.runKind.set('ranked');
     this.activeDailyDateKey.set(null);
@@ -269,17 +303,62 @@ export class GameService {
   }
 
   setSpeedPreset(preset: SpeedPreset): void {
+    const active = this.activeChallenge();
+    if (active && (active.kind !== 'ranked' || active.speed !== preset)) {
+      this.clearActiveChallenge();
+    }
     this.speedPreset.set(preset);
+    if (this.gameState() === 'idle') {
+      this.runSpeedPreset.set(preset);
+    }
     this.#saveStorageItem(SPEED_PRESET_STORAGE_KEY, preset);
   }
 
   setDecoysEnabled(enabled: boolean): void {
+    const active = this.activeChallenge();
+    if (active && (active.kind !== 'ranked' || active.decoys !== enabled)) {
+      this.clearActiveChallenge();
+    }
     this.decoysEnabled.set(enabled);
     this.#saveStorageItem(DECOYS_STORAGE_KEY, String(enabled));
   }
 
   setPracticeEnabled(enabled: boolean): void {
+    if (enabled && this.activeChallenge()) {
+      this.clearActiveChallenge();
+    }
     this.practiceEnabled.set(enabled);
+  }
+
+  applyChallengeFromSearch(search: string): ChallengeTarget | null {
+    const target = parseChallengeFromSearch(search);
+    if (!target) return null;
+
+    this.lastRunChallengeOutcome.set(null);
+    this.practiceEnabled.set(false);
+    if (target.kind === 'ranked') {
+      this.mode.set(target.mode);
+      this.runMode.set(target.mode);
+      this.#statsService.activeMode.set(target.mode);
+      this.speedPreset.set(target.speed);
+      this.runSpeedPreset.set(target.speed);
+      this.decoysEnabled.set(target.decoys);
+    }
+    this.activeChallenge.set(target);
+    return target;
+  }
+
+  clearActiveChallenge(): void {
+    this.activeChallenge.set(null);
+    try {
+      if (typeof window === 'undefined' || !window.location?.search) return;
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has(CHALLENGE_QUERY_PARAM)) return;
+      url.searchParams.delete(CHALLENGE_QUERY_PARAM);
+      window.history?.replaceState?.(null, '', url.toString());
+    } catch {
+      // Ignore history API errors
+    }
   }
 
   setPracticeLevel(level: number): void {
@@ -293,10 +372,15 @@ export class GameService {
   }
 
   startGame(): void {
+    if (this.activeChallenge()?.kind === 'daily') {
+      this.clearActiveChallenge();
+    }
     this.runKind.set('ranked');
     this.activeDailyDateKey.set(null);
     this.#rng = Math.random;
     this.#resetRunState();
+    this.runMode.set(this.mode());
+    this.runSpeedPreset.set(this.speedPreset());
     this.#runStartedAt = Date.now();
     this.runUsedDecoys.set(this.decoysEnabled());
     this.replaysRemaining.set(1);
@@ -304,6 +388,7 @@ export class GameService {
   }
 
   startPractice(): void {
+    this.clearActiveChallenge();
     this.#resetRunState();
     this.runKind.set('practice');
     this.activeDailyDateKey.set(null);
@@ -339,6 +424,7 @@ export class GameService {
   }
 
   startSpanTest(): void {
+    this.clearActiveChallenge();
     this.#resetRunState(SPAN_TEST_GRID_SIZE, SPAN_TEST_START_SPAN);
     this.runKind.set('span-test');
     this.activeDailyDateKey.set(null);
@@ -366,6 +452,9 @@ export class GameService {
   }
 
   #beginDailyRun(dateKey: DailyDateKey): void {
+    if (this.activeChallenge()?.kind === 'ranked') {
+      this.clearActiveChallenge();
+    }
     this.#resetRunState();
     this.runKind.set('daily');
     this.activeDailyDateKey.set(dateKey);
@@ -394,6 +483,7 @@ export class GameService {
     this.lastRoundMultiplier.set(1);
     this.lastRoundUsedDecoys.set(false);
     this.lastRunWasNewBest.set(false);
+    this.lastRunChallengeOutcome.set(null);
     this.lastRunRecallMsPerTile.set(null);
     this.roundOutcomes.set([]);
     this.practiceOutcome.set(null);
@@ -432,6 +522,7 @@ export class GameService {
     this.lastRoundMultiplier.set(1);
     this.lastRoundUsedDecoys.set(false);
     this.lastRunWasNewBest.set(false);
+    this.lastRunChallengeOutcome.set(null);
     this.lastRunRecallMsPerTile.set(null);
     this.#runStartedAt = null;
     this.#roundInputStartedAt = null;
@@ -867,6 +958,11 @@ export class GameService {
     } else {
       this.lastRunWasNewBest.set(false);
     }
+
+    const challengeTarget = this.activeRunChallenge();
+    this.lastRunChallengeOutcome.set(
+      challengeTarget ? compareScoreToChallenge(this.score(), challengeTarget) : null
+    );
 
     this.#soundService.playGameOver();
     this.#hapticsService.playError();

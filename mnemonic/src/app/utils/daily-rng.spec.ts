@@ -198,10 +198,13 @@ describe("daily-rng utilities", () => {
           maxSpan: 0,
           roundOutcomes: [],
         }),
-        0
+        0,
+        "https://s3p4r4trix.github.io/Mnemonic/?c=d.2026-11-26.0.1.0"
       );
       expect(emptyStripText).toBe(
-        "Mnemonic Daily 2026-11-26\nScore: 0 · Lvl 1 · Span 0 · Streak: 0d"
+        "Mnemonic Daily 2026-11-26\n" +
+          "Score: 0 · Lvl 1 · Span 0 · Streak: 0d\n" +
+          "Beat my score: https://s3p4r4trix.github.io/Mnemonic/?c=d.2026-11-26.0.1.0"
       );
     });
   });

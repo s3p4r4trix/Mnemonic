@@ -54,13 +54,21 @@
   color: var(--mat-sys-primary);
 }
 
+.pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
 .new-best-pill,
-.daily-streak-pill {
+.daily-streak-pill,
+.challenge-outcome-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-bottom: 10px;
   padding: 4px 14px;
   border-radius: 999px;
   font-size: 0.85rem;
@@ -71,6 +79,36 @@
   app-icon {
     --icon-size: 14px;
   }
+}
+
+.challenge-outcome-pill.is-beat {
+  background-color: var(--game-success-bg);
+  color: var(--game-success-text);
+}
+
+.challenge-outcome-pill.is-short {
+  background-color: var(--game-tile-wrong-bg);
+  color: var(--game-tile-wrong-text);
+}
+
+.copy-error-note {
+  margin: 0 0 6px;
+  font-size: 0.82rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.share-fallback {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--game-card-border);
+  background: var(--mat-sys-surface-container);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  resize: none;
 }
 
 .round-strip {

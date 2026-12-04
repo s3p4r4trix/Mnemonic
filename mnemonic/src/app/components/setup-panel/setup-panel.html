@@ -1,3 +1,41 @@
+@if (challengeBanner(); as banner) {
+  <div
+    id="challenge-banner"
+    class="challenge-banner"
+    [class.has-play-daily]="banner.canPlayDaily"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true">
+    <div class="challenge-banner-copy">
+      <div class="challenge-banner-title">
+        <app-icon name="trophy" aria-hidden="true" />
+        <span>{{ banner.title }}</span>
+      </div>
+      <p class="challenge-banner-meta">{{ banner.meta }}</p>
+    </div>
+    <div class="challenge-banner-actions">
+      @if (banner.canPlayDaily) {
+        <button
+          matButton="tonal"
+          id="challenge-play-daily-button"
+          type="button"
+          (click)="startDailyChallenge()">
+          Play Daily
+        </button>
+      }
+      <button
+        type="button"
+        id="dismiss-challenge-button"
+        class="challenge-dismiss-btn"
+        aria-label="Dismiss challenge"
+        title="Dismiss challenge"
+        (click)="dismissChallenge()">
+        <app-icon name="x" aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+}
+
 <div class="mode-picker">
   <div
     class="mode-selector"

@@ -151,8 +151,8 @@ describe("DailyChallengeService", () => {
       roundOutcomes: ["perfect", "perfect", "perfect", "fail"],
     });
 
-    expect(service.getShareText(today)).toBe(
-      `Mnemonic Daily ${today}\n🟩🟩🟩🟥\nScore: 31 · Lvl 4 · Span 5 · Streak: 2d`
+    expect(service.getShareText(today, "https://s3p4r4trix.github.io/Mnemonic/")).toBe(
+      `Mnemonic Daily ${today}\n🟩🟩🟩🟥\nScore: 31 · Lvl 4 · Span 5 · Streak: 2d\nBeat my score: https://s3p4r4trix.github.io/Mnemonic/?c=d.${today}.31.4.5`
     );
   });
 
@@ -272,6 +272,8 @@ describe("DailyChallengeService", () => {
       configurable: true,
     });
     expect(await service.copyShareText(today)).toBe("copied");
+    const shareText = service.getShareText(today, "https://s3p4r4trix.github.io/Mnemonic/")!;
+    expect(shareText).toContain("Beat my score: https://s3p4r4trix.github.io/Mnemonic/?c=d.");
     expect(writeText).toHaveBeenCalledWith(service.getShareText(today)!);
 
     writeText.and.returnValue(Promise.reject(new Error("denied")));

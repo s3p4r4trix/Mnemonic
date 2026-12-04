@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyLaunchMetadataAndPreview, verifyReviewTilePatterns } from './e2e/a11y-metadata.mjs';
 import { verifyAnalyticsAndHaptics } from './e2e/analytics-haptics.mjs';
 import { verifyModeBriefingsAndGuide } from './e2e/briefings.mjs';
+import { verifyChallengeLinks } from './e2e/challenge.mjs';
 import {
   clearAndTrigger,
   disconnectSequenceRecorder,
@@ -395,7 +396,8 @@ const GROUP_RUNNERS = {
     runWithBrowser(targetUrl, 'practice-replay', async (cdp) => {
       const practice = await verifyPracticeSandbox(cdp, screenshotsDir);
       const replay = await verifyReplayLifeline(cdp, screenshotsDir);
-      return { practice, replay };
+      const challenge = await verifyChallengeLinks(cdp, targetUrl, screenshotsDir);
+      return { practice, replay, challenge };
     }),
   decoys: ({ targetUrl, screenshotsDir }) =>
     runWithBrowser(targetUrl, 'decoys', (cdp) => verifyDecoys(cdp, screenshotsDir)),
