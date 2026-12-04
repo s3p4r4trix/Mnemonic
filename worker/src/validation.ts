@@ -99,6 +99,27 @@ export function parseCalendarDateUtcMs(dateKey: string): number | null {
 }
 
 /**
+ * Computes a guaranteed mathematical minimum score lower bound to reach `level` in (mode, usedDecoys),
+ * allowing out-of-order clears and 1x Replay streak resets.
+ */
+export function computeMinScoreForLevel(
+  mode: ApiMode,
+  level: number,
+  usedDecoys: boolean
+): number {
+  const minPerTile = mode === 'strict' ? MODE_SCORING.strict.inSequencePoints : 1;
+  const decoyMultiplier = usedDecoys ? 1.25 : 1;
+  let total = 0;
+
+  for (let r = 1; r < level; r++) {
+    const seqLen = r + 2;
+    total += Math.round(seqLen * minPerTile * decoyMultiplier);
+  }
+
+  return total;
+}
+
+/**
  * Computes the exact mathematical maximum score for a finished run at (mode, level, usedDecoys).
  */
 export function computeMaxScoreForLevel(
@@ -292,6 +313,14 @@ export function validateRunSubmission(
   }
 
   if (body.runKind !== 'span-test') {
+    const minScore = computeMinScoreForLevel(body.mode, body.level, body.usedDecoys);
+    if (body.score < minScore) {
+      return fail(
+        400,
+        'SCORE_BELOW_MIN',
+        `score ${body.score} is below mathematical minimum ${minScore} for level ${body.level}.`
+      );
+    }
     const maxScore = computeMaxScoreForLevel(body.mode, body.level, body.usedDecoys);
     if (body.score > maxScore) {
       return fail(
