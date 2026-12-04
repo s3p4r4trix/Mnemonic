@@ -6,6 +6,7 @@ const db = new MemoryD1Database();
 const env = {
   DB: db,
   ALLOWED_ORIGINS: 'https://s3p4r4trix.github.io',
+  ALLOW_LOCALHOST_ORIGINS: 'true',
   RATE_LIMIT_SALT: 'e2e-test-salt',
 };
 

@@ -51,6 +51,11 @@
                 "base": "../docs",
                 "browser": ""
               },
+              "optimization": {
+                "styles": {
+                  "inlineCritical": false
+                }
+              },
               "outputHashing": "all",
               "serviceWorker": "ngsw-config.json"
             },

@@ -10,10 +10,11 @@ import { MemoryD1Database } from './memory-d1.ts';
 
 const NOW = new Date('2026-12-03T12:00:00.000Z');
 
-function makeEnv(db: MemoryD1Database) {
+function makeEnv(db: MemoryD1Database, allowLocalhost = false) {
   return {
     DB: db,
     ALLOWED_ORIGINS: 'https://s3p4r4trix.github.io',
+    ...(allowLocalhost ? { ALLOW_LOCALHOST_ORIGINS: 'true' } : {}),
     RATE_LIMIT_SALT: 'test-salt',
   };
 }
@@ -278,7 +279,7 @@ describe('Worker HTTP routes, CORS, and rate limiting', () => {
     );
     assert.equal(badOrigin.status, 403);
 
-    const localhostPreflight = await handleRequest(
+    const localhostBlockedInProd = await handleRequest(
       new Request('https://api.example.com/v1/runs', {
         method: 'OPTIONS',
         headers: { Origin: 'http://127.0.0.1:4200' },
@@ -286,8 +287,65 @@ describe('Worker HTTP routes, CORS, and rate limiting', () => {
       env,
       NOW
     );
+    assert.equal(localhostBlockedInProd.status, 403);
+
+    const localhostPreflight = await handleRequest(
+      new Request('https://api.example.com/v1/runs', {
+        method: 'OPTIONS',
+        headers: { Origin: 'http://127.0.0.1:4200' },
+      }),
+      makeEnv(db, true),
+      NOW
+    );
     assert.equal(localhostPreflight.status, 204);
     assert.equal(localhostPreflight.headers.get('Access-Control-Allow-Origin'), 'http://127.0.0.1:4200');
+
+    // Oversized multi-chunk streamed body without Content-Length must be rejected with 413
+    const oversizedStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(1500)));
+        controller.enqueue(new TextEncoder().encode('y'.repeat(600)));
+        controller.close();
+      },
+    });
+    const oversizedRes = await handleRequest(
+      new Request('https://api.example.com/v1/runs', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://s3p4r4trix.github.io',
+          'CF-Connecting-IP': '203.0.113.11',
+        },
+        body: oversizedStream,
+        duplex: 'half',
+      } as RequestInit),
+      env,
+      NOW
+    );
+    assert.equal(oversizedRes.status, 413);
+
+    // Invalid UTF-8 stream must return 400 INVALID_JSON
+    const invalidUtf8Stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([0xff, 0xfe]));
+        controller.close();
+      },
+    });
+    const invalidUtf8Res = await handleRequest(
+      new Request('https://api.example.com/v1/runs', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://s3p4r4trix.github.io',
+          'CF-Connecting-IP': '203.0.113.12',
+        },
+        body: invalidUtf8Stream,
+        duplex: 'half',
+      } as RequestInit),
+      env,
+      NOW
+    );
+    assert.equal(invalidUtf8Res.status, 400);
 
     // Hit POST rate limit (30/hr)
     for (let i = 0; i < 30; i++) {
