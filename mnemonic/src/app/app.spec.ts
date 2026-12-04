@@ -455,4 +455,48 @@ describe('App', () => {
       jasmine.clock().uninstall();
     }
   });
+
+  it('parses incoming ?c= challenge query param on init, suppresses install banner, and strips ?c= when cleared', () => {
+    const originalUrl = window.location.href;
+    const originalUa = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0.0.0 Mobile',
+      configurable: true,
+    });
+    window.history.replaceState(null, '', '?c=r.strict.speed.1.30.4.5');
+
+    const fixture = TestBed.createComponent(App);
+    const gameService = TestBed.inject(GameService);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      expect(gameService.activeChallenge()).toEqual({
+        kind: 'ranked',
+        mode: 'strict',
+        speed: 'speed',
+        decoys: true,
+        score: 30,
+        level: 4,
+        maxSpan: 5,
+      });
+      expect(gameService.mode()).toBe('strict');
+      expect(gameService.speedPreset()).toBe('speed');
+      expect(gameService.decoysEnabled()).toBeTrue();
+      expect(host.querySelector('#pwa-install-banner')).toBeNull();
+
+      gameService.clearActiveChallenge();
+      fixture.detectChanges();
+      expect(window.location.search).not.toContain('c=');
+      expect(host.querySelector('#pwa-install-banner')).not.toBeNull();
+    } finally {
+      fixture.destroy();
+      window.history.replaceState(null, '', originalUrl);
+      if (originalUa) {
+        Object.defineProperty(navigator, 'userAgent', originalUa);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>)['userAgent'];
+      }
+    }
+  });
 });

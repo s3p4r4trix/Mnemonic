@@ -87,7 +87,11 @@ export class App implements OnInit {
       };
     }
     const installAction = this.pwaInstall.installAction();
-    if (installAction !== 'none' && !this.gameService.practiceEnabled()) {
+    if (
+      installAction !== 'none' &&
+      !this.gameService.practiceEnabled() &&
+      !(state === 'idle' && this.gameService.activeChallenge() !== null)
+    ) {
       return {
         kind: 'install',
         id: 'pwa-install-banner',
@@ -102,6 +106,9 @@ export class App implements OnInit {
   });
 
   ngOnInit(): void {
+    if (typeof window !== 'undefined') {
+      this.gameService.applyChallengeFromSearch(window.location.search);
+    }
     const storedTheme = this.#readStoredTheme();
     if (storedTheme === 'light' || storedTheme === 'dark') {
       this.currentTheme.set(storedTheme);

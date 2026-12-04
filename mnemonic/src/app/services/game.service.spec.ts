@@ -1526,5 +1526,106 @@ describe("GameService", () => {
       expect(statsService.statsForMode("dual-feature")().gamesPlayed).toBe(gamesBeforePractice);
     });
   });
+
+  describe("Challenge links", () => {
+    it("applies ranked challenge parameters, evaluates win/miss outcomes, and clears on config change or unranked retry", () => {
+      service.setPracticeEnabled(true);
+      const parsed = service.applyChallengeFromSearch("?c=r.reverse.speed.1.10.2.3");
+      expect(parsed).toEqual({
+        kind: "ranked",
+        mode: "reverse",
+        speed: "speed",
+        decoys: true,
+        score: 10,
+        level: 2,
+        maxSpan: 3,
+      });
+      expect(service.mode()).toBe("reverse");
+      expect(service.speedPreset()).toBe("speed");
+      expect(service.decoysEnabled()).toBeTrue();
+      expect(service.practiceEnabled()).toBeFalse();
+      expect(service.activeChallenge()).toEqual(parsed);
+
+      // Start challenged run and beat target score (3 tiles * 3 pts * 1.25 decoys = 11 pts > 10)
+      service.startGame();
+      expect(service.showChallengeBadge()).toBeTrue();
+      const seq1 = [...service.getSequence()];
+      service.completeSequencePlayback();
+      [...seq1].reverse().forEach(id => service.handlePlayerTileClick(id));
+      expect(service.gameState()).toBe("round-cleared");
+      service.advanceToNextRound();
+
+      const seq2 = [...service.getSequence()];
+      const wrong2 = service.tiles().find(t => !seq2.includes(t.id))!;
+      service.completeSequencePlayback();
+      seq2.slice(0, seq2.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong2.id);
+
+      expect(service.gameState()).toBe("over");
+      expect(service.lastRunChallengeOutcome()).toEqual({
+        status: "beat",
+        delta: 1,
+        targetScore: 10,
+      });
+
+      // Unranked retry does not emit a challenge win/loss comparison
+      service.retryLastLevel();
+      const retrySeq = [...service.getSequence()];
+      const retryWrong = service.tiles().find(t => !retrySeq.includes(t.id))!;
+      service.completeSequencePlayback();
+      retrySeq.slice(0, retrySeq.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(retryWrong.id);
+      expect(service.lastRunChallengeOutcome()).toBeNull();
+
+      // Changing mode, speed, decoys, or enabling Practice clears activeChallenge
+      service.applyChallengeFromSearch("?c=r.classic.normal.0.20.3.4");
+      expect(service.activeChallenge()).not.toBeNull();
+      service.setSpeedPreset("relaxed");
+      expect(service.activeChallenge()).toBeNull();
+
+      service.applyChallengeFromSearch("?c=r.classic.normal.0.20.3.4");
+      service.setDecoysEnabled(true);
+      expect(service.activeChallenge()).toBeNull();
+
+      service.applyChallengeFromSearch("?c=r.classic.normal.0.20.3.4");
+      service.setPracticeEnabled(true);
+      expect(service.activeChallenge()).toBeNull();
+    });
+
+    it("evaluates daily challenge targets only on matching-date official runs", () => {
+      const date = new Date(2026, 11, 4, 10, 0);
+      const todayKey = dailyService.refreshToday(date);
+      const parsed = service.applyChallengeFromSearch(`?c=d.${todayKey}.20.3.4`);
+      expect(parsed?.kind).toBe("daily");
+
+      // Starting a ranked run clears an active daily challenge
+      service.startGame();
+      expect(service.activeChallenge()).toBeNull();
+
+      // Official daily run evaluates target comparison
+      service.applyChallengeFromSearch(`?c=d.${todayKey}.20.3.4`);
+      service.startDailyChallenge(date);
+      expect(service.showChallengeBadge()).toBeTrue();
+      const seq1 = [...service.getSequence()];
+      const wrong1 = service.tiles().find(t => !seq1.includes(t.id))!;
+      service.completeSequencePlayback();
+      seq1.slice(0, seq1.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(wrong1.id);
+      expect(service.lastRunChallengeOutcome()).toEqual({
+        status: "short",
+        delta: 20,
+        targetScore: 20,
+      });
+
+      // Unranked replay does not evaluate challenge comparison
+      service.replayActiveDailyChallenge();
+      const replaySeq = [...service.getSequence()];
+      const replayWrong = service.tiles().find(t => !replaySeq.includes(t.id))!;
+      service.completeSequencePlayback();
+      replaySeq.slice(0, replaySeq.length - 1).forEach(id => service.handlePlayerTileClick(id));
+      service.handlePlayerTileClick(replayWrong.id);
+      expect(service.lastRunChallengeOutcome()).toBeNull();
+    });
+  });
 });
 

@@ -4,7 +4,7 @@ import {MatDialog, MatDialogModule} from '@angular/material/dialog';
 import {GAME_MODES, GAME_MODE_CONFIGS, GameMode} from '../../models/game-mode.model';
 import {BriefingTopicId} from '../../models/mode-briefing.model';
 import {MAX_PRACTICE_LEVEL, MIN_PRACTICE_LEVEL} from '../../models/practice.model';
-import {SPEED_PRESETS, SpeedPreset, SpeedPresetConfig} from '../../models/speed-preset.model';
+import {SPEED_PRESET_CONFIGS, SPEED_PRESETS, SpeedPreset, SpeedPresetConfig} from '../../models/speed-preset.model';
 import {DailyChallengeService} from '../../services/daily-challenge.service';
 import {GameService} from '../../services/game.service';
 import {ModeBriefingService} from '../../services/mode-briefing.service';
@@ -22,6 +22,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.is-practice-open]': 'gameService.practiceEnabled()',
+    '[class.is-challenge-open]': 'challengeBanner() !== null',
   },
 })
 export class SetupPanelComponent {
@@ -41,6 +42,57 @@ export class SetupPanelComponent {
   readonly activeSpeedIndex = computed(() =>
     Math.max(0, this.speedPresets.findIndex(p => p.id === this.gameService.speedPreset()))
   );
+  readonly challengeBanner = computed(() => {
+    if (this.gameService.gameState() !== 'idle') return null;
+    const challenge = this.gameService.activeChallenge();
+    if (!challenge) return null;
+
+    if (challenge.kind === 'ranked') {
+      const modeLabel = GAME_MODE_CONFIGS[challenge.mode].label;
+      const speedLabel = SPEED_PRESET_CONFIGS[challenge.speed].label;
+      const decoysSuffix = challenge.decoys ? ' · Decoys' : '';
+      return {
+        kind: 'ranked' as const,
+        title: `Challenge: Beat ${challenge.score} pts`,
+        meta: `${modeLabel} · ${speedLabel}${decoysSuffix} · Lvl ${challenge.level} · Span ${challenge.maxSpan}`,
+        canPlayDaily: false,
+      };
+    }
+
+    const todayKey = this.dailyService.todayKey();
+    const isToday = challenge.date === todayKey;
+    const officialToday = isToday ? this.dailyService.todayResult() : null;
+    if (officialToday) {
+      const delta = officialToday.score - challenge.score;
+      const outcome =
+        delta > 0
+          ? `Beat by +${delta}`
+          : delta === 0
+            ? 'Tied'
+            : `${Math.abs(delta)} pts short`;
+      return {
+        kind: 'daily' as const,
+        title: `Daily Challenge: ${outcome}`,
+        meta: `Your official ${officialToday.score} vs target ${challenge.score} pts (${challenge.date})`,
+        canPlayDaily: false,
+      };
+    }
+
+    return {
+      kind: 'daily' as const,
+      title: isToday
+        ? `Daily Challenge: Beat ${challenge.score} pts`
+        : `Daily ${challenge.date}: ${challenge.score} pts`,
+      meta: isToday
+        ? `${challenge.date} · Classic · Normal · Lvl ${challenge.level} · Span ${challenge.maxSpan}`
+        : `Today is ${todayKey} · Target was ${challenge.score} pts (Lvl ${challenge.level})`,
+      canPlayDaily: isToday,
+    };
+  });
+
+  dismissChallenge(): void {
+    this.gameService.clearActiveChallenge();
+  }
 
   selectMode(mode: GameMode): void {
     this.gameService.setMode(mode);

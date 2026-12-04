@@ -7,10 +7,27 @@
 </h1>
 <div mat-dialog-content class="game-over">
   @if (gameService.isDailyChallenge()) {
-    @if (officialDailyStreak() > 0) {
-      <div class="daily-streak-pill">
-        <app-icon name="flame" aria-hidden="true" />
-        Daily Streak: {{ officialDailyStreak() }}d
+    @if (officialDailyStreak() > 0 || gameService.lastRunChallengeOutcome()) {
+      <div class="pills-row">
+        @if (officialDailyStreak() > 0) {
+          <div class="daily-streak-pill">
+            <app-icon name="flame" aria-hidden="true" />
+            Daily Streak: {{ officialDailyStreak() }}d
+          </div>
+        }
+        @if (gameService.lastRunChallengeOutcome(); as outcome) {
+          <div
+            id="challenge-outcome-pill"
+            class="challenge-outcome-pill"
+            [class.is-beat]="outcome.status === 'beat'"
+            [class.is-tied]="outcome.status === 'tied'"
+            [class.is-short]="outcome.status === 'short'">
+            @if (outcome.status !== 'short') {
+              <app-icon name="trophy" aria-hidden="true" />
+            }
+            {{ challengeOutcomeLabel() }}
+          </div>
+        }
       </div>
     }
     @if (gameService.isUnrankedRetry()) {
@@ -25,6 +42,34 @@
     @if (roundStrip()) {
       <div class="round-strip" role="img" [attr.aria-label]="roundStripAriaLabel()">{{ roundStrip() }}</div>
     }
+  } @else {
+    @if (gameService.lastRunWasNewBest() || gameService.lastRunChallengeOutcome()) {
+      <div class="pills-row">
+        @if (gameService.lastRunWasNewBest()) {
+          <div class="new-best-pill">
+            <app-icon name="trophy" aria-hidden="true" />
+            New Personal Best!
+          </div>
+        }
+        @if (gameService.lastRunChallengeOutcome(); as outcome) {
+          <div
+            id="challenge-outcome-pill"
+            class="challenge-outcome-pill"
+            [class.is-beat]="outcome.status === 'beat'"
+            [class.is-tied]="outcome.status === 'tied'"
+            [class.is-short]="outcome.status === 'short'">
+            @if (outcome.status !== 'short') {
+              <app-icon name="trophy" aria-hidden="true" />
+            }
+            {{ challengeOutcomeLabel() }}
+          </div>
+        }
+      </div>
+    } @else if (gameService.isUnrankedRetry()) {
+      <div class="unranked-note">Unranked retry (not saved to stats)</div>
+    }
+  }
+  @if (showShareAction()) {
     <div class="copy-status-region" aria-live="polite">
       @if (copyState() === 'error') {
         <p class="copy-error-note">Clipboard unavailable. Select and copy below.</p>
@@ -32,20 +77,11 @@
           <textarea
             class="share-fallback"
             readonly
-            rows="3"
-            aria-label="Shareable daily result">{{ text }}</textarea>
+            rows="4"
+            aria-label="Shareable run result">{{ text }}</textarea>
         }
       }
     </div>
-  } @else {
-    @if (gameService.lastRunWasNewBest()) {
-      <div class="new-best-pill">
-        <app-icon name="trophy" aria-hidden="true" />
-        New Personal Best!
-      </div>
-    } @else if (gameService.isUnrankedRetry()) {
-      <div class="unranked-note">Unranked retry (not saved to stats)</div>
-    }
   }
   <div class="stats-container">
     <p>Level: {{ gameService.currentLevel() }}</p>
@@ -67,16 +103,18 @@
 </div>
 <div mat-dialog-actions align="end" class="dialog-actions">
   <button matButton (click)="onClose()">Close</button>
-  @if (gameService.isDailyChallenge()) {
+  @if (showShareAction()) {
     <button
       matButton="tonal"
-      id="copy-daily-result-button"
+      [attr.id]="gameService.isDailyChallenge() ? 'copy-daily-result-button' : 'copy-ranked-result-button'"
       type="button"
-      [disabled]="!officialDailyResult()"
-      (click)="onCopyDailyResult()">
-      <app-icon matButtonIcon [name]="copyState() === 'copied' ? 'check' : 'copy'" aria-hidden="true" />
-      {{ copyState() === 'copied' ? 'Copied!' : (gameService.isUnrankedRetry() ? 'Copy Official Result' : 'Copy Result') }}
+      [disabled]="shareActionDisabled()"
+      (click)="onShareOrCopyResult()">
+      <app-icon matButtonIcon [name]="shareButtonIcon()" aria-hidden="true" />
+      {{ shareButtonLabel() }}
     </button>
+  }
+  @if (gameService.isDailyChallenge()) {
     <button matButton="filled" type="button" (click)="onReplayDaily()">
       <app-icon matButtonIcon name="retry" aria-hidden="true" />
       Replay Daily

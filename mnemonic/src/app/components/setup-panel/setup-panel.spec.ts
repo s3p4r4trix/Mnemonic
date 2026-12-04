@@ -261,4 +261,66 @@ describe('SetupPanelComponent', () => {
     expect(decoysBtn.classList.contains('active')).toBeFalse();
     expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe('false');
   });
+
+  it('renders and clears the ranked challenge banner on dismiss or config change', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('#challenge-banner')).toBeNull();
+
+    gameService.applyChallengeFromSearch('?c=r.dual-feature.speed.1.42.4.6');
+    fixture.detectChanges();
+
+    const banner = host.querySelector('#challenge-banner') as HTMLElement;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain('Challenge: Beat 42 pts');
+    expect(banner.textContent).toContain('Dual-Feature · Speed · Decoys · Lvl 4 · Span 6');
+    expect(host.querySelector('#challenge-play-daily-button')).toBeNull();
+
+    // Switching mode clears the active challenge banner
+    const modePills = host.querySelectorAll<HTMLButtonElement>('.mode-selector .mode-pill');
+    modePills[0].click();
+    fixture.detectChanges();
+    expect(host.querySelector('#challenge-banner')).toBeNull();
+    expect(gameService.activeChallenge()).toBeNull();
+
+    // Dismiss button clears the banner
+    gameService.applyChallengeFromSearch('?c=r.classic.normal.0.25.3.4');
+    fixture.detectChanges();
+    expect(host.querySelector('#challenge-banner')).not.toBeNull();
+    (host.querySelector('#dismiss-challenge-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('#challenge-banner')).toBeNull();
+  });
+
+  it('renders Daily challenge banner with Play Daily CTA for unplayed today and official comparison once completed', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const dailyService = fixture.componentInstance.dailyService;
+    const today = dailyService.todayKey();
+
+    gameService.applyChallengeFromSearch(`?c=d.${today}.30.4.5`);
+    fixture.detectChanges();
+
+    const banner = host.querySelector('#challenge-banner') as HTMLElement;
+    expect(banner.textContent).toContain('Daily Challenge: Beat 30 pts');
+    expect(host.querySelector('#challenge-play-daily-button')).not.toBeNull();
+
+    dailyService.recordRun({
+      date: today,
+      score: 45,
+      level: 5,
+      maxSpan: 6,
+      bestStreak: 3,
+      inSequenceTiles: 15,
+      outOfSequenceTiles: 0,
+      roundOutcomes: ['perfect', 'perfect', 'fail'],
+    });
+    fixture.detectChanges();
+
+    expect(host.querySelector('#challenge-banner')?.textContent).toContain('Daily Challenge: Beat by +15');
+    expect(host.querySelector('#challenge-play-daily-button')).toBeNull();
+
+    gameService.applyChallengeFromSearch('?c=d.2020-01-01.30.4.5');
+    fixture.detectChanges();
+    expect(host.querySelector('#challenge-banner')?.textContent).toContain('Daily 2020-01-01: 30 pts');
+    expect(host.querySelector('#challenge-play-daily-button')).toBeNull();
+  });
 });
