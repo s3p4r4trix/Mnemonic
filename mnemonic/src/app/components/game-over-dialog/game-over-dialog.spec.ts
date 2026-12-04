@@ -5,6 +5,10 @@ import {DAILY_STORAGE_KEY_V1, DailyChallengeService} from '../../services/daily-
 import {DECOYS_STORAGE_KEY, GameService} from '../../services/game.service';
 import {HAPTICS_STORAGE_KEY} from '../../services/haptics.service';
 import {
+  PERCENTILE_API_BASE_URL_TOKEN,
+  PercentileService,
+} from '../../services/percentile.service';
+import {
   STATS_STORAGE_KEY,
   STATS_STORAGE_KEY_V2,
   STATS_STORAGE_KEY_V3,
@@ -376,5 +380,62 @@ describe('GameOverDialogComponent', () => {
         Object.defineProperty(window, 'matchMedia', originalMatchMedia);
       }
     }
+  });
+
+  it('shows #game-over-global-percentile only when PercentileService resolves for a ranked/daily run', async () => {
+    const fetchSpy = spyOn(globalThis, 'fetch').and.resolveTo(
+      new Response(
+        JSON.stringify({
+          runKind: 'ranked',
+          mode: 'classic',
+          dateKeyOrAll: 'all',
+          bucketWidth: 5,
+          totalRuns: 20,
+          minSampleSize: 10,
+          scoreBucket: 15,
+          percentile: 82,
+          buckets: [{ scoreBucket: 15, count: 20 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [GameOverDialogComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: MatDialogRef, useValue: dialogRefSpy },
+        { provide: PERCENTILE_API_BASE_URL_TOKEN, useValue: 'https://api.example.com' },
+      ],
+    }).compileComponents();
+
+    const pService = TestBed.inject(PercentileService);
+    const gService = TestBed.inject(GameService);
+    const localFixture = TestBed.createComponent(GameOverDialogComponent);
+    const host = localFixture.nativeElement as HTMLElement;
+    localFixture.detectChanges();
+    expect(host.querySelector('#game-over-global-percentile')).toBeNull();
+
+    await pService.submitCompletedRun({
+      runKind: 'ranked',
+      mode: 'classic',
+      dateKeyOrAll: 'all',
+      score: 16,
+      level: 3,
+      speedPreset: 'normal',
+      usedDecoys: false,
+      elapsedMs: 25000,
+    });
+    localFixture.detectChanges();
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(host.querySelector('#game-over-global-percentile')?.textContent?.trim()).toBe(
+      'Global rank: Top 18% (82nd percentile · 20 runs)'
+    );
+
+    gService.isUnrankedRetry.set(true);
+    localFixture.detectChanges();
+    expect(host.querySelector('#game-over-global-percentile')).toBeNull();
+    localFixture.destroy();
   });
 });

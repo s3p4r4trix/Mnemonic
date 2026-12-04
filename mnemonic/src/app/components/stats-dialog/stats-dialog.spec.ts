@@ -2,8 +2,13 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
 import { SPAN_TEST_STORAGE_KEY } from '../../models/span-test.model';
+import { PERCENTILE_ENABLED_STORAGE_KEY } from '../../models/percentile.model';
 import { DAILY_STORAGE_KEY_V1, DailyChallengeService } from '../../services/daily-challenge.service';
 import { GameService } from '../../services/game.service';
+import {
+  PERCENTILE_API_BASE_URL_TOKEN,
+  PercentileService,
+} from '../../services/percentile.service';
 import { SpanTestService } from '../../services/span-test.service';
 import {
   STATS_STORAGE_KEY,
@@ -400,5 +405,70 @@ describe("StatsDialogComponent", () => {
     const caption = host.querySelector("app-progress-chart .chart-caption")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
     expect(caption).toContain("Latest: span 5 · 510 ms/tile");
     expect(caption).toContain("2-run median: span 4 · 580 ms/tile");
+  });
+
+  it("renders global distribution histogram and opt-out switch when percentile API is configured", async () => {
+    localStorage.removeItem(PERCENTILE_ENABLED_STORAGE_KEY);
+    spyOn(globalThis, "fetch").and.resolveTo(
+      new Response(
+        JSON.stringify({
+          runKind: "ranked",
+          mode: "classic",
+          dateKeyOrAll: "all",
+          bucketWidth: 5,
+          totalRuns: 25,
+          minSampleSize: 10,
+          scoreBucket: 10,
+          percentile: 70,
+          buckets: [
+            { scoreBucket: 5, count: 10 },
+            { scoreBucket: 10, count: 15 },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [StatsDialogComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        StatsService,
+        DailyChallengeService,
+        SpanTestService,
+        GameService,
+        { provide: MatDialogRef, useValue: dialogRefSpy },
+        { provide: PERCENTILE_API_BASE_URL_TOKEN, useValue: "https://api.example.com" },
+      ],
+    }).compileComponents();
+
+    const localStats = TestBed.inject(StatsService);
+    localStats.recordRun(
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
+      "classic"
+    );
+
+    const localFixture = TestBed.createComponent(StatsDialogComponent);
+    localFixture.detectChanges();
+    await TestBed.inject(PercentileService).loadDistribution({
+      runKind: "ranked",
+      mode: "classic",
+      dateKeyOrAll: "all",
+      score: 12,
+    });
+    localFixture.detectChanges();
+
+    const host = localFixture.nativeElement as HTMLElement;
+    expect(host.querySelector("app-percentile-distribution svg.chart-svg")).not.toBeNull();
+    const toggle = host.querySelector("#percentile-opt-in-toggle") as HTMLButtonElement | null;
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+
+    toggle?.click();
+    localFixture.detectChanges();
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
+    expect(host.querySelector("app-percentile-distribution")).toBeNull();
+    localStorage.removeItem(PERCENTILE_ENABLED_STORAGE_KEY);
+    localFixture.destroy();
   });
 });

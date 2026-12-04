@@ -46,7 +46,7 @@ export const MODE_BRIEFINGS: Record<BriefingTopicId, ModeBriefing> = {
       'Use your 1x Replay lifeline (or press R) before your first tap to rewatch the sequence; using it resets your streak to 0.',
       'Turn on Decoys in setup to mix amber decoy flashes into sequence playback without a final full-pattern flash, earning +25% round points.',
     ],
-    scoringNote: 'Personal bests and recent runs save under Stats > Classic.',
+    scoringNote: 'Personal bests and recent runs save under Stats > Classic. When global percentiles are enabled, anonymous score buckets sync with zero personal data.',
   },
   reverse: {
     id: 'reverse',
@@ -140,7 +140,7 @@ export const MODE_BRIEFINGS: Record<BriefingTopicId, ModeBriefing> = {
       'Your first finished attempt locks today’s official score, daily streak, and 12-week heatmap cell.',
       'Additional attempts play as unranked replays with a copyable result card.',
     ],
-    scoringNote: 'Daily scores save separately under Stats > Daily.',
+    scoringNote: 'Daily scores save separately under Stats > Daily and optionally contribute an anonymous score bucket for daily global percentiles.',
   },
   'span-test': {
     id: 'span-test',

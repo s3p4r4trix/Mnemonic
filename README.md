@@ -54,6 +54,14 @@ All five ranked modes support consecutive-clear streaks, **1x Replay**, and **In
 
 Cleared rounds track input recall pace (`ms/tile`, excluding playback and 1x Replay playback, capped at `10 s/tile`), shown in **Game Over** and plotted per ranked mode in **Stats** as a per-run span and recall pace trend across up to `100` recent runs alongside a 5-run rolling median and full-history `Base (N runs)` summary (with automatic migration from `mnemonic:stats:v5` to `mnemonic:stats:v6`).
 
+### Anonymized global percentiles
+
+When `PERCENTILE_API_BASE_URL` is configured, completed ranked runs, official first-attempt **Daily Challenge** runs, and 10-round **Span Test** runs submit a zero-PII summary (`runKind`, `mode`, `dateKeyOrAll`, `score`/`convergedSpan`, `level`, `speedPreset`, `usedDecoys`, `elapsedMs`) through a fire-and-forget native `fetch()` boundary (`2.5 s` timeout) in `PercentileService`.
+
+- **No accounts or PII.** Practice runs and unranked retries are excluded, and offline or timed-out requests degrade silently without affecting local stats or gameplay. Players can toggle **Share anonymous scores** (`mnemonic:percentiles-enabled`) inside **Stats**.
+- **Bucketed D1 aggregation (`worker/`).** The Cloudflare Worker validates every submission against mathematical max score for `(mode, level, usedDecoys)`, minimum playback plus tap duration (`elapsedMs`), CORS origin allowlists, and hashed-IP rate limits (`30 POST/hr`, `60 GET/min`), then increments `(run_kind, mode, date_key_or_all, score_bucket, country)` counters (`5`-point score buckets for ranked/daily, `0.1`-tile tenths for Span Test, and ISO-2 country from `request.cf.country` defaulting to `'XX'`) and sums across countries for global percentiles.
+- **10-run threshold.** Numeric global percentiles (`Top X%`) and **Stats** distribution histograms display once a mode or daily challenge reaches `10` global runs; smaller samples show baseline progress instead.
+
 ### Audio, haptics, and briefings
 
 - **Web Audio and haptics.** Pentatonic Web Audio tones include a header mute toggle. On devices supporting `navigator.vibrate()`, a header haptics toggle (`mnemonic:haptics`, defaulting on and suppressed under `prefers-reduced-motion: reduce`) vibrates on non-terminal taps (`12 ms`), cleared rounds (`[18, 35, 24]`), and misses (`[35, 45, 55]`), independently of sound mute.
@@ -67,14 +75,15 @@ Mnemonic ships a relative-path web manifest (`manifest.webmanifest`) and `@angul
 ## Repository layout
 
 - `mnemonic/` holds the Angular application, unit tests, and live-browser E2E scripts.
-  - `src/app/services/` holds signal-backed state and side-effect services for gameplay, daily challenges, ranked stats (`mnemonic:stats:v6`), diagnostic span tests, mode briefings, Web Audio, haptics, and PWA updates.
-  - `src/app/models/` defines game modes, run kinds, level configurations, mode briefings, span test records, tiles, and stats types.
+  - `src/app/services/` holds signal-backed state and side-effect services for gameplay, daily challenges, ranked stats (`mnemonic:stats:v6`), diagnostic span tests, mode briefings, Web Audio, haptics, PWA updates, and anonymized percentiles (`PercentileService`).
+  - `src/app/models/` defines game modes, run kinds, level configurations, mode briefings, span test records, percentile summaries, tiles, and stats types.
   - `src/app/utils/` holds cognitive analytics calculations (rolling median span and recall pace), daily challenge helpers (seeded PRNG, streaks, heatmap grid builder, and share text), and compact `?c=` challenge link encoding, boundary parsing, and share helpers.
   - `src/app/directives/` holds the DOM-preserving HUD counter tick directive.
-  - `src/app/components/` holds the game shell, setup panel, tile grid, inline SVG icon wrapper, trend chart, and modal dialogs.
+  - `src/app/components/` holds the game shell, setup panel, tile grid, inline SVG icon wrapper, trend chart, global distribution chart, and modal dialogs.
   - `ngsw-config.json`, `public/manifest.webmanifest`, `public/og-preview.png`, and `public/icons/` define offline asset caching, relative subpath PWA metadata, social link preview art, and Ink & Iris launcher icons.
   - `scripts/guardrails-check.mjs` runs static checks for CSS tokens, `documentElement` theme scoping, `@for` array literals, single-quoted TypeScript imports, relative PWA subpath links, and web launch metadata.
   - `scripts/e2e-check.mjs` and `scripts/e2e/` run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
+- `worker/` holds the zero-dependency Cloudflare Worker (`mnemonic-api`) and D1 SQLite migrations (`0001_init.sql`) for anonymized score buckets and rate limits. Run `npm test` from `worker/` for Worker unit tests, and run `npm run db:migrate:remote` / `npm run deploy` with Wrangler when deploying schema or Worker changes.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.
 - [AGENTS.md](AGENTS.md) defines repository rules for coding agents.

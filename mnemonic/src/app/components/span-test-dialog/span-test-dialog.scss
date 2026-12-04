@@ -89,6 +89,14 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+.global-percentile-note {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--mat-sys-primary);
+  font-variant-numeric: tabular-nums;
+}
+
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

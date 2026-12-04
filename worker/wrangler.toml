@@ -1,0 +1,13 @@
+name = "mnemonic-api"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://s3p4r4trix.github.io"
+RATE_LIMIT_SALT = "mnemonic-v1-salt"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mnemonic-db"
+database_id = "c0f766a0-9eef-41b3-9866-510fb087b978"
+migrations_dir = "migrations"

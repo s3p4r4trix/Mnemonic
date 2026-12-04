@@ -1,25 +1,15 @@
 # Mnemonic roadmap
 
-Planned work ordered by priority. See [README.md](README.md) for all shipped Phase 1 through Phase 5 features.
+Planned work ordered by priority. See [README.md](README.md) for all shipped Phase 1 through Phase 5 features plus the Phase 6 anonymized percentile client and Cloudflare Worker API (`worker/`, targeting `https://mnemonic-api.s3p4r4trix.workers.dev`).
 
 | Horizon | Item | Phase | Gate |
 | :--- | :--- | :--- | :--- |
-| Later | Anonymized percentile API | Phase 6 | Recurring daily players |
 | Later | Google Play packaging via TWA | Phase 6 | Recurring daily players |
 | Later | Optional supporter cosmetics and cross-device sync | Phase 6 | Thousands of monthly active players |
 
 ## Later
 
-Start Phase 6 only after the live web app shows recurring daily players.
-
-### Anonymized percentile API (Phase 6)
-
-Add a thin HTTP backend, such as Cloudflare Workers with D1 SQLite or a single Firebase HTTPS Cloud Function, to return global percentiles and score distributions for Daily Challenge, Span Test, and ranked modes.
-
-- **No named leaderboards.** Skip named top-100 leaderboards because client-side cheating spoils top ranks and player names require user accounts, moderation, and GDPR deletion flows.
-- **Client boundary.** Send completed run summaries through a fire-and-forget native `fetch()` service with no login, no PII, and no Firebase client SDK. This keeps the Angular bundle within the `1 MB` initial budget and degrades silently when offline.
-- **Core server shape.** Aggregate runs into bucket counters keyed by `(runKind, mode, dateKeyOrAll, scoreBucket)` with a `count` value so percentile lookups stay fast without scanning raw per-user rows.
-- **Server boundary checks.** Reject submissions where `score` exceeds the mathematical maximum for `level`, where `elapsedMs` is below the minimum possible playback plus tap duration, or where one IP exceeds a tight rate limit. Keep client gameplay and local stats unaffected when a submission fails or times out.
+Start the remaining Phase 6 items only after the live web app shows recurring daily players.
 
 ### Google Play packaging via TWA (Phase 6)
 

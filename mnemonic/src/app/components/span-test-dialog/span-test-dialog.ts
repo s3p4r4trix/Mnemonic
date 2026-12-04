@@ -1,17 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { formatGlobalPercentileText } from '../../models/percentile.model';
 import {
   compareSpanToBracket,
   CORSI_AGE_BRACKETS,
   CorsiAgeBracket,
-  CorsiAgeBracketId,
   isCorsiAgeBracketId,
   SPAN_TEST_MAX_SPAN,
   SPAN_TEST_MIN_SPAN,
   SpanTestRecord,
 } from '../../models/span-test.model';
 import { GameService } from '../../services/game.service';
+import { PercentileService } from '../../services/percentile.service';
 import { SpanTestService } from '../../services/span-test.service';
 import { IconComponent } from '../icon/icon';
 
@@ -50,7 +51,12 @@ const PAD_BOTTOM = 20;
 export class SpanTestDialogComponent {
   readonly gameService = inject(GameService);
   readonly spanTestService = inject(SpanTestService);
+  readonly percentileService = inject(PercentileService);
   readonly #dialogRef = inject(MatDialogRef<SpanTestDialogComponent>);
+
+  readonly globalPercentileText = computed(() =>
+    formatGlobalPercentileText(this.percentileService.lastRunResult())
+  );
 
   readonly ageBrackets = CORSI_AGE_BRACKETS;
   readonly record = computed<SpanTestRecord | null>(

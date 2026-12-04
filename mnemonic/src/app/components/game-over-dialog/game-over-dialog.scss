@@ -47,6 +47,13 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+.stats-container p.global-percentile-note {
+  margin-top: 2px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--mat-sys-primary);
+}
+
 .pills-row {
   display: flex;
   flex-wrap: wrap;

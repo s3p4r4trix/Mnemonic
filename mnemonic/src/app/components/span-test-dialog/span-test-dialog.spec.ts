@@ -3,6 +3,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
 import { SPAN_TEST_STORAGE_KEY } from '../../models/span-test.model';
 import { GameService } from '../../services/game.service';
+import {
+  PERCENTILE_API_BASE_URL_TOKEN,
+  PercentileService,
+} from '../../services/percentile.service';
 import { SpanTestService } from '../../services/span-test.service';
 import { SpanTestDialogComponent } from './span-test-dialog';
 
@@ -111,5 +115,62 @@ describe('SpanTestDialogComponent', () => {
 
     (host.querySelector('#retest-span-button') as HTMLButtonElement).click();
     expect(dialogRefSpy.close).toHaveBeenCalledWith('retest');
+  });
+
+  it('shows #span-test-global-percentile when Span Test percentile resolves', async () => {
+    spyOn(globalThis, 'fetch').and.resolveTo(
+      new Response(
+        JSON.stringify({
+          runKind: 'span-test',
+          mode: 'strict',
+          dateKeyOrAll: 'all',
+          bucketWidth: 1,
+          totalRuns: 15,
+          minSampleSize: 10,
+          scoreBucket: 46,
+          percentile: 64,
+          buckets: [{ scoreBucket: 46, count: 15 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [SpanTestDialogComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        GameService,
+        SpanTestService,
+        { provide: MatDialogRef, useValue: dialogRefSpy },
+        { provide: PERCENTILE_API_BASE_URL_TOKEN, useValue: 'https://api.example.com' },
+      ],
+    }).compileComponents();
+
+    const sService = TestBed.inject(SpanTestService);
+    const gService = TestBed.inject(GameService);
+    const pService = TestBed.inject(PercentileService);
+    const { record } = sService.recordTest([{ round: 1, span: 4, passed: true, isReversal: false }]);
+    gService.lastSpanTestRecord.set(record);
+
+    const localFixture = TestBed.createComponent(SpanTestDialogComponent);
+    await pService.submitCompletedRun({
+      runKind: 'span-test',
+      mode: 'strict',
+      dateKeyOrAll: 'all',
+      score: 0,
+      level: 10,
+      convergedSpan: 4.6,
+      speedPreset: 'normal',
+      usedDecoys: false,
+      elapsedMs: 32000,
+    });
+    localFixture.detectChanges();
+
+    const host = localFixture.nativeElement as HTMLElement;
+    expect(host.querySelector('#span-test-global-percentile')?.textContent?.trim()).toBe(
+      'Global rank: Top 36% (64th percentile · 15 runs)'
+    );
+    localFixture.destroy();
   });
 });

@@ -287,6 +287,36 @@
       }
     </section>
   }
+
+  @if (percentileService.isActive()) {
+    @let dist = distributionMeta();
+    <app-percentile-distribution
+      [summary]="activeDistribution()"
+      [label]="dist.label"
+      [unitLabel]="dist.unitLabel"
+      [userValue]="dist.userValue" />
+  }
+
+  @if (percentileService.isConfigured()) {
+    <div class="percentile-preference">
+      <button
+        type="button"
+        id="percentile-opt-in-toggle"
+        class="percentile-toggle-btn"
+        [class.active]="percentileService.enabled()"
+        role="switch"
+        [attr.aria-checked]="percentileService.enabled()"
+        (click)="togglePercentiles()">
+        <span class="switch-track" aria-hidden="true">
+          <span class="switch-thumb"></span>
+        </span>
+        <span class="percentile-toggle-copy">
+          <span class="percentile-toggle-title">Share anonymous scores</span>
+          <span class="percentile-toggle-hint">Global percentiles only · zero personal data</span>
+        </span>
+      </button>
+    </div>
+  }
 </div>
 
 <div mat-dialog-actions class="stats-dialog-actions">
