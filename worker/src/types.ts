@@ -52,6 +52,7 @@ export interface D1Database {
 export interface WorkerEnv {
   readonly DB: D1Database;
   readonly ALLOWED_ORIGINS?: string;
+  readonly ALLOW_LOCALHOST_ORIGINS?: string;
   readonly RATE_LIMIT_SALT?: string;
 }
 

@@ -30,7 +30,8 @@ function resolveCorsOrigin(request: Request, env: WorkerEnv): string | null {
   const origin = request.headers.get('Origin');
   if (!origin) return null;
   const allowed = parseAllowedOrigins(env.ALLOWED_ORIGINS);
-  if (allowed.includes(origin) || isLocalhostOrigin(origin)) {
+  const allowLocalhost = env.ALLOW_LOCALHOST_ORIGINS === 'true';
+  if (allowed.includes(origin) || (allowLocalhost && isLocalhostOrigin(origin))) {
     return origin;
   }
   return null;
@@ -111,12 +112,41 @@ async function readJsonBodyLimited(request: Request): Promise<
     return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE', error: 'Request body exceeds 2048 bytes.' };
   }
 
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
-    return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE', error: 'Request body exceeds 2048 bytes.' };
+  if (!request.body) {
+    return { ok: false, status: 400, code: 'INVALID_JSON', error: 'Request body must be valid JSON.' };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE', error: 'Request body exceeds 2048 bytes.' };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, status: 400, code: 'INVALID_BODY', error: 'Unable to read request body.' };
+  } finally {
+    reader.releaseLock();
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
   }
 
   try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(combined);
     return { ok: true, body: JSON.parse(text) };
   } catch {
     return { ok: false, status: 400, code: 'INVALID_JSON', error: 'Request body must be valid JSON.' };
