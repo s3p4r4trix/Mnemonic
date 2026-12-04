@@ -87,6 +87,7 @@ Mnemonic ships a relative-path web manifest (`manifest.webmanifest`) and `@angul
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.
 - [AGENTS.md](AGENTS.md) defines repository rules for coding agents.
+- [ARCHITECTURE.md](ARCHITECTURE.md) maps Mnemonic's runtime processes, state transitions, storage keys, and Worker/D1 flows.
 - [DESIGN.md](DESIGN.md) defines the Ink & Iris color tokens, contrast gates, responsive targets, and motion rules.
 - [ROADMAP.md](ROADMAP.md) lists planned work.
 - [LICENSE](LICENSE) contains the GNU General Public License v3.0.

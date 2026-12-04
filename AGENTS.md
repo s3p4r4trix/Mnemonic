@@ -8,7 +8,7 @@
 ## Workflow and branch hygiene
 
 - Check `git status` first; branch off `origin/main` before editing (use a separate `git worktree` if another session has uncommitted edits), open a PR or report unmerged worktree branches, and remove worktrees after merge.
-- Before opening a feature PR, update [ROADMAP.md](ROADMAP.md), plus [README.md](README.md) or [DESIGN.md](DESIGN.md) when player behavior or visual contracts change.
+- Before opening a feature PR, update [ROADMAP.md](ROADMAP.md), plus [README.md](README.md) or [DESIGN.md](DESIGN.md) when player behavior or visual contracts change, and [ARCHITECTURE.md](ARCHITECTURE.md) when state machines, storage keys, or Worker/D1 contracts change.
 - Run one independent read-only diff review (edge cases, ARIA, E2E timing) and inspect + share live screenshots for UI changes before opening a PR; include a next-session handoff prompt after opening or merging a PR.
 
 ## Build and output layout
