@@ -178,13 +178,17 @@ export class GameComponent {
 
     if (this.gameService.modeConfig().playback === 'sequential') {
       const steps = this.gameService.getPlaybackSteps();
+      // Dual-Feature builds the board up: each target stays lit with its symbol once shown.
+      const buildUp = this.gameService.isDualFeature();
+      const shownTargets: number[] = [];
       let targetIndex = 0;
 
       // Light targets (and any interleaved decoys) one by one at uniform step tempo
       for (const step of steps) {
         if (token !== this.#playbackToken) return;
         if (step.kind === 'target') {
-          this.gameService.setLitTiles([step.tileId]);
+          shownTargets.push(step.tileId);
+          this.gameService.setLitTiles(buildUp ? shownTargets : [step.tileId]);
           this.#soundService.playStepTone(targetIndex++, 'sequence');
         } else {
           this.gameService.setDecoyTiles([step.tileId]);
@@ -193,16 +197,19 @@ export class GameComponent {
         await this.#delay(timings.tileLitMs);
 
         if (token !== this.#playbackToken) return;
-        if (step.kind === 'target') {
-          this.gameService.clearLitTiles();
-        } else {
+        if (step.kind === 'decoy') {
           this.gameService.clearDecoyTiles();
+        } else if (!buildUp) {
+          this.gameService.clearLitTiles();
         }
         await this.#delay(timings.tileGapMs);
       }
 
       if (token !== this.#playbackToken) return;
-      if (!this.gameService.isSpanTest() && !this.gameService.decoysActive()) {
+      if (buildUp) {
+        // Short hold on the completed board (the gap above already elapsed), replacing the final flash
+        await this.#delay(Math.max(0, timings.allLitMs - timings.tileGapMs));
+      } else if (!this.gameService.isSpanTest() && !this.gameService.decoysActive()) {
         // All target tiles light up together
         this.gameService.setLitTiles(sequence);
         await this.#delay(timings.allLitMs);

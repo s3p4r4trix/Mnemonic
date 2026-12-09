@@ -128,7 +128,7 @@ async function sampleSettledDecoyTile(
 
 /**
  * Verifies Phase 4 interleaved and simultaneous Decoys (switch, interior interleaving, Spatial Flash
- * simultaneous targets + decoys, decoy cue, +25% bonus, 1x Replay, Stats D tag, exclusions, and reduced motion).
+ * simultaneous targets + decoys, decoy cue, +50% bonus, 1x Replay, Stats D tag, exclusions, and reduced motion).
  */
 export async function verifyDecoys(cdp, screenshotsDir) {
   await reloadAndWait(cdp, '#decoys-toggle-button');
@@ -340,7 +340,7 @@ export async function verifyDecoys(cdp, screenshotsDir) {
     text: document.querySelector('.decoys-badge')?.textContent?.trim() || '',
     svgs: document.querySelectorAll('.decoys-badge svg').length,
   })`);
-  assert.equal(activeBadge.text, 'Decoys · +25%');
+  assert.equal(activeBadge.text, 'Decoys · +50%');
   assert.equal(activeBadge.svgs, 0);
 
   await waitForMessage(cdp, 'Memorize targets, ignore decoys...');
@@ -376,7 +376,7 @@ export async function verifyDecoys(cdp, screenshotsDir) {
   assert.deepEqual(replayedDecoys1, decoys1, 'Replay must repeat identical decoy sequence');
   assert.deepEqual(replayedTimeline1, timeline1, 'Replay must repeat identical interleaved timeline');
 
-  // Switch back to light mode and clear Level 1 -> +8 pts (+25% decoys)
+  // Switch back to light mode and clear Level 1 -> +9 pts (round(6 * 1.5), +50% decoys)
   await cdp.eval(`document.querySelector('#theme-toggle-button')?.click()`);
   await sleep(350);
   await cdp.eval(`document.querySelector('button[data-tile-id="${seq1[0]}"]')?.click()`);
@@ -386,7 +386,7 @@ export async function verifyDecoys(cdp, screenshotsDir) {
   const bonusDetail = await cdp.eval(
     `document.querySelector('.round-bonus-detail')?.textContent?.replace(/\\s+/g, ' ').trim() || ''`
   );
-  assert.equal(bonusDetail, '+8 pts (+25% decoys)');
+  assert.equal(bonusDetail, '+9 pts (+50% decoys)');
 
   // 4. Wait for Level 2 interleaved sequence -> input, then intentionally miss to verify Game Over + Stats v6 D tag
   await waitForMessage(cdp, 'Memorize targets, ignore decoys...');
@@ -414,8 +414,8 @@ export async function verifyDecoys(cdp, screenshotsDir) {
     scoreValue: document.querySelector('.final-score-value')?.textContent?.trim() || '',
   })`);
   assert.equal(gameOverDecoys.replayText, 'Replay lifeline: Used');
-  assert.equal(gameOverDecoys.decoysText, 'Decoys: On (+25%)');
-  assert.equal(gameOverDecoys.scoreValue, '8');
+  assert.equal(gameOverDecoys.decoysText, 'Decoys: On (+50%)');
+  assert.equal(gameOverDecoys.scoreValue, '9');
   await verifyModalAcrossViewports(cdp, 'app-game-over-dialog', screenshotsDir, '29_decoys_gameover');
 
   await cdp.eval(

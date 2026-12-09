@@ -46,6 +46,28 @@ const MODE_SCORING: Record<
   'dual-feature': { inSequencePoints: 3, maxStreakMultiplier: 2 },
 };
 
+/** Mirrors `SPEED_PRESET_CONFIGS[].scoreMultiplier` in the app. */
+const SPEED_SCORE_MULTIPLIERS: Record<ApiSpeedPreset, number> = {
+  relaxed: 0.8,
+  normal: 1,
+  speed: 1.25,
+};
+
+/** Mirrors `DECOYS_SCORE_MULTIPLIER` in the app. */
+const DECOYS_SCORE_MULTIPLIER = 1.5;
+
+/** Mirrors `TILE_GROWTH_PLATEAU_LENGTH` in the app. */
+const TILE_GROWTH_PLATEAU_LENGTH = 8;
+
+/**
+ * Mirrors the app's `sequenceLengthForLevel`: +1 tile per level up to 8 tiles, then +1 every 2 levels.
+ */
+export function sequenceLengthForLevel(level: number): number {
+  const plateauLevel = TILE_GROWTH_PLATEAU_LENGTH - 2;
+  if (level <= plateauLevel) return level + 2;
+  return TILE_GROWTH_PLATEAU_LENGTH + Math.floor((level - plateauLevel) / 2);
+}
+
 const SPEED_TIMINGS: Record<
   ApiSpeedPreset,
   { readonly tileLitMs: number; readonly tileGapMs: number; readonly allLitMs: number }
@@ -99,44 +121,48 @@ export function parseCalendarDateUtcMs(dateKey: string): number | null {
 }
 
 /**
- * Computes a guaranteed mathematical minimum score lower bound to reach `level` in (mode, usedDecoys),
- * allowing out-of-order clears and 1x Replay streak resets.
+ * Computes a guaranteed mathematical minimum score lower bound to reach `level` in
+ * (mode, usedDecoys, speedPreset), allowing out-of-order clears and 1x Replay streak resets.
  */
 export function computeMinScoreForLevel(
   mode: ApiMode,
   level: number,
-  usedDecoys: boolean
+  usedDecoys: boolean,
+  speedPreset: ApiSpeedPreset = 'normal'
 ): number {
   const minPerTile = mode === 'strict' ? MODE_SCORING.strict.inSequencePoints : 1;
-  const decoyMultiplier = usedDecoys ? 1.25 : 1;
+  const decoyMultiplier = usedDecoys ? DECOYS_SCORE_MULTIPLIER : 1;
+  const speedMultiplier = SPEED_SCORE_MULTIPLIERS[speedPreset];
   let total = 0;
 
   for (let r = 1; r < level; r++) {
-    const seqLen = r + 2;
-    total += Math.round(seqLen * minPerTile * decoyMultiplier);
+    const seqLen = sequenceLengthForLevel(r);
+    total += Math.round(seqLen * minPerTile * decoyMultiplier * speedMultiplier);
   }
 
   return total;
 }
 
 /**
- * Computes the exact mathematical maximum score for a finished run at (mode, level, usedDecoys).
+ * Computes the exact mathematical maximum score for a finished run at (mode, level, usedDecoys, speedPreset).
  */
 export function computeMaxScoreForLevel(
   mode: ApiMode,
   level: number,
-  usedDecoys: boolean
+  usedDecoys: boolean,
+  speedPreset: ApiSpeedPreset = 'normal'
 ): number {
   const cfg = MODE_SCORING[mode];
-  const decoyMultiplier = usedDecoys ? 1.25 : 1;
+  const decoyMultiplier = usedDecoys ? DECOYS_SCORE_MULTIPLIER : 1;
+  const speedMultiplier = SPEED_SCORE_MULTIPLIERS[speedPreset];
   let total = 0;
 
   for (let r = 1; r < level; r++) {
-    const seqLen = r + 2;
+    const seqLen = sequenceLengthForLevel(r);
     const streak = r;
     const multiplier = streak <= 1 ? 1 : Math.min(cfg.maxStreakMultiplier, 1 + 0.25 * (streak - 1));
     const basePoints = seqLen * cfg.inSequencePoints;
-    total += Math.round(basePoints * multiplier * decoyMultiplier);
+    total += Math.round(basePoints * multiplier * decoyMultiplier * speedMultiplier);
   }
 
   return total;
@@ -166,14 +192,20 @@ export function computeMinElapsedMs(
   let totalMinTaps = 0;
 
   for (let r = 1; r <= level; r++) {
-    const seqLen = r + 2;
+    const seqLen = sequenceLengthForLevel(r);
     if (mode === 'spatial-flash') {
       totalPlaybackMs += timings.allLitMs;
     } else {
       const decoys = usedDecoys ? Math.min(decoyCountForLevel(r), seqLen - 1) : 0;
       const steps = seqLen + decoys;
-      totalPlaybackMs +=
-        steps * (timings.tileLitMs + timings.tileGapMs) + (usedDecoys ? 0 : timings.allLitMs);
+      // Dual-Feature holds the built-up board (allLitMs minus the last gap) even with Decoys
+      const finalMs =
+        mode === 'dual-feature'
+          ? timings.allLitMs - timings.tileGapMs
+          : usedDecoys
+            ? 0
+            : timings.allLitMs;
+      totalPlaybackMs += steps * (timings.tileLitMs + timings.tileGapMs) + finalMs;
     }
 
     if (r < level) {
@@ -313,7 +345,12 @@ export function validateRunSubmission(
   }
 
   if (body.runKind !== 'span-test') {
-    const minScore = computeMinScoreForLevel(body.mode, body.level, body.usedDecoys);
+    const minScore = computeMinScoreForLevel(
+      body.mode,
+      body.level,
+      body.usedDecoys,
+      body.speedPreset
+    );
     if (body.score < minScore) {
       return fail(
         400,
@@ -321,7 +358,12 @@ export function validateRunSubmission(
         `score ${body.score} is below mathematical minimum ${minScore} for level ${body.level}.`
       );
     }
-    const maxScore = computeMaxScoreForLevel(body.mode, body.level, body.usedDecoys);
+    const maxScore = computeMaxScoreForLevel(
+      body.mode,
+      body.level,
+      body.usedDecoys,
+      body.speedPreset
+    );
     if (body.score > maxScore) {
       return fail(
         400,

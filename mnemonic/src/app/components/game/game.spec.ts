@@ -168,7 +168,7 @@ describe("GameComponent", () => {
     const speedBtn = host.querySelector('[aria-label="Speed preset"] button:nth-child(3)') as HTMLButtonElement | null;
 
     expect(speedBtn?.querySelector(".speed-pill-label")?.textContent?.trim()).toBe("Speed");
-    expect(speedBtn?.querySelector(".speed-pill-hint")?.textContent?.trim()).toBe("450 ms");
+    expect(speedBtn?.querySelector(".speed-pill-hint")?.textContent?.trim()).toBe("450 ms · x1.25");
 
     speedBtn?.click();
     fixture.detectChanges();
@@ -310,14 +310,14 @@ describe("GameComponent", () => {
     (host.querySelector("#practice-toggle-button") as HTMLButtonElement).click();
     fixture.detectChanges();
 
-    // Default Practice Level 3 -> 4x4, 5 tiles
+    // Default Practice Level 3 -> 3x3, 5 tiles
     const idleStats = Array.from(host.querySelectorAll(".stat-item")).map(item => [
       item.querySelector(".stat-label")?.textContent?.trim(),
       item.querySelector(".stat-value")?.textContent?.trim(),
     ]);
     expect(idleStats).toEqual([
       ["Level", "3"],
-      ["Grid", "4×4"],
+      ["Grid", "3×3"],
       ["Score", "0"],
       ["Tiles", "0 / 5"],
     ]);
@@ -691,7 +691,7 @@ describe("GameComponent", () => {
     fixture.detectChanges();
 
     expect(gameService.gameState()).toBe("sequence");
-    expect(host.querySelector(".decoys-badge")?.textContent?.trim()).toBe("Decoys · +25%");
+    expect(host.querySelector(".decoys-badge")?.textContent?.trim()).toBe("Decoys · +50%");
     expect(host.querySelectorAll(".decoys-badge svg").length).toBe(0);
     expect(host.querySelector(".message")?.textContent?.trim()).toBe(
       "Memorize targets, ignore decoys..."
@@ -764,13 +764,13 @@ describe("GameComponent", () => {
     expect(stepToneSpy).toHaveBeenCalledTimes(6);
     expect(decoyToneSpy).toHaveBeenCalledTimes(2);
 
-    // Complete round -> shows +8 pts (+25% decoys)
+    // Complete round on Speed -> round(6 * 1.5 decoys * 1.25 speed) = 11 pts
     const seq1 = [...gameService.getSequence()];
     seq1.forEach(id => gameService.handlePlayerTileClick(id));
     fixture.detectChanges();
     expect(gameService.gameState()).toBe("round-cleared");
     expect(host.querySelector(".round-bonus-detail")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "+8 pts (+25% decoys)"
+      "+11 pts (+50% decoys · x1.25 speed)"
     );
 
     // Spatial Flash + Decoys flashes targets (iris) and decoys (amber) simultaneously during allLitMs
@@ -844,7 +844,17 @@ describe("GameComponent", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }));
     expect(gameService.activeFeature()).toBe("circle");
 
-    // Finish sequence playback (3 * 450 + 3 * 250 + 650)
+    // Build-up board: the first tile keeps its symbol while the second tile appears
+    jasmine.clock().tick(450);
+    await Promise.resolve();
+    jasmine.clock().tick(180);
+    await Promise.resolve();
+    fixture.detectChanges();
+    const secondTileEl = host.querySelector(`button.tile[data-tile-id="${seq[1]}"]`) as HTMLElement;
+    expect(firstTileEl.getAttribute("data-feature")).toBe(seqFeatures[0]);
+    expect(secondTileEl.getAttribute("data-feature")).toBe(seqFeatures[1]);
+
+    // Finish sequence playback (3 * (450 + 180) + a 650 ms hold on the full board, no extra flash)
     for (let i = 0; i < 8; i++) {
       jasmine.clock().tick(500);
       await Promise.resolve();
@@ -888,6 +898,7 @@ describe("GameComponent", () => {
     }
     fixture.detectChanges();
     expect(gameService.gameState()).toBe("round-cleared");
-    expect(gameService.score()).toBe(9);
+    // 3 tiles * 3 pts * x1.25 Speed = round(11.25) = 11
+    expect(gameService.score()).toBe(11);
   });
 });

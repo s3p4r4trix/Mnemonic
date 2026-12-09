@@ -213,13 +213,13 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   const initialHints = await cdp.eval(
     `[...document.querySelectorAll('.speed-pill-hint')].map(el => el.textContent.trim())`
   );
-  assert.deepEqual(initialHints, ['950 ms', '700 ms', '450 ms']);
+  assert.deepEqual(initialHints, ['950 ms · x0.8', '700 ms · x1', '450 ms · x1.25']);
   await cdp.eval(`document.querySelector('.mode-selector .mode-pill:nth-child(4)')?.click()`);
   await sleep(80);
   const flashHints = await cdp.eval(
     `[...document.querySelectorAll('.speed-pill-hint')].map(el => el.textContent.trim())`
   );
-  assert.deepEqual(flashHints, ['1300 ms', '1000 ms', '650 ms']);
+  assert.deepEqual(flashHints, ['1300 ms · x0.8', '1000 ms · x1', '650 ms · x1.25']);
   await cdp.eval(`document.querySelector('.mode-selector .mode-pill:first-child')?.click()`);
   await sleep(80);
 
@@ -237,8 +237,8 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   assert.equal(initialPractice.hasFlask, true);
   assert.equal(initialPractice.hasProgressive, false);
   assert.equal(initialPractice.cta, 'Start Practice');
-  assert.equal(initialPractice.readout, 'Level 3 4×4 · 5 tiles');
-  assert.match(initialPractice.hud, /LEVEL 3.*GRID 4×4.*SCORE 0.*TILES 0 \/ 5/i);
+  assert.equal(initialPractice.readout, 'Level 3 3×3 · 5 tiles');
+  assert.match(initialPractice.hud, /LEVEL 3.*GRID 3×3.*SCORE 0.*TILES 0 \/ 5/i);
 
   // 2. Test stepper bounds and reload persistence
   await cdp.eval(`document.querySelector('#practice-level-down')?.click()`);
@@ -324,7 +324,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
   assert.equal(winReviewState.hasDialog, false, 'Practice win must not open GameOverDialog');
   assert.equal(winReviewState.hits, 3);
   assert.deepEqual(winReviewState.orders, ['1', '2', '3']);
-  assert.match(winReviewState.hud, /LEVEL 1.*GRID 3×3.*SCORE 9.*TILES 3 \/ 3/i);
+  assert.match(winReviewState.hud, /LEVEL 1.*GRID 3×3.*SCORE 11.*TILES 3 \/ 3/i);
   assert.equal(winReviewState.streak, 'Streak 1');
 
   const winReviewResponsive = await verifyPracticeReviewResponsive(
@@ -364,7 +364,7 @@ export async function verifyPracticeSandbox(cdp, screenshotsDir) {
     { hits: missReviewState.hits, missed: missReviewState.missed, wrong: missReviewState.wrong },
     { hits: 2, missed: 1, wrong: 1 }
   );
-  assert.match(missReviewState.hud, /SCORE 9/i);
+  assert.match(missReviewState.hud, /SCORE 11/i);
   assert.equal(missReviewState.hasStreak, false);
 
   const missReviewResponsive = await verifyPracticeReviewResponsive(

@@ -9,6 +9,8 @@ export interface PlaybackTimings {
 export interface SpeedPresetConfig extends PlaybackTimings {
   readonly id: SpeedPreset;
   readonly label: string;
+  /** Round-point multiplier rewarding faster playback (ranked and Practice runs). */
+  readonly scoreMultiplier: number;
 }
 
 export const SPEED_PRESET_IDS: readonly SpeedPreset[] = [
@@ -21,6 +23,7 @@ export const SPEED_PRESET_CONFIGS: Record<SpeedPreset, SpeedPresetConfig> = {
   relaxed: {
     id: "relaxed",
     label: "Relaxed",
+    scoreMultiplier: 0.8,
     tileLitMs: 950,
     tileGapMs: 400,
     allLitMs: 1300,
@@ -28,6 +31,7 @@ export const SPEED_PRESET_CONFIGS: Record<SpeedPreset, SpeedPresetConfig> = {
   normal: {
     id: "normal",
     label: "Normal",
+    scoreMultiplier: 1,
     tileLitMs: 700,
     tileGapMs: 300,
     allLitMs: 1000,
@@ -35,6 +39,7 @@ export const SPEED_PRESET_CONFIGS: Record<SpeedPreset, SpeedPresetConfig> = {
   speed: {
     id: "speed",
     label: "Speed",
+    scoreMultiplier: 1.25,
     tileLitMs: 450,
     tileGapMs: 180,
     allLitMs: 650,
@@ -59,4 +64,11 @@ export function computePlaybackTimings(preset: SpeedPreset): PlaybackTimings {
     tileGapMs: base.tileGapMs,
     allLitMs: base.allLitMs,
   };
+}
+
+/**
+ * Returns the round-point multiplier for a speed preset.
+ */
+export function speedScoreMultiplier(preset: SpeedPreset): number {
+  return SPEED_PRESET_CONFIGS[preset].scoreMultiplier;
 }

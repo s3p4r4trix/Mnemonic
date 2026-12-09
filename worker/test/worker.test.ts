@@ -8,6 +8,7 @@ import {
   computeMaxScoreForLevel,
   computeMinElapsedMs,
   computeMinScoreForLevel,
+  sequenceLengthForLevel,
   validateRunSubmission,
 } from '../src/validation.ts';
 import { handleRequest } from '../src/worker.ts';
@@ -49,14 +50,25 @@ function makeGet(path: string, headers: Record<string, string> = {}) {
 }
 
 describe('validation physics', () => {
+  it('mirrors the app level curve: +1 tile per level to 8, then +1 every 2 levels', () => {
+    const lengths = Array.from({ length: 12 }, (_, i) => sequenceLengthForLevel(i + 1));
+    assert.deepEqual(lengths, [3, 4, 5, 6, 7, 8, 8, 9, 9, 10, 10, 11]);
+    assert.equal(sequenceLengthForLevel(30), 20);
+  });
+
+
   it('computes exact max score for Classic and Strict Order', () => {
     assert.equal(computeMaxScoreForLevel('classic', 1, false), 0);
     // Level 1 cleared (3 tiles * 2 * 1 = 6), failed Level 2
     assert.equal(computeMaxScoreForLevel('classic', 2, false), 6);
     // Level 1 (6) + Level 2 (4 * 2 * 1.25 = 10) = 16
     assert.equal(computeMaxScoreForLevel('classic', 3, false), 16);
-    // Decoys +25%: Level 1 = round(6 * 1.25) = 8, Level 2 = round(10 * 1.25) = 13 -> 21
-    assert.equal(computeMaxScoreForLevel('classic', 3, true), 21);
+    // Decoys +50%: Level 1 = round(6 * 1.5) = 9, Level 2 = round(10 * 1.5) = 15 -> 24
+    assert.equal(computeMaxScoreForLevel('classic', 3, true), 24);
+    // Speed x1.25: Level 1 = round(6 * 1.25) = 8, Level 2 = round(10 * 1.25) = 13 -> 21
+    assert.equal(computeMaxScoreForLevel('classic', 3, false, 'speed'), 21);
+    // Relaxed x0.8: Level 1 = round(6 * 0.8) = 5, Level 2 = round(10 * 0.8) = 8 -> 13
+    assert.equal(computeMaxScoreForLevel('classic', 3, false, 'relaxed'), 13);
     // Strict reaches 2.5x max streak
     assert.ok(computeMaxScoreForLevel('strict', 10, false) > computeMaxScoreForLevel('classic', 10, false));
   });
@@ -67,7 +79,7 @@ describe('validation physics', () => {
         runKind: 'ranked',
         mode: 'classic',
         dateKeyOrAll: 'all',
-        score: 7, // max at level 2 is 6
+        score: 9, // max at level 2 on Speed is round(6 * 1.25) = 8
         level: 2,
         speedPreset: 'speed',
         usedDecoys: false,
@@ -432,9 +444,13 @@ describe('Worker HTTP routes, CORS, and rate limiting', () => {
   it('enforces minimum mathematical score on ranked and daily runs', () => {
     assert.equal(computeMinScoreForLevel('classic', 1, false), 0);
     assert.equal(computeMinScoreForLevel('classic', 2, false), 3);
-    assert.equal(computeMinScoreForLevel('classic', 2, true), 4);
+    assert.equal(computeMinScoreForLevel('classic', 2, true), 5);
+    assert.equal(computeMinScoreForLevel('classic', 2, false, 'relaxed'), 2);
     assert.equal(computeMinScoreForLevel('strict', 2, false), 6);
-    assert.equal(computeMinScoreForLevel('classic', 10, false), 63);
+    // Levels 1-9 clear 3, 4, 5, 6, 7, 8, 8, 9, 9 tiles (growth slows after 8 tiles)
+    assert.equal(computeMinScoreForLevel('classic', 10, false), 59);
+    // Speed x1.25 per round: 4 + 5 + 6 + 8 + 9 + 10 + 10 + 11 + 11 = 74
+    assert.equal(computeMinScoreForLevel('classic', 10, false, 'speed'), 74);
 
     const lowClassic = validateRunSubmission(
       {
@@ -473,7 +489,7 @@ describe('Worker HTTP routes, CORS, and rate limiting', () => {
         runKind: 'ranked',
         mode: 'classic',
         dateKeyOrAll: 'all',
-        score: 63,
+        score: 74,
         level: 10,
         speedPreset: 'speed',
         usedDecoys: false,

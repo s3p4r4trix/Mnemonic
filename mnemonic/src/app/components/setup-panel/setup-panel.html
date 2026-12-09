@@ -76,7 +76,7 @@
         [class.active]="gameService.speedPreset() === preset.id"
         (click)="selectSpeedPreset(preset.id)">
         <span class="speed-pill-label">{{ preset.label }}</span>
-        <span class="speed-pill-hint">{{ speedHintMs(preset) }} ms</span>
+        <span class="speed-pill-hint">{{ speedHintMs(preset) }} ms · x{{ preset.scoreMultiplier }}</span>
       </button>
     }
   </div>

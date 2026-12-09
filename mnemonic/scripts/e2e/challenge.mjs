@@ -169,7 +169,7 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
   assert.equal(bannerAnimation, 'none', 'Expected .challenge-banner animation to disable under reduced motion');
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
 
-  // 2. Play challenged run, beat target score (11 > 5), and copy counter-challenge link
+  // 2. Play challenged run, beat target score (17 > 5: 9 pts * 1.5 decoys * 1.25 speed), and copy counter-challenge link
   await installSequenceRecorder(cdp);
   await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click();`);
   await dismissBriefingIfOpen(cdp);
@@ -218,7 +218,7 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
     copyBtnText: document.querySelector('#copy-ranked-result-button')?.textContent?.trim() || '',
     hasCopyIcon: Boolean(document.querySelector('#copy-ranked-result-button app-icon[data-icon="copy"] svg')),
   })`);
-  assert.equal(gameOverChallenge.pillText, 'Challenge Beaten! (+6 vs 5 pts)');
+  assert.equal(gameOverChallenge.pillText, 'Challenge Beaten! (+12 vs 5 pts)');
   assert.equal(gameOverChallenge.isBeat, true);
   assert.equal(gameOverChallenge.copyBtnText, 'Copy Result');
   assert.equal(gameOverChallenge.hasCopyIcon, true);
@@ -241,8 +241,8 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
     await sleep(75);
   }
   assert.match(copiedText, /^Mnemonic Reverse Recall · Speed · Decoys/m);
-  assert.match(copiedText, /Score: 11 · Lvl 2 · Span 3/);
-  assert.match(copiedText, /Can you beat it\? .*\?c=r\.reverse\.speed\.1\.11\.2\.3/);
+  assert.match(copiedText, /Score: 17 · Lvl 2 · Span 3/);
+  assert.match(copiedText, /Can you beat it\? .*\?c=r\.reverse\.speed\.1\.17\.2\.3/);
 
   const gameOverModalChecks = await verifyModalAcrossViewports(
     cdp,

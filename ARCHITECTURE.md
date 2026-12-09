@@ -57,9 +57,11 @@ flowchart TD
   Briefing -->|"Yes"| Modal["ModeBriefingDialog (optional dismiss)"] --> Seq
   Briefing -->|"No"| Seq["sequence (Playback)"]
 
-  Seq -->|"Sequential / Reverse / Strict / Dual"| StepPlay["Lit/gap steps (+ interleaved Decoys if enabled) + full flash (unless Decoys/Span)"]
+  Seq -->|"Classic / Reverse / Strict"| StepPlay["Lit/gap steps (+ interleaved Decoys if enabled) + full flash (unless Decoys/Span)"]
+  Seq -->|"Dual-Feature"| BuildPlay["Build-up board: targets stay lit with symbols (Decoys flash only) + short full-board hold"]
   Seq -->|"Spatial Flash"| BurstPlay["Simultaneous flash burst (+ Decoys if enabled)"]
   StepPlay --> Input
+  BuildPlay --> Input
   BurstPlay --> Input
 
   Input["input (Player taps tiles / 1-4 features)"] -->|"Replay (1) before 1st tap (ranked only)"| Replay["Reset streak, replay exact sequence, mark Replay Used"] --> Input
@@ -71,7 +73,7 @@ flowchart TD
 
   Cleared -->|"Practice"| PracRev["practice-review (Practice Same Level / Change)"] --> Idle
   Cleared -->|"Span Test"| SpanStep{"Round == 10?"}
-  Cleared -->|"Ranked / Daily"| NextLvl["level + 1, grid grows when len > tiles/2"] --> Seq
+  Cleared -->|"Ranked / Daily"| NextLvl["level + 1, +1 tile (every 2 levels past 8), grid grows when len > 60% of cells"] --> Seq
 
   MissBranch -->|"Practice"| PracRev
   MissBranch -->|"Span Test"| SpanMissed["span-missed (450 ms beat -> Round N dialog or End)"] --> SpanStep
@@ -125,7 +127,7 @@ flowchart TD
   Cors -->|"No"| E403["403 FORBIDDEN_ORIGIN"]
   Cors -->|"Yes"| RL{"checkAndIncrementRateLimit (30 POST/hr, 60 GET/min)"}
   RL -->|"Exceeded"| E429["429 RATE_LIMITED + Retry-After"]
-  RL -->|"OK"| Val["readJsonBodyLimited (<= 2048 B) + validateRunSubmission (score bounds & min elapsedMs)"]
+  RL -->|"OK"| Val["readJsonBodyLimited (<= 2048 B) + validateRunSubmission (score bounds per mode/level/decoys/speed & min elapsedMs)"]
   Val -->|"Invalid"| E4xx["400 / 413 / 422"]
   Val -->|"Valid"| DailyCap{"runKind == 'daily'?"}
 

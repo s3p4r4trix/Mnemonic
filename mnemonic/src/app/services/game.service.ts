@@ -9,7 +9,12 @@ import {
   PracticeOutcome,
   RunKind,
 } from '../models/practice.model';
-import {computePlaybackTimings, isSpeedPreset, SpeedPreset} from '../models/speed-preset.model';
+import {
+  computePlaybackTimings,
+  isSpeedPreset,
+  SpeedPreset,
+  speedScoreMultiplier,
+} from '../models/speed-preset.model';
 import {
   createInitialSpanTestProgress,
   SPAN_TEST_GRID_SIZE,
@@ -93,7 +98,8 @@ export function interleaveDecoys(
 
 export const SPEED_PRESET_STORAGE_KEY = 'mnemonic:speed-preset';
 export const DECOYS_STORAGE_KEY = 'mnemonic:decoys';
-export const DECOYS_SCORE_MULTIPLIER = 1.25;
+export const DECOYS_SCORE_MULTIPLIER = 1.5;
+export const DECOYS_BONUS_PERCENT = Math.round((DECOYS_SCORE_MULTIPLIER - 1) * 100);
 export const MAX_RECALL_MS_PER_TILE = 10_000;
 
 /**
@@ -182,11 +188,12 @@ export class GameService {
   lastSpanTestRecord = signal<SpanTestRecord | null>(null);
   lastSpanTestWasNewBest = signal<boolean>(false);
   currentLevel = signal(1);
-  readonly playbackTimings = computed(() =>
-    this.isDailyChallenge() || this.isSpanTest()
-      ? computePlaybackTimings('normal')
-      : computePlaybackTimings(this.speedPreset())
+  /** Speed preset that drives playback and scoring (Daily Challenge and Span Test always use Normal). */
+  readonly effectiveSpeedPreset = computed<SpeedPreset>(() =>
+    this.isDailyChallenge() || this.isSpanTest() ? 'normal' : this.speedPreset()
   );
+  readonly playbackTimings = computed(() => computePlaybackTimings(this.effectiveSpeedPreset()));
+  readonly speedMultiplier = computed(() => speedScoreMultiplier(this.effectiveSpeedPreset()));
   correctlyClickedTilesInSequence = signal(0);
   correctlyClickedTilesNotInSequence = signal(0);
   score = signal(0);
@@ -240,6 +247,15 @@ export class GameService {
   lastRoundPoints = signal(0);
   lastRoundMultiplier = signal(1);
   lastRoundUsedDecoys = signal(false);
+  lastRoundSpeedMultiplier = signal(1);
+  /** Bonus breakdown for the last cleared round, e.g. "(1.5x streak · +50% decoys · x1.25 speed)". */
+  readonly lastRoundBonusDetail = computed(() => {
+    const parts: string[] = [];
+    if (this.lastRoundMultiplier() > 1) parts.push(`${this.lastRoundMultiplier()}x streak`);
+    if (this.lastRoundUsedDecoys()) parts.push(`+${DECOYS_BONUS_PERCENT}% decoys`);
+    if (this.lastRoundSpeedMultiplier() !== 1) parts.push(`x${this.lastRoundSpeedMultiplier()} speed`);
+    return parts.length > 0 ? `(${parts.join(' \u00b7 ')})` : '';
+  });
   lastRunWasNewBest = signal(false);
   lastRunRecallMsPerTile = signal<number | null>(null);
   roundOutcomes = signal<readonly RoundOutcome[]>([]);
@@ -482,6 +498,7 @@ export class GameService {
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
     this.lastRoundUsedDecoys.set(false);
+    this.lastRoundSpeedMultiplier.set(1);
     this.lastRunWasNewBest.set(false);
     this.lastRunChallengeOutcome.set(null);
     this.lastRunRecallMsPerTile.set(null);
@@ -521,6 +538,7 @@ export class GameService {
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
     this.lastRoundUsedDecoys.set(false);
+    this.lastRoundSpeedMultiplier.set(1);
     this.lastRunWasNewBest.set(false);
     this.lastRunChallengeOutcome.set(null);
     this.lastRunRecallMsPerTile.set(null);
@@ -847,8 +865,9 @@ export class GameService {
     const multiplier = isPerfect ? streakMultiplier(nextStreak, maxStreakMultiplier) : 1;
     const usedDecoys = this.decoysActive();
     const decoyMultiplier = usedDecoys ? DECOYS_SCORE_MULTIPLIER : 1;
+    const speedMultiplier = this.speedMultiplier();
     const basePoints = inSequenceCount * inSequencePoints + notInSequenceCount;
-    const roundPoints = Math.round(basePoints * multiplier * decoyMultiplier);
+    const roundPoints = Math.round(basePoints * multiplier * decoyMultiplier * speedMultiplier);
 
     this.streak.set(nextStreak);
     if (nextStreak > this.bestRunStreak()) {
@@ -858,6 +877,7 @@ export class GameService {
     this.lastRoundPoints.set(roundPoints);
     this.lastRoundMultiplier.set(multiplier);
     this.lastRoundUsedDecoys.set(usedDecoys);
+    this.lastRoundSpeedMultiplier.set(speedMultiplier);
 
     this.correctlyClickedTilesInSequence.update(s => s + inSequenceCount);
     this.correctlyClickedTilesNotInSequence.update(s => s + notInSequenceCount);
@@ -890,6 +910,7 @@ export class GameService {
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
     this.lastRoundUsedDecoys.set(false);
+    this.lastRoundSpeedMultiplier.set(1);
     this.roundOutcomes.update(outcomes => [...outcomes, 'fail']);
 
     this.#applyReviewTiles();

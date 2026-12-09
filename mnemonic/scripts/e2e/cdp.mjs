@@ -453,23 +453,30 @@ export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = fals
     window.__recordedDecoys = [];
     window.__recordedTimeline = [];
     window.__maxSimultaneousLit = 0;
+    window.__prevLit = [];
     window.__seqObs?.disconnect();
     window.__seqObs = new MutationObserver(() => {
       const litBtns = [...document.querySelectorAll('button.tile.lit')];
       const lit = litBtns.map((b) => Number(b.dataset.tileId));
       ${trackMaxSimultaneous ? 'if (lit.length > window.__maxSimultaneousLit) window.__maxSimultaneousLit = lit.length;' : ''}
-      if (lit.length === 1 && window.__recordedSeq[window.__recordedSeq.length - 1] !== lit[0]) {
-        window.__recordedSeq.push(lit[0]);
-      }
-      if (lit.length === 1) {
-        const feature = litBtns[0].getAttribute('data-feature') || null;
+      // A single newly lit tile is the next step: either a lone flash or Dual-Feature's build-up board
+      const prevLit = window.__prevLit || [];
+      const newLit = lit.filter((id) => !prevLit.includes(id));
+      window.__prevLit = lit;
+      if (newLit.length === 1) {
+        const stepId = newLit[0];
+        const stepBtn = litBtns.find((b) => Number(b.dataset.tileId) === stepId);
+        if (window.__recordedSeq[window.__recordedSeq.length - 1] !== stepId) {
+          window.__recordedSeq.push(stepId);
+        }
+        const feature = stepBtn?.getAttribute('data-feature') || null;
         const lastFeat = window.__recordedFeatureSeq[window.__recordedFeatureSeq.length - 1];
-        if (!lastFeat || lastFeat.id !== lit[0]) {
-          window.__recordedFeatureSeq.push({ id: lit[0], feature });
+        if (!lastFeat || lastFeat.id !== stepId) {
+          window.__recordedFeatureSeq.push({ id: stepId, feature });
         }
         const last = window.__recordedTimeline[window.__recordedTimeline.length - 1];
-        if (!last || last.kind !== 'target' || last.id !== lit[0]) {
-          window.__recordedTimeline.push({ kind: 'target', id: lit[0] });
+        if (!last || last.kind !== 'target' || last.id !== stepId) {
+          window.__recordedTimeline.push({ kind: 'target', id: stepId });
         }
       }
       const decoys = [...document.querySelectorAll('button.tile.decoy')].map((b) => Number(b.dataset.tileId));
