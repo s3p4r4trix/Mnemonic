@@ -50,11 +50,10 @@ export class SetupPanelComponent {
     if (challenge.kind === 'ranked') {
       const modeLabel = GAME_MODE_CONFIGS[challenge.mode].label;
       const speedLabel = SPEED_PRESET_CONFIGS[challenge.speed].label;
-      const decoysSuffix = challenge.decoys ? ' · Decoys' : '';
       return {
         kind: 'ranked' as const,
         title: `Challenge: Beat ${challenge.score} pts`,
-        meta: `${modeLabel} · ${speedLabel}${decoysSuffix} · Lvl ${challenge.level} · Span ${challenge.maxSpan}`,
+        meta: `${modeLabel} · ${speedLabel} · Lvl ${challenge.level} · Span ${challenge.maxSpan}`,
         canPlayDaily: false,
       };
     }
@@ -110,10 +109,6 @@ export class SetupPanelComponent {
 
   togglePractice(): void {
     this.gameService.setPracticeEnabled(!this.gameService.practiceEnabled());
-  }
-
-  toggleDecoys(): void {
-    this.gameService.setDecoysEnabled(!this.gameService.decoysEnabled());
   }
 
   stepPracticeLevel(delta: number): void {

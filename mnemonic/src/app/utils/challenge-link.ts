@@ -16,7 +16,6 @@ export type ChallengeTarget =
       readonly kind: 'ranked';
       readonly mode: GameMode;
       readonly speed: SpeedPreset;
-      readonly decoys: boolean;
       readonly score: number;
       readonly level: number;
       readonly maxSpan: number;
@@ -38,7 +37,6 @@ export interface ChallengeComparison {
 export interface RankedShareInput {
   readonly mode: GameMode;
   readonly speed: SpeedPreset;
-  readonly decoys: boolean;
   readonly score: number;
   readonly level: number;
   readonly maxSpan: number;
@@ -87,8 +85,8 @@ export function encodeChallengeToken(target: ChallengeTarget): string {
   if (target.kind === 'daily') {
     return `d.${target.date}.${score}.${level}.${maxSpan}`;
   }
-  const decoysFlag = target.decoys ? '1' : '0';
-  return `r.${target.mode}.${target.speed}.${decoysFlag}.${score}.${level}.${maxSpan}`;
+  // The fourth field was the retired Decoys flag; keep writing '0' so older app versions still parse new links.
+  return `r.${target.mode}.${target.speed}.0.${score}.${level}.${maxSpan}`;
 }
 
 export function parseChallengeToken(raw: string | null | undefined): ChallengeTarget | null {
@@ -99,10 +97,11 @@ export function parseChallengeToken(raw: string | null | undefined): ChallengeTa
   const parts = trimmed.split('.');
   if (parts[0] === 'r') {
     if (parts.length !== 7) return null;
-    const [, modeRaw, speedRaw, decoysRaw, scoreRaw, levelRaw, spanRaw] = parts;
+    // legacyFlagRaw is the retired Decoys flag: links shared with Decoys on ('1') still open as normal challenges.
+    const [, modeRaw, speedRaw, legacyFlagRaw, scoreRaw, levelRaw, spanRaw] = parts;
     if (!VALID_MODE_SET.has(modeRaw as GameMode)) return null;
     if (!isSpeedPreset(speedRaw)) return null;
-    if (decoysRaw !== '0' && decoysRaw !== '1') return null;
+    if (legacyFlagRaw !== '0' && legacyFlagRaw !== '1') return null;
     const score = parseBoundedInt(scoreRaw, 0, MAX_CHALLENGE_SCORE);
     const level = parseBoundedInt(levelRaw, 1, MAX_CHALLENGE_LEVEL);
     const maxSpan = parseBoundedInt(spanRaw, 0, MAX_CHALLENGE_SPAN);
@@ -112,7 +111,6 @@ export function parseChallengeToken(raw: string | null | undefined): ChallengeTa
       kind: 'ranked',
       mode: modeRaw as GameMode,
       speed: speedRaw,
-      decoys: decoysRaw === '1',
       score,
       level,
       maxSpan,
@@ -183,7 +181,6 @@ export function buildRankedShareText(input: RankedShareInput): string {
       kind: 'ranked',
       mode: input.mode,
       speed: input.speed,
-      decoys: input.decoys,
       score,
       level,
       maxSpan,
@@ -191,9 +188,7 @@ export function buildRankedShareText(input: RankedShareInput): string {
     input.baseUrl
   );
 
-  const header = input.decoys
-    ? `Mnemonic ${modeLabel} · ${speedLabel} · Decoys`
-    : `Mnemonic ${modeLabel} · ${speedLabel}`;
+  const header = `Mnemonic ${modeLabel} · ${speedLabel}`;
   const strip = formatRoundOutcomes(input.roundOutcomes);
   const lines = [header];
   if (strip.length > 0) {

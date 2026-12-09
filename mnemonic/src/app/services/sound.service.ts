@@ -62,14 +62,6 @@ export class SoundService {
     this.#scheduleTone(ctx, freq, now, duration, peakGain, wave);
   }
 
-  playDecoyTone(): void {
-    const ctx = this.#getPlayableContext();
-    if (!ctx) return;
-
-    // Low distinct pulse separated from ascending C-major pentatonic target tones
-    this.#scheduleTone(ctx, 185, ctx.currentTime, 0.14, 0.09, "triangle");
-  }
-
   playRoundCleared(streak: number): void {
     const ctx = this.#getPlayableContext();
     if (!ctx) return;

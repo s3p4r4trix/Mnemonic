@@ -38,7 +38,7 @@ async function sampleSettledDualLitTile(cdp, themeLabel, screenshotsDir, shotNam
 
   const probe = await cdp.eval(`(() => {
     const lit = document.querySelector('button.tile.lit[data-feature]');
-    const idle = document.querySelector('button.tile:not(.lit):not(.decoy):not(.selected-by-player)');
+    const idle = document.querySelector('button.tile:not(.lit):not(.selected-by-player)');
     if (!lit || !idle) return null;
     const litCs = getComputedStyle(lit);
     const idleCs = getComputedStyle(idle);
@@ -293,10 +293,6 @@ export async function verifyDualFeature(cdp, screenshotsDir) {
   }
   if (await cdp.eval(`document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked') === 'true'`)) {
     await cdp.eval(`document.querySelector('#practice-toggle-button')?.click()`);
-    await sleep(100);
-  }
-  if (await cdp.eval(`document.querySelector('#decoys-toggle-button')?.getAttribute('aria-checked') === 'true'`)) {
-    await cdp.eval(`document.querySelector('#decoys-toggle-button')?.click()`);
     await sleep(100);
   }
 

@@ -10,7 +10,6 @@ export interface RunRecord {
   readonly inSequenceTiles: number;
   readonly outOfSequenceTiles: number;
   readonly usedReplay: boolean;
-  readonly usedDecoys: boolean;
   readonly recallMsPerTile: number | null;
 }
 

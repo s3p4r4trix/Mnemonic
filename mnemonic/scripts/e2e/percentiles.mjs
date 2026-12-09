@@ -167,7 +167,6 @@ export async function verifyPercentiles(cdp, screenshotsDir) {
         score: 999,
         level: 2,
         speedPreset: 'speed',
-        usedDecoys: false,
         elapsedMs: 10000,
       }),
     });
@@ -187,7 +186,6 @@ export async function verifyPercentiles(cdp, screenshotsDir) {
         score: 6,
         level: 2,
         speedPreset: 'speed',
-        usedDecoys: false,
         elapsedMs: 120,
       }),
     });
@@ -212,8 +210,6 @@ export async function verifyPercentiles(cdp, screenshotsDir) {
       if (document.documentElement.classList.contains('dark')) {
         document.querySelector('#theme-toggle-button')?.click();
       }
-      const decoysBtn = document.querySelector('#decoys-toggle-button');
-      if (decoysBtn?.getAttribute('aria-checked') === 'true') decoysBtn.click();
       const practiceBtn = document.querySelector('#practice-toggle-button');
       if (practiceBtn?.getAttribute('aria-checked') === 'true') practiceBtn.click();
       document.querySelector('.mode-selector .mode-pill:first-child')?.click();

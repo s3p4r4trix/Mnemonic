@@ -9,7 +9,7 @@ import {
 } from '../../models/practice.model';
 import {SPAN_TEST_STORAGE_KEY} from '../../models/span-test.model';
 import {DAILY_STORAGE_KEY_V1} from '../../services/daily-challenge.service';
-import {DECOYS_STORAGE_KEY, GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
+import {GameService, SPEED_PRESET_STORAGE_KEY} from '../../services/game.service';
 import {ModeBriefingService} from '../../services/mode-briefing.service';
 import {
   STATS_STORAGE_KEY,
@@ -37,7 +37,6 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
 
     await TestBed.configureTestingModule({
@@ -64,7 +63,6 @@ describe('SetupPanelComponent', () => {
     localStorage.removeItem(SPAN_TEST_STORAGE_KEY);
     localStorage.removeItem(MODE_BRIEFINGS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
 
@@ -235,44 +233,23 @@ describe('SetupPanelComponent', () => {
     expect(buttonTexts).not.toContain('Retry Level');
   });
 
-  it('toggles Decoys switch with zap icon, aria-checked, and localStorage persistence', () => {
+  it('does not render the retired Decoys switch', () => {
     const host = fixture.nativeElement as HTMLElement;
-    const decoysBtn = host.querySelector('#decoys-toggle-button') as HTMLButtonElement;
-
-    expect(decoysBtn).not.toBeNull();
-    expect(decoysBtn.getAttribute('role')).toBe('switch');
-    expect(decoysBtn.getAttribute('aria-checked')).toBe('false');
-    expect(decoysBtn.classList.contains('active')).toBeFalse();
-    expect(decoysBtn.querySelector('app-icon[data-icon="zap"] svg')).not.toBeNull();
-    expect(decoysBtn.querySelector('.switch-track[aria-hidden="true"] .switch-thumb')).not.toBeNull();
-
-    decoysBtn.click();
-    fixture.detectChanges();
-
-    expect(gameService.decoysEnabled()).toBeTrue();
-    expect(decoysBtn.getAttribute('aria-checked')).toBe('true');
-    expect(decoysBtn.classList.contains('active')).toBeTrue();
-    expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe('true');
-
-    decoysBtn.click();
-    fixture.detectChanges();
-    expect(gameService.decoysEnabled()).toBeFalse();
-    expect(decoysBtn.getAttribute('aria-checked')).toBe('false');
-    expect(decoysBtn.classList.contains('active')).toBeFalse();
-    expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe('false');
+    expect(host.querySelector('#decoys-toggle-button')).toBeNull();
   });
 
   it('renders and clears the ranked challenge banner on dismiss or config change', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('#challenge-banner')).toBeNull();
 
+    // Legacy links shared with Decoys on ('1' flag) still open as a normal ranked challenge
     gameService.applyChallengeFromSearch('?c=r.dual-feature.speed.1.42.4.6');
     fixture.detectChanges();
 
     const banner = host.querySelector('#challenge-banner') as HTMLElement;
     expect(banner).not.toBeNull();
     expect(banner.textContent).toContain('Challenge: Beat 42 pts');
-    expect(banner.textContent).toContain('Dual-Feature · Speed · Decoys · Lvl 4 · Span 6');
+    expect(banner.textContent).toContain('Dual-Feature · Speed · Lvl 4 · Span 6');
     expect(host.querySelector('#challenge-play-daily-button')).toBeNull();
 
     // Switching mode clears the active challenge banner

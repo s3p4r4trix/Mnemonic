@@ -1,6 +1,6 @@
 # Practice sandbox
 
-Practice lets a player drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any mode, speed preset, and optional Decoys without affecting ranked `Stats` or `Daily Challenge`.
+Practice lets a player drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any mode and speed preset without affecting ranked `Stats` or `Daily Challenge`.
 
 ## Sub-features
 

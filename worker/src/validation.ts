@@ -53,8 +53,11 @@ const SPEED_SCORE_MULTIPLIERS: Record<ApiSpeedPreset, number> = {
   speed: 1.25,
 };
 
-/** Mirrors `DECOYS_SCORE_MULTIPLIER` in the app. */
-const DECOYS_SCORE_MULTIPLIER = 1.5;
+/**
+ * Legacy score multiplier for the retired Decoys modifier, kept so submissions from
+ * older cached clients that still played with Decoys validate correctly.
+ */
+const LEGACY_DECOYS_SCORE_MULTIPLIER = 1.5;
 
 /** Mirrors `TILE_GROWTH_PLATEAU_LENGTH` in the app. */
 const TILE_GROWTH_PLATEAU_LENGTH = 8;
@@ -93,7 +96,8 @@ export interface ValidatedQuery {
   readonly bucketWidth: number;
 }
 
-function decoyCountForLevel(level: number): number {
+/** Legacy decoy count per round for the retired Decoys modifier. */
+function legacyDecoyCountForLevel(level: number): number {
   if (level <= 2) return 1;
   if (level <= 5) return 2;
   return 3;
@@ -131,7 +135,7 @@ export function computeMinScoreForLevel(
   speedPreset: ApiSpeedPreset = 'normal'
 ): number {
   const minPerTile = mode === 'strict' ? MODE_SCORING.strict.inSequencePoints : 1;
-  const decoyMultiplier = usedDecoys ? DECOYS_SCORE_MULTIPLIER : 1;
+  const decoyMultiplier = usedDecoys ? LEGACY_DECOYS_SCORE_MULTIPLIER : 1;
   const speedMultiplier = SPEED_SCORE_MULTIPLIERS[speedPreset];
   let total = 0;
 
@@ -153,7 +157,7 @@ export function computeMaxScoreForLevel(
   speedPreset: ApiSpeedPreset = 'normal'
 ): number {
   const cfg = MODE_SCORING[mode];
-  const decoyMultiplier = usedDecoys ? DECOYS_SCORE_MULTIPLIER : 1;
+  const decoyMultiplier = usedDecoys ? LEGACY_DECOYS_SCORE_MULTIPLIER : 1;
   const speedMultiplier = SPEED_SCORE_MULTIPLIERS[speedPreset];
   let total = 0;
 
@@ -196,7 +200,7 @@ export function computeMinElapsedMs(
     if (mode === 'spatial-flash') {
       totalPlaybackMs += timings.allLitMs;
     } else {
-      const decoys = usedDecoys ? Math.min(decoyCountForLevel(r), seqLen - 1) : 0;
+      const decoys = usedDecoys ? Math.min(legacyDecoyCountForLevel(r), seqLen - 1) : 0;
       const steps = seqLen + decoys;
       // Dual-Feature holds the built-up board (allLitMs minus the last gap) even with Decoys
       const finalMs =
@@ -271,9 +275,11 @@ export function validateRunSubmission(
   if (!isSpeedPreset(body.speedPreset)) {
     return fail(400, 'INVALID_SPEED_PRESET', 'speedPreset must be relaxed, normal, or speed.');
   }
-  if (typeof body.usedDecoys !== 'boolean') {
-    return fail(400, 'INVALID_DECOYS_FLAG', 'usedDecoys must be a boolean.');
+  // usedDecoys is a legacy flag (Decoys were removed from the app): optional, but must be boolean when sent.
+  if (body.usedDecoys !== undefined && typeof body.usedDecoys !== 'boolean') {
+    return fail(400, 'INVALID_DECOYS_FLAG', 'usedDecoys must be a boolean when provided.');
   }
+  const usedDecoys = body.usedDecoys === true;
   if (
     typeof body.score !== 'number' ||
     !Number.isInteger(body.score) ||
@@ -309,8 +315,8 @@ export function validateRunSubmission(
     if (body.mode !== 'classic') {
       return fail(400, 'INVALID_DAILY_MODE', 'Daily Challenge runs must use mode="classic".');
     }
-    if (body.speedPreset !== 'normal' || body.usedDecoys !== false) {
-      return fail(400, 'INVALID_DAILY_MODIFIERS', 'Daily Challenge requires Normal speed with Decoys off.');
+    if (body.speedPreset !== 'normal' || usedDecoys) {
+      return fail(400, 'INVALID_DAILY_MODIFIERS', 'Daily Challenge requires Normal speed.');
     }
     const dateMs = parseCalendarDateUtcMs(body.dateKeyOrAll);
     if (dateMs === null) {
@@ -327,8 +333,8 @@ export function validateRunSubmission(
     if (body.dateKeyOrAll !== 'all') {
       return fail(400, 'INVALID_DATE_KEY', 'Span Test submissions must use dateKeyOrAll="all".');
     }
-    if (body.speedPreset !== 'normal' || body.usedDecoys !== false) {
-      return fail(400, 'INVALID_SPAN_MODIFIERS', 'Span Test requires Normal speed with Decoys off.');
+    if (body.speedPreset !== 'normal' || usedDecoys) {
+      return fail(400, 'INVALID_SPAN_MODIFIERS', 'Span Test requires Normal speed.');
     }
     if (body.level !== SPAN_TEST_ROUNDS || body.score !== 0) {
       return fail(400, 'INVALID_SPAN_ROUND_STATE', 'Span Test requires level=10 and score=0.');
@@ -348,7 +354,7 @@ export function validateRunSubmission(
     const minScore = computeMinScoreForLevel(
       body.mode,
       body.level,
-      body.usedDecoys,
+      usedDecoys,
       body.speedPreset
     );
     if (body.score < minScore) {
@@ -361,7 +367,7 @@ export function validateRunSubmission(
     const maxScore = computeMaxScoreForLevel(
       body.mode,
       body.level,
-      body.usedDecoys,
+      usedDecoys,
       body.speedPreset
     );
     if (body.score > maxScore) {
@@ -378,7 +384,7 @@ export function validateRunSubmission(
     body.mode,
     body.level,
     body.speedPreset,
-    body.usedDecoys
+    usedDecoys
   );
   if (body.elapsedMs < minElapsed) {
     return fail(

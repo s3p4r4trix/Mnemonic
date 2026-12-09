@@ -53,13 +53,13 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  Idle["idle (Setup: Mode, Speed, Decoys, Practice, Daily, Span Test)"] -->|"Start run"| Briefing{"First-time briefing needed?"}
+  Idle["idle (Setup: Mode, Speed, Practice, Daily, Span Test)"] -->|"Start run"| Briefing{"First-time briefing needed?"}
   Briefing -->|"Yes"| Modal["ModeBriefingDialog (optional dismiss)"] --> Seq
   Briefing -->|"No"| Seq["sequence (Playback)"]
 
-  Seq -->|"Classic / Reverse / Strict"| StepPlay["Lit/gap steps (+ interleaved Decoys if enabled) + full flash (unless Decoys/Span)"]
-  Seq -->|"Dual-Feature"| BuildPlay["Build-up board: targets stay lit with symbols (Decoys flash only) + short full-board hold"]
-  Seq -->|"Spatial Flash"| BurstPlay["Simultaneous flash burst (+ Decoys if enabled)"]
+  Seq -->|"Classic / Reverse / Strict"| StepPlay["Lit/gap steps + full flash (unless Span Test)"]
+  Seq -->|"Dual-Feature"| BuildPlay["Build-up board: targets stay lit with symbols + short full-board hold"]
+  Seq -->|"Spatial Flash"| BurstPlay["Simultaneous flash burst"]
   StepPlay --> Input
   BuildPlay --> Input
   BurstPlay --> Input
@@ -93,13 +93,13 @@ flowchart TD
 ```mermaid
 flowchart TD
   Load["App.ngOnInit()"] --> Parse["parseChallengeFromSearch(location.search ?c=...)"]
-  Parse -->|"Valid r.<mode>.<speed>.<decoys>.<score>.<level>.<span>"| ApplyR["Pre-select ranked mode, speed, Decoys + set activeChallenge"]
+  Parse -->|"Valid r.<mode>.<speed>.<legacy 0/1>.<score>.<level>.<span>"| ApplyR["Pre-select ranked mode, speed + set activeChallenge"]
   Parse -->|"Valid d.<date>.<score>.<level>.<span>"| ApplyD["Set Daily Challenge target + activeChallenge"]
   Parse -->|"Missing or invalid"| Normal["Normal setup (no activeChallenge)"]
 
   ApplyR --> Banner["Show dismissible challenge banner"]
   ApplyD --> Banner
-  Banner -->|"User changes mode/speed/Decoys or starts Practice/Span"| Clear["Clear activeChallenge"]
+  Banner -->|"User changes mode/speed or starts Practice/Span"| Clear["Clear activeChallenge"]
 
   DailyStart["Start Daily Challenge (Classic, Normal, todayKey)"] --> Seed["createSeededRng(YYYY-MM-DD)"]
   Seed --> PlayDaily["Play rounds until Game Over"]
@@ -127,7 +127,7 @@ flowchart TD
   Cors -->|"No"| E403["403 FORBIDDEN_ORIGIN"]
   Cors -->|"Yes"| RL{"checkAndIncrementRateLimit (30 POST/hr, 60 GET/min)"}
   RL -->|"Exceeded"| E429["429 RATE_LIMITED + Retry-After"]
-  RL -->|"OK"| Val["readJsonBodyLimited (<= 2048 B) + validateRunSubmission (score bounds per mode/level/decoys/speed & min elapsedMs)"]
+  RL -->|"OK"| Val["readJsonBodyLimited (<= 2048 B) + validateRunSubmission (score bounds per mode/level/speed, optional legacy usedDecoys & min elapsedMs)"]
   Val -->|"Invalid"| E4xx["400 / 413 / 422"]
   Val -->|"Valid"| DailyCap{"runKind == 'daily'?"}
 

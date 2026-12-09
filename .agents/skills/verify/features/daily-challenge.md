@@ -28,5 +28,5 @@ Preconditions:
 
 ## Gotchas
 
-- Daily Challenge always uses Classic mode at Normal speed (`700 ms` lit, `300 ms` gap) with Decoys and `Replay (1)` disabled, regardless of setup selections.
+- Daily Challenge always uses Classic mode at Normal speed (`700 ms` lit, `300 ms` gap) with `Replay (1)` disabled, regardless of setup selections.
 - Replaying the Daily Challenge on the same local date runs as `Unranked Replay` and never overwrites the locked official score.

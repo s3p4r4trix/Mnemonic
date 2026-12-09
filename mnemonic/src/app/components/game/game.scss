@@ -148,8 +148,7 @@
 .streak-badge,
 .unranked-badge,
 .daily-badge,
-.challenge-badge,
-.decoys-badge {
+.challenge-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -157,11 +156,6 @@
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 600;
-}
-
-.decoys-badge {
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
 }
 
 .streak-badge {
@@ -305,8 +299,7 @@
   .streak-badge,
   .unranked-badge,
   .daily-badge,
-  .challenge-badge,
-  .decoys-badge {
+  .challenge-badge {
     padding: 3px 10px;
     font-size: 0.74rem;
   }

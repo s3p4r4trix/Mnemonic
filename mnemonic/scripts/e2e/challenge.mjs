@@ -125,6 +125,7 @@ async function verifyBannerContrastAndLayout(cdp, themeLabel, { withPlayDaily = 
 export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
   const baseUrl = new URL('./', targetUrl);
   const rankedChallengeUrl = new URL(baseUrl.toString());
+  // Legacy link shared with Decoys on ('1' flag) must still open as a plain ranked challenge
   rankedChallengeUrl.searchParams.set('c', 'r.reverse.speed.1.5.2.3');
 
   // 1. Open ranked challenge link and verify pre-selected settings + banner contrast/layout
@@ -134,14 +135,14 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
     meta: document.querySelector('#challenge-banner .challenge-banner-meta')?.textContent?.trim() || '',
     reverseChecked: document.querySelector('[aria-label="Game mode"] button:nth-child(2)')?.getAttribute('aria-checked'),
     speedChecked: document.querySelector('[aria-label="Speed preset"] button:nth-child(3)')?.getAttribute('aria-checked'),
-    decoysChecked: document.querySelector('#decoys-toggle-button')?.getAttribute('aria-checked'),
+    hasDecoysToggle: Boolean(document.querySelector('#decoys-toggle-button')),
     practiceChecked: document.querySelector('#practice-toggle-button')?.getAttribute('aria-checked'),
   }))()`);
   assert.equal(rankedState.title, 'Challenge: Beat 5 pts');
-  assert.equal(rankedState.meta, 'Reverse Recall · Speed · Decoys · Lvl 2 · Span 3');
+  assert.equal(rankedState.meta, 'Reverse Recall · Speed · Lvl 2 · Span 3');
   assert.equal(rankedState.reverseChecked, 'true');
   assert.equal(rankedState.speedChecked, 'true');
-  assert.equal(rankedState.decoysChecked, 'true');
+  assert.equal(rankedState.hasDecoysToggle, false);
   assert.equal(rankedState.practiceChecked, 'false');
 
   // Light and dark banner contrast + responsive checks
@@ -169,7 +170,7 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
   assert.equal(bannerAnimation, 'none', 'Expected .challenge-banner animation to disable under reduced motion');
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
 
-  // 2. Play challenged run, beat target score (17 > 5: 9 pts * 1.5 decoys * 1.25 speed), and copy counter-challenge link
+  // 2. Play challenged run, beat target score (11 > 5: 9 pts * 1.25 speed), and copy counter-challenge link
   await installSequenceRecorder(cdp);
   await clearAndTrigger(cdp, `document.querySelector('#start-primary-button')?.click();`);
   await dismissBriefingIfOpen(cdp);
@@ -178,7 +179,7 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
   assert.equal(activeBadge, 'Target 5');
   await verifyInlineIcons(cdp, 'challenge-active-run', {
     minCount: 3,
-    iconFreeSelectors: ['.challenge-badge', '.decoys-badge'],
+    iconFreeSelectors: ['.challenge-badge'],
   });
 
   const seq1 = await waitAndReadSequence(cdp, 3, { label: 'Challenge Reverse Lvl 1' });
@@ -218,7 +219,7 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
     copyBtnText: document.querySelector('#copy-ranked-result-button')?.textContent?.trim() || '',
     hasCopyIcon: Boolean(document.querySelector('#copy-ranked-result-button app-icon[data-icon="copy"] svg')),
   })`);
-  assert.equal(gameOverChallenge.pillText, 'Challenge Beaten! (+12 vs 5 pts)');
+  assert.equal(gameOverChallenge.pillText, 'Challenge Beaten! (+6 vs 5 pts)');
   assert.equal(gameOverChallenge.isBeat, true);
   assert.equal(gameOverChallenge.copyBtnText, 'Copy Result');
   assert.equal(gameOverChallenge.hasCopyIcon, true);
@@ -240,9 +241,9 @@ export async function verifyChallengeLinks(cdp, targetUrl, screenshotsDir) {
     }
     await sleep(75);
   }
-  assert.match(copiedText, /^Mnemonic Reverse Recall · Speed · Decoys/m);
-  assert.match(copiedText, /Score: 17 · Lvl 2 · Span 3/);
-  assert.match(copiedText, /Can you beat it\? .*\?c=r\.reverse\.speed\.1\.17\.2\.3/);
+  assert.match(copiedText, /^Mnemonic Reverse Recall · Speed$/m);
+  assert.match(copiedText, /Score: 11 · Lvl 2 · Span 3/);
+  assert.match(copiedText, /Can you beat it\? .*\?c=r\.reverse\.speed\.0\.11\.2\.3/);
 
   const gameOverModalChecks = await verifyModalAcrossViewports(
     cdp,

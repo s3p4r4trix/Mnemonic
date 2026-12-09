@@ -103,7 +103,7 @@ describe('ModeBriefingDialogComponent', () => {
       if (topic === 'dual-feature') {
         expect(text).toContain('Dual-Feature Recall');
         expect(text).toContain('1–4');
-        expect(text).toContain('Decoys');
+        expect(text).not.toContain('Decoys');
         expect(text).toContain('Stats > Dual');
       }
       fixture.destroy();

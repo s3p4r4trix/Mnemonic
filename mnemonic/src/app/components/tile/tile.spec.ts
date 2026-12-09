@@ -130,30 +130,6 @@ describe('TileComponent', () => {
     expect(getComputedStyle(button()).backgroundImage).toBe('none');
   });
 
-  it('renders decoy visual class, zap icon, and aria-disabled during sequence, and clears in review states', () => {
-    const button = () =>
-      (fixture.nativeElement as HTMLElement).querySelector('button.tile') as HTMLButtonElement;
-
-    gameService.gameState.set('sequence');
-    host.tile.set({
-      id: 2,
-      lit: false,
-      decoy: true,
-      selectedByPlayer: false,
-    });
-    fixture.detectChanges();
-
-    expect(button().classList.contains('decoy')).toBeTrue();
-    expect(button().getAttribute('aria-disabled')).toBe('true');
-    expect(button().getAttribute('aria-label')).toBe('Tile 3, decoy');
-    expect(button().querySelector('.tile-badge-decoy app-icon[data-icon="zap"] svg')).not.toBeNull();
-
-    gameService.gameState.set('over');
-    fixture.detectChanges();
-    expect(button().classList.contains('decoy')).toBeFalse();
-    expect(button().querySelector('.tile-badge-decoy')).toBeNull();
-  });
-
   it('renders feature symbol and data-feature when lit or selected, and clears data-feature with mismatch/missed review hints', () => {
     const button = () =>
       (fixture.nativeElement as HTMLElement).querySelector('button.tile') as HTMLButtonElement;

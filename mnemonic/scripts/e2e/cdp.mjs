@@ -450,8 +450,6 @@ export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = fals
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
     window.__recordedFeatureSeq = [];
-    window.__recordedDecoys = [];
-    window.__recordedTimeline = [];
     window.__maxSimultaneousLit = 0;
     window.__prevLit = [];
     window.__seqObs?.disconnect();
@@ -474,20 +472,6 @@ export async function installSequenceRecorder(cdp, { trackMaxSimultaneous = fals
         if (!lastFeat || lastFeat.id !== stepId) {
           window.__recordedFeatureSeq.push({ id: stepId, feature });
         }
-        const last = window.__recordedTimeline[window.__recordedTimeline.length - 1];
-        if (!last || last.kind !== 'target' || last.id !== stepId) {
-          window.__recordedTimeline.push({ kind: 'target', id: stepId });
-        }
-      }
-      const decoys = [...document.querySelectorAll('button.tile.decoy')].map((b) => Number(b.dataset.tileId));
-      if (decoys.length === 1 && window.__recordedDecoys[window.__recordedDecoys.length - 1] !== decoys[0]) {
-        window.__recordedDecoys.push(decoys[0]);
-      }
-      if (decoys.length === 1) {
-        const last = window.__recordedTimeline[window.__recordedTimeline.length - 1];
-        if (!last || last.kind !== 'decoy' || last.id !== decoys[0]) {
-          window.__recordedTimeline.push({ kind: 'decoy', id: decoys[0] });
-        }
       }
     });
     window.__seqObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'data-feature'] });
@@ -508,8 +492,6 @@ export async function clearAndTrigger(cdp, triggerExpr) {
   await cdp.eval(`(() => {
     window.__recordedSeq = [];
     window.__recordedFeatureSeq = [];
-    window.__recordedDecoys = [];
-    window.__recordedTimeline = [];
     ${triggerExpr}
   })()`);
 }
@@ -518,22 +500,6 @@ export async function readRecordedFeatureSequence(cdp) {
   return cdp.eval(`(() => {
     const captured = [...(window.__recordedFeatureSeq || [])];
     window.__recordedFeatureSeq = [];
-    return captured;
-  })()`);
-}
-
-export async function readRecordedDecoys(cdp) {
-  return cdp.eval(`(() => {
-    const captured = [...(window.__recordedDecoys || [])];
-    window.__recordedDecoys = [];
-    return captured;
-  })()`);
-}
-
-export async function readRecordedTimeline(cdp) {
-  return cdp.eval(`(() => {
-    const captured = [...(window.__recordedTimeline || [])];
-    window.__recordedTimeline = [];
     return captured;
   })()`);
 }

@@ -19,7 +19,6 @@ describe('challenge-link utilities', () => {
         kind: 'ranked',
         mode: 'dual-feature',
         speed: 'speed',
-        decoys: true,
         score: 56,
         level: 5,
         maxSpan: 7,
@@ -27,13 +26,22 @@ describe('challenge-link utilities', () => {
       'https://s3p4r4trix.github.io/Mnemonic/'
     );
     expect(rankedUrl).toBe(
-      'https://s3p4r4trix.github.io/Mnemonic/?c=r.dual-feature.speed.1.56.5.7'
+      'https://s3p4r4trix.github.io/Mnemonic/?c=r.dual-feature.speed.0.56.5.7'
     );
     expect(parseChallengeFromSearch(new URL(rankedUrl).search)).toEqual({
       kind: 'ranked',
       mode: 'dual-feature',
       speed: 'speed',
-      decoys: true,
+      score: 56,
+      level: 5,
+      maxSpan: 7,
+    });
+
+    // Links shared before Decoys were removed carry a '1' flag and still parse as plain ranked challenges
+    expect(parseChallengeToken('r.dual-feature.speed.1.56.5.7')).toEqual({
+      kind: 'ranked',
+      mode: 'dual-feature',
+      speed: 'speed',
       score: 56,
       level: 5,
       maxSpan: 7,
@@ -95,7 +103,6 @@ describe('challenge-link utilities', () => {
       kind: 'ranked' as const,
       mode: 'classic' as const,
       speed: 'normal' as const,
-      decoys: false,
       score: 42,
       level: 4,
       maxSpan: 6,
@@ -117,11 +124,10 @@ describe('challenge-link utilities', () => {
     });
   });
 
-  it('formats ranked share text cards with and without decoys or round outcomes', () => {
+  it('formats ranked share text cards with and without round outcomes', () => {
     const withOutcomes = buildRankedShareText({
       mode: 'reverse',
       speed: 'speed',
-      decoys: true,
       score: 56,
       level: 5,
       maxSpan: 7,
@@ -129,16 +135,15 @@ describe('challenge-link utilities', () => {
       baseUrl: 'https://s3p4r4trix.github.io/Mnemonic/',
     });
     expect(withOutcomes).toBe(
-      'Mnemonic Reverse Recall · Speed · Decoys\n' +
+      'Mnemonic Reverse Recall · Speed\n' +
         '🟩🟨🟥\n' +
         'Score: 56 · Lvl 5 · Span 7\n' +
-        'Can you beat it? https://s3p4r4trix.github.io/Mnemonic/?c=r.reverse.speed.1.56.5.7'
+        'Can you beat it? https://s3p4r4trix.github.io/Mnemonic/?c=r.reverse.speed.0.56.5.7'
     );
 
     const withoutOutcomes = buildRankedShareText({
       mode: 'classic',
       speed: 'normal',
-      decoys: false,
       score: 0,
       level: 1,
       maxSpan: 0,

@@ -16,7 +16,6 @@ import {IconName} from '../icon/icon-registry';
       [attr.data-feature]="activeTileFeature()"
       [class.interactive]="gameService.gameState() === 'input'"
       [class.lit]="tile().lit && !gameService.isReviewState()"
-      [class.decoy]="tile().decoy && !gameService.isReviewState()"
       [class.selected-by-player]="tile().selectedByPlayer && !gameService.isReviewState()"
       [class.round-cleared]="gameService.gameState() === 'round-cleared' && tile().selectedByPlayer"
       [class.correct-clicked]="gameService.isReviewState() && tile().isCorrectAndClicked"
@@ -57,10 +56,6 @@ import {IconName} from '../icon/icon-registry';
             </span>
           }
         }
-      } @else if (tile().decoy) {
-        <span class="tile-badge tile-badge-decoy" aria-hidden="true">
-          <app-icon name="zap" [strokeWidth]="2.5" aria-hidden="true" />
-        </span>
       } @else if (activeTileFeature(); as feature) {
         <span class="tile-feature-symbol" aria-hidden="true">
           <app-icon [name]="featureIcon(feature)" [strokeWidth]="2.25" aria-hidden="true" />
@@ -105,8 +100,6 @@ export class TileComponent {
         }
         return `${base}, incorrect selection`;
       }
-    } else if (t.decoy) {
-      return `${base}, decoy`;
     } else {
       const feature = this.activeTileFeature();
       if (feature) {
