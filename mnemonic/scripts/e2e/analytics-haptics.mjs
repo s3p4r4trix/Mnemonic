@@ -43,10 +43,6 @@ async function ensureLightThemeAndClassicSpeed(cdp) {
     if (document.documentElement.classList.contains('dark')) {
       document.querySelector('#theme-toggle-button')?.click();
     }
-    const decoysBtn = document.querySelector('#decoys-toggle-button');
-    if (decoysBtn?.getAttribute('aria-checked') === 'true') {
-      decoysBtn.click();
-    }
     const practiceBtn = document.querySelector('#practice-toggle-button');
     if (practiceBtn?.getAttribute('aria-checked') === 'true') {
       practiceBtn.click();
@@ -197,7 +193,6 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
     localStorage.removeItem('mnemonic:haptics');
     localStorage.removeItem('mnemonic:stats:v5');
     localStorage.removeItem('mnemonic:stats:v6');
-    localStorage.removeItem('mnemonic:decoys');
   })()`);
   await reloadAndWait(cdp, '#haptics-toggle-button');
   await ensureLightThemeAndClassicSpeed(cdp);
@@ -457,7 +452,6 @@ export async function verifyAnalyticsAndHaptics(cdp, screenshotsDir) {
         inSequenceTiles: maxSpan * 2,
         outOfSequenceTiles: 1,
         usedReplay: i % 9 === 0,
-        usedDecoys: i % 4 === 0,
         recallMsPerTile,
       });
     }

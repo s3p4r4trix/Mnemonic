@@ -269,7 +269,6 @@ export async function verifyReviewTilePatterns(cdp, screenshotsDir) {
             'header button',
             '.mode-pill',
             'button.practice-toggle',
-            'button.decoys-toggle',
             'button.span-test-trigger',
             '#rules-guide-button',
             '.game-actions button',
@@ -285,7 +284,7 @@ export async function verifyReviewTilePatterns(cdp, screenshotsDir) {
           await assertButtonsNoWrapOrOverflow(
             cdp,
             `over-light@${vp.key}`,
-            '.practice-toggle, .decoys-toggle, .span-test-trigger, .game-actions button'
+            '.practice-toggle, .span-test-trigger, .game-actions button'
           );
           await cdp.screenshot(screenshotsDir, `over_light_${vp.key}.png`);
         }

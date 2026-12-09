@@ -162,7 +162,6 @@ describe('SpanTestDialogComponent', () => {
       level: 10,
       convergedSpan: 4.6,
       speedPreset: 'normal',
-      usedDecoys: false,
       elapsedMs: 32000,
     });
     localFixture.detectChanges();

@@ -98,7 +98,6 @@ describe('PercentileService', () => {
       score: 16,
       level: 3,
       speedPreset: 'normal',
-      usedDecoys: false,
       elapsedMs: 25000,
     });
     const loaded = await service.loadDistribution({
@@ -133,12 +132,14 @@ describe('PercentileService', () => {
       score: 16,
       level: 3,
       speedPreset: 'normal',
-      usedDecoys: false,
       elapsedMs: 25000,
     });
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy.calls.mostRecent().args[0]).toBe('https://api.example.com/v1/runs');
+    // Workers deployed before Decoys were removed still require the legacy usedDecoys flag
+    const postedBody = JSON.parse(String(fetchSpy.calls.mostRecent().args[1]?.body));
+    expect(postedBody.usedDecoys).toBeFalse();
     expect(service.lastRunResult()).toEqual(expected);
   });
 
@@ -161,7 +162,6 @@ describe('PercentileService', () => {
       score: 16,
       level: 3,
       speedPreset: 'normal',
-      usedDecoys: false,
       elapsedMs: 25000,
     });
 
@@ -203,7 +203,6 @@ describe('PercentileService', () => {
       score: 16,
       level: 3,
       speedPreset: 'normal',
-      usedDecoys: false,
       elapsedMs: 25000,
     });
     expect(fetchSpy).not.toHaveBeenCalled();

@@ -156,7 +156,8 @@ export class PercentileService {
       const response = await fetch(`${this.#configuredBaseUrl}/v1/runs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
+        // Workers deployed before Decoys were removed still require usedDecoys; drop it once every Worker accepts its absence.
+        body: JSON.stringify({ ...input, usedDecoys: false }),
         signal: controller?.signal,
         keepalive: true,
       });

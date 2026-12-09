@@ -28,7 +28,6 @@ export interface SubmitPercentileRunInput {
   readonly level: number;
   readonly convergedSpan?: number;
   readonly speedPreset: SpeedPreset;
-  readonly usedDecoys: boolean;
   readonly elapsedMs: number;
 }
 

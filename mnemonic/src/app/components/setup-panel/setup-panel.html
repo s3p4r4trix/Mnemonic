@@ -98,20 +98,6 @@
     </button>
     <button
       type="button"
-      id="decoys-toggle-button"
-      class="decoys-toggle setup-switch"
-      role="switch"
-      [attr.aria-checked]="gameService.decoysEnabled()"
-      [class.active]="gameService.decoysEnabled()"
-      (click)="toggleDecoys()">
-      <app-icon name="zap" aria-hidden="true" />
-      Decoys
-      <span class="switch-track" aria-hidden="true">
-        <span class="switch-thumb"></span>
-      </span>
-    </button>
-    <button
-      type="button"
       id="span-test-button"
       class="span-test-trigger"
       (click)="startSpanTest()">

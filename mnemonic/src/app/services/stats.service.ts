@@ -74,7 +74,6 @@ export class StatsService {
       inSequenceTiles: this.#nonNegInt(input.inSequenceTiles),
       outOfSequenceTiles: this.#nonNegInt(input.outOfSequenceTiles),
       usedReplay: Boolean(input.usedReplay),
-      usedDecoys: Boolean(input.usedDecoys),
       recallMsPerTile: this.#sanitizeRecallMs(input.recallMsPerTile),
     };
 
@@ -216,7 +215,6 @@ export class StatsService {
       inSequenceTiles: this.#nonNegInt(obj['inSequenceTiles']),
       outOfSequenceTiles: this.#nonNegInt(obj['outOfSequenceTiles']),
       usedReplay: obj['usedReplay'] === true,
-      usedDecoys: obj['usedDecoys'] === true,
       recallMsPerTile: this.#sanitizeRecallMs(obj['recallMsPerTile']),
     };
   }

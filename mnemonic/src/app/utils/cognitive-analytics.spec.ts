@@ -21,7 +21,6 @@ function makeRun(
     inSequenceTiles: maxSpan,
     outOfSequenceTiles: 0,
     usedReplay: false,
-    usedDecoys: false,
     recallMsPerTile,
   };
 }

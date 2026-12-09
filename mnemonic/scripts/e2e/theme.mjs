@@ -133,7 +133,6 @@ export async function verifyIdleThemeContrast(cdp, expectedMode) {
     '.speed-pill.active .speed-pill-hint',
     '.speed-pill:not(.active) .speed-pill-hint',
     'button.practice-toggle',
-    'button.decoys-toggle',
     '.game-actions button:first-child',
     '#daily-challenge-button',
   ];
@@ -152,14 +151,6 @@ export async function verifyIdleThemeContrast(cdp, expectedMode) {
       colorProp: 'borderTopColor',
       minRatio: 3.0,
       label: `${expectedMode} .practice-toggle border`,
-    },
-    {
-      key: '.decoys-toggle:border',
-      selector: 'button.decoys-toggle',
-      bgSelector: 'body',
-      colorProp: 'borderTopColor',
-      minRatio: 3.0,
-      label: `${expectedMode} .decoys-toggle border`,
     },
   ];
 

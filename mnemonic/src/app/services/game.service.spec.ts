@@ -7,11 +7,7 @@ import {
   PRACTICE_LEVEL_STORAGE_KEY,
 } from '../models/practice.model';
 import {
-  DECOYS_SCORE_MULTIPLIER,
-  DECOYS_STORAGE_KEY,
-  decoyCountForLevel,
   GameService,
-  interleaveDecoys,
   MAX_RECALL_MS_PER_TILE,
   SPEED_PRESET_STORAGE_KEY,
   streakMultiplier,
@@ -55,7 +51,6 @@ describe("GameService", () => {
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
     TestBed.configureTestingModule({
       providers: [
@@ -88,7 +83,6 @@ describe("GameService", () => {
     localStorage.removeItem("mnemonic:muted");
     localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(SPEED_PRESET_STORAGE_KEY);
-    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(PRACTICE_LEVEL_STORAGE_KEY);
   });
 
@@ -1061,11 +1055,9 @@ describe("GameService", () => {
       const flashRuns = statsService.statsForMode("spatial-flash")().recentRuns;
       expect(flashRuns.length).toBe(1);
       expect(flashRuns[0].usedReplay).toBeTrue();
-      expect(flashRuns[0].usedDecoys).toBeFalse();
       const rawV6 = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY_V6) || "{}");
       expect(rawV6.version).toBe(6);
       expect(rawV6.byMode["spatial-flash"].recentRuns[0].usedReplay).toBeTrue();
-      expect(rawV6.byMode["spatial-flash"].recentRuns[0].usedDecoys).toBeFalse();
     });
 
     it("excludes replay from Daily Challenge, Practice, Span Test, and unranked Retry Level", () => {
@@ -1106,183 +1098,6 @@ describe("GameService", () => {
       expect(service.showReplayAction()).toBeFalse();
       expect(service.canUseReplay()).toBeFalse();
       expect(service.replaySequence()).toBeFalse();
-    });
-  });
-
-  describe("Interleaved and simultaneous Decoys", () => {
-    function expectValidInterleaving(
-      steps: ReturnType<GameService["getPlaybackSteps"]>,
-      sequence: readonly number[],
-      decoys: readonly number[]
-    ): void {
-      expect(steps.length).toBe(sequence.length + decoys.length);
-      expect(steps[0].kind).toBe("target");
-      expect(steps[steps.length - 1].kind).toBe("target");
-      expect(steps.filter(s => s.kind === "target").map(s => s.tileId)).toEqual([...sequence]);
-      expect(steps.filter(s => s.kind === "decoy").map(s => s.tileId)).toEqual([...decoys]);
-      for (let i = 1; i < steps.length; i++) {
-        expect(steps[i - 1].kind === "decoy" && steps[i].kind === "decoy").toBeFalse();
-      }
-    }
-
-    it("persists decoysEnabled in localStorage and computes decoy counts by level", () => {
-      expect(service.decoysEnabled()).toBeFalse();
-      expect(decoyCountForLevel(1)).toBe(1);
-      expect(decoyCountForLevel(2)).toBe(1);
-      expect(decoyCountForLevel(3)).toBe(2);
-      expect(decoyCountForLevel(5)).toBe(2);
-      expect(decoyCountForLevel(6)).toBe(3);
-      expect(decoyCountForLevel(30)).toBe(3);
-
-      service.setDecoysEnabled(true);
-      expect(localStorage.getItem(DECOYS_STORAGE_KEY)).toBe("true");
-
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection(), GameService, StatsService, SoundService, DailyChallengeService, SpanTestService],
-      });
-      const reloaded = TestBed.inject(GameService);
-      expect(reloaded.decoysEnabled()).toBeTrue();
-    });
-
-    it("interleaveDecoys places decoys strictly in distinct interior target gaps", () => {
-      expect(interleaveDecoys([0, 1, 2], [])).toEqual([
-        { kind: "target", tileId: 0 },
-        { kind: "target", tileId: 1 },
-        { kind: "target", tileId: 2 },
-      ]);
-
-      const cases: Array<[number[], number[]]> = [
-        [[0, 1, 2], [4]],
-        [[1, 3, 5, 7, 9], [2, 6]],
-        [[0, 2, 4, 6, 8, 10, 12, 14], [1, 3, 5]],
-      ];
-      for (const [sequence, decoys] of cases) {
-        for (let sample = 0; sample < 25; sample++) {
-          const steps = interleaveDecoys(sequence, decoys, () => ((sample * 37) % 100) / 100);
-          expectValidInterleaving(steps, sequence, decoys);
-        }
-      }
-    });
-
-    it("generates interleaved steps, clears lit/decoy tiles on sequence -> input, repeats steps on Replay, and scales +50% bonus", () => {
-      expect(DECOYS_SCORE_MULTIPLIER).toBe(1.5);
-      service.setDecoysEnabled(true);
-      service.startGame();
-
-      expect(service.runUsedDecoys()).toBeTrue();
-      expect(service.decoysActive()).toBeTrue();
-      const seq1 = [...service.getSequence()];
-      const decoys1 = [...service.getDecoys()];
-      const steps1 = [...service.getPlaybackSteps()];
-      expect(decoys1.length).toBe(1);
-      expect(seq1.includes(decoys1[0])).toBeFalse();
-      expectValidInterleaving(steps1, seq1, decoys1);
-
-      // Tile clicks and Replay are ignored during sequence
-      expect(service.canUseReplay()).toBeFalse();
-      service.handlePlayerTileClick(seq1[0]);
-      expect(service.selectedCount()).toBe(0);
-      expect(service.replaySequence()).toBeFalse();
-
-      // completeSequencePlayback clears BOTH lit and decoy tiles and transitions directly to input
-      service.setLitTiles([seq1[0]]);
-      service.setDecoyTiles(decoys1);
-      expect(service.tiles().find(t => t.id === decoys1[0])?.decoy).toBeTrue();
-      service.completeSequencePlayback();
-      expect(service.tiles().every(t => !t.lit && !t.decoy)).toBeTrue();
-      expect(service.gameState()).toBe("input");
-      expect(service.canUseReplay()).toBeTrue();
-
-      // 1x Replay repeats exact same sequence, decoys, and interleaved schedule
-      expect(service.replaySequence()).toBeTrue();
-      expect(service.getSequence()).toEqual(seq1);
-      expect(service.getDecoys()).toEqual(decoys1);
-      expect(service.getPlaybackSteps()).toEqual(steps1);
-      service.completeSequencePlayback();
-      expect(service.gameState()).toBe("input");
-
-      // Level 1 perfect Classic clear: round(6 * 1 * 1.5) = 9 pts
-      seq1.forEach(id => service.handlePlayerTileClick(id));
-      expect(service.gameState()).toBe("round-cleared");
-      expect(service.lastRoundUsedDecoys()).toBeTrue();
-      expect(service.lastRoundPoints()).toBe(9);
-      expect(service.score()).toBe(9);
-
-      // Level 2 perfect Classic clear: streak 2 (1.25x), base 8 -> round(8 * 1.25 * 1.5) = 15 pts (total 24)
-      service.advanceToNextRound();
-      const seq2 = [...service.getSequence()];
-      service.completeSequencePlayback();
-      seq2.forEach(id => service.handlePlayerTileClick(id));
-      expect(service.lastRoundMultiplier()).toBe(1.25);
-      expect(service.lastRoundPoints()).toBe(15);
-      expect(service.score()).toBe(24);
-
-      // Level 3 out-of-order Classic clear: 5 out-of-order * 1x * 1.5 = round(7.5) = 8 pts
-      service.advanceToNextRound();
-      expect(service.getDecoys().length).toBe(2);
-      expectValidInterleaving(service.getPlaybackSteps(), service.getSequence(), service.getDecoys());
-      const seq3 = [...service.getSequence()];
-      const rotatedSeq3 = [...seq3.slice(1), seq3[0]];
-      service.completeSequencePlayback();
-      rotatedSeq3.forEach(id => service.handlePlayerTileClick(id));
-      expect(service.lastRoundMultiplier()).toBe(1);
-      expect(service.lastRoundPoints()).toBe(8);
-
-      // Level 4 failure records usedDecoys: true even if user toggles Decoys off after Game Over
-      service.advanceToNextRound();
-      const seq4 = [...service.getSequence()];
-      const wrong4 = service.tiles().find(t => !seq4.includes(t.id))!;
-      service.completeSequencePlayback();
-      seq4.slice(0, seq4.length - 1).forEach(id => service.handlePlayerTileClick(id));
-      service.handlePlayerTileClick(wrong4.id);
-
-      expect(service.gameState()).toBe("over");
-      expect(service.runUsedDecoys()).toBeTrue();
-      service.setDecoysEnabled(false);
-      expect(service.runUsedDecoys()).toBeTrue();
-      const classicRuns = statsService.statsForMode("classic")().recentRuns;
-      expect(classicRuns[0].usedDecoys).toBeTrue();
-
-      // Retry Level snapshots the current decoysEnabled (now false -> 0 decoys)
-      service.retryLastLevel();
-      expect(service.runUsedDecoys()).toBeFalse();
-      expect(service.getDecoys()).toEqual([]);
-      expect(service.getPlaybackSteps().every(step => step.kind === "target")).toBeTrue();
-      service.completeSequencePlayback();
-      expect(service.gameState()).toBe("input");
-    });
-
-    it("supports Practice with Decoys and excludes Decoys from Daily Challenge and Span Test", () => {
-      service.setDecoysEnabled(true);
-
-      // Daily Challenge ignores decoysEnabled
-      service.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
-      expect(service.decoysActive()).toBeFalse();
-      expect(service.getDecoys()).toEqual([]);
-      expect(service.getPlaybackSteps().every(step => step.kind === "target")).toBeTrue();
-      service.completeSequencePlayback();
-      expect(service.gameState()).toBe("input");
-
-      // Span Test ignores decoysEnabled
-      service.startSpanTest();
-      expect(service.decoysActive()).toBeFalse();
-      expect(service.getDecoys()).toEqual([]);
-      expect(service.getPlaybackSteps().every(step => step.kind === "target")).toBeTrue();
-      service.completeSequencePlayback();
-      expect(service.gameState()).toBe("input");
-
-      // Practice at Level 6 generates 3 non-target decoys interleaved across 11 steps
-      service.setPracticeLevel(6);
-      service.startPractice();
-      expect(service.decoysActive()).toBeTrue();
-      const seq = [...service.getSequence()];
-      const decoys = [...service.getDecoys()];
-      expect(decoys.length).toBe(3);
-      expect(decoys.every(id => !seq.includes(id))).toBeTrue();
-      expectValidInterleaving(service.getPlaybackSteps(), seq, decoys);
-      service.completeSequencePlayback();
-      expect(service.gameState()).toBe("input");
     });
   });
 
@@ -1511,9 +1326,8 @@ describe("GameService", () => {
       expect(dualStats.recentRuns.length).toBe(1);
     });
 
-    it("supports 1x Replay, Decoys +50% bonus, Practice review, and retryLastLevel in dual-feature", () => {
+    it("supports 1x Replay, Practice review, and retryLastLevel in dual-feature", () => {
       service.setMode("dual-feature");
-      service.setDecoysEnabled(true);
       service.startGame();
 
       const seq1 = [...service.getSequence()];
@@ -1530,10 +1344,9 @@ describe("GameService", () => {
         service.selectFeature(features1[idx]);
         service.handlePlayerTileClick(tileId);
       });
-      // Base 9 * 1x streak * 1.5 decoys = 13.5 -> 14 pts
+      // Base 9 * 1x streak = 9 pts
       expect(service.gameState()).toBe("round-cleared");
-      expect(service.lastRoundPoints()).toBe(14);
-      expect(service.lastRoundUsedDecoys()).toBeTrue();
+      expect(service.lastRoundPoints()).toBe(9);
 
       // Advance and fail to verify retryLastLevel resets activeFeature
       service.advanceToNextRound();
@@ -1573,23 +1386,22 @@ describe("GameService", () => {
   describe("Challenge links", () => {
     it("applies ranked challenge parameters, evaluates win/miss outcomes, and clears on config change or unranked retry", () => {
       service.setPracticeEnabled(true);
+      // Legacy link shared with Decoys on ('1' flag) opens as a plain ranked challenge
       const parsed = service.applyChallengeFromSearch("?c=r.reverse.speed.1.10.2.3");
       expect(parsed).toEqual({
         kind: "ranked",
         mode: "reverse",
         speed: "speed",
-        decoys: true,
         score: 10,
         level: 2,
         maxSpan: 3,
       });
       expect(service.mode()).toBe("reverse");
       expect(service.speedPreset()).toBe("speed");
-      expect(service.decoysEnabled()).toBeTrue();
       expect(service.practiceEnabled()).toBeFalse();
       expect(service.activeChallenge()).toEqual(parsed);
 
-      // Start challenged run and beat target score (3 tiles * 3 pts * 1.5 decoys * 1.25 speed = 17 pts > 10)
+      // Start challenged run and beat target score (3 tiles * 3 pts * 1.25 speed = 11 pts > 10)
       service.startGame();
       expect(service.showChallengeBadge()).toBeTrue();
       const seq1 = [...service.getSequence()];
@@ -1607,7 +1419,7 @@ describe("GameService", () => {
       expect(service.gameState()).toBe("over");
       expect(service.lastRunChallengeOutcome()).toEqual({
         status: "beat",
-        delta: 7,
+        delta: 1,
         targetScore: 10,
       });
 
@@ -1620,14 +1432,10 @@ describe("GameService", () => {
       service.handlePlayerTileClick(retryWrong.id);
       expect(service.lastRunChallengeOutcome()).toBeNull();
 
-      // Changing mode, speed, decoys, or enabling Practice clears activeChallenge
+      // Changing mode, speed, or enabling Practice clears activeChallenge
       service.applyChallengeFromSearch("?c=r.classic.normal.0.20.3.4");
       expect(service.activeChallenge()).not.toBeNull();
       service.setSpeedPreset("relaxed");
-      expect(service.activeChallenge()).toBeNull();
-
-      service.applyChallengeFromSearch("?c=r.classic.normal.0.20.3.4");
-      service.setDecoysEnabled(true);
       expect(service.activeChallenge()).toBeNull();
 
       service.applyChallengeFromSearch("?c=r.classic.normal.0.20.3.4");
@@ -1699,7 +1507,6 @@ describe("GameService", () => {
           score: 8, // round(6 * 1.25 Speed)
           level: 2,
           speedPreset: "speed",
-          usedDecoys: false,
         })
       );
       expect(submitSpy.calls.mostRecent().args[0].elapsedMs).toBeGreaterThan(0);
@@ -1739,7 +1546,6 @@ describe("GameService", () => {
           score: 0,
           level: 1,
           speedPreset: "normal",
-          usedDecoys: false,
         })
       );
 
@@ -1768,7 +1574,6 @@ describe("GameService", () => {
           score: 0,
           level: 10,
           speedPreset: "normal",
-          usedDecoys: false,
         })
       );
       expect(submitSpy.calls.mostRecent().args[0].convergedSpan).toBeGreaterThanOrEqual(2);

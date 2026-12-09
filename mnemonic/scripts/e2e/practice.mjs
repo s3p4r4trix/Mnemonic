@@ -84,7 +84,6 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       'header button',
       '.mode-pill',
       'button.practice-toggle',
-      'button.decoys-toggle',
       'button.span-test-trigger',
       '#rules-guide-button',
       '#practice-level-down',
@@ -95,7 +94,6 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
       minCount: 10,
       requiredSelectors: [
         '#practice-toggle-button app-icon[data-icon="flask"] svg',
-        '#decoys-toggle-button app-icon[data-icon="zap"] svg',
         '#span-test-button app-icon[data-icon="activity"] svg',
         '#rules-guide-button app-icon[data-icon="help"] svg',
         '#practice-level-down app-icon[data-icon="minus"] svg',
@@ -106,7 +104,7 @@ async function verifyPracticeSetupResponsive(cdp, screenshotsDir, theme) {
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `practice-idle-${theme}@${vp.key}`,
-      '.practice-toggle, .decoys-toggle, .span-test-trigger, .stepper-btn, .game-actions button'
+      '.practice-toggle, .span-test-trigger, .stepper-btn, .game-actions button'
     );
 
     if (theme === 'light' && vp.key !== 'mobile390') {

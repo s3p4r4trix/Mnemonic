@@ -39,7 +39,7 @@ Use `.agents/skills/verify/scripts/control-mnemonic.mjs` with stable IDs and ARI
 
 - **Header controls:** `#stats-button`, `#mute-toggle-button`, `#haptics-toggle-button`, `#theme-toggle-button`, `#rules-guide-button`
 - **Mode & speed radios:** `click-role --role radio --name "Classic"` (`Reverse`, `Strict`, `Flash`, `Dual`; `Relaxed`, `Normal`, `Speed`)
-- **Setup switches & triggers:** `#practice-toggle-button`, `#decoys-toggle-button`, `#span-test-button`, `#start-primary-button`, `#daily-challenge-button`
+- **Setup switches & triggers:** `#practice-toggle-button`, `#span-test-button`, `#start-primary-button`, `#daily-challenge-button`
 - **Briefing dialog:** `#briefing-dont-show`, `#briefing-start-button`, `#briefing-cancel-button`, `#reset-briefings-button`, `#briefing-close-button`
 - **Board & tiles:** `role="grid"` (`aria-label="Memory tile grid"`), `button[data-tile-id="<n>"]`, `#feature-chip-<circle|diamond|triangle|star>` (Dual mode), `#replay-sequence-button`
 - **Status banner:** `.message[role="status"]` (`Memorize...`, `Your turn`, `Level N cleared!`, `Game Over`)

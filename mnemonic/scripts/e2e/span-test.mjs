@@ -152,14 +152,12 @@ export async function verifySpanTest(cdp, screenshotsDir) {
       assert.ok(m.sw <= m.iw && m.sh <= m.ih, `${label} overflow: ${m.sw}x${m.sh} > ${m.iw}x${m.ih}`);
       await assertMinTouchTargets(cdp, label, [
         '#practice-toggle-button',
-        '#decoys-toggle-button',
         '#span-test-button',
         '#rules-guide-button',
       ]);
       await verifyInlineIcons(cdp, label, {
         minCount: 8,
         requiredSelectors: [
-          '#decoys-toggle-button app-icon[data-icon="zap"] svg',
           '#span-test-button app-icon[data-icon="activity"] svg',
           '#rules-guide-button app-icon[data-icon="help"] svg',
         ],
@@ -168,7 +166,7 @@ export async function verifySpanTest(cdp, screenshotsDir) {
       await assertButtonsNoWrapOrOverflow(
         cdp,
         label,
-        '#practice-toggle-button, #decoys-toggle-button, #span-test-button'
+        '#practice-toggle-button, #span-test-button'
       );
       if (!practiceOpen && vp.key === 'mobile320') {
         await cdp.screenshot(screenshotsDir, '16_span_idle_320.png');

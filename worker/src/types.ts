@@ -10,7 +10,11 @@ export interface SubmitRunRequest {
   readonly level: number;
   readonly convergedSpan?: number;
   readonly speedPreset: ApiSpeedPreset;
-  readonly usedDecoys: boolean;
+  /**
+   * Legacy flag from the retired Decoys modifier. Current clients send `false` or omit it;
+   * `true` is still accepted from older cached clients and validated against legacy Decoys scoring.
+   */
+  readonly usedDecoys?: boolean;
   readonly elapsedMs: number;
 }
 

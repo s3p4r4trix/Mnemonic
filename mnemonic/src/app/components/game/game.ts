@@ -177,29 +177,20 @@ export class GameComponent {
     const timings = this.gameService.playbackTimings();
 
     if (this.gameService.modeConfig().playback === 'sequential') {
-      const steps = this.gameService.getPlaybackSteps();
       // Dual-Feature builds the board up: each target stays lit with its symbol once shown.
       const buildUp = this.gameService.isDualFeature();
       const shownTargets: number[] = [];
-      let targetIndex = 0;
 
-      // Light targets (and any interleaved decoys) one by one at uniform step tempo
-      for (const step of steps) {
+      // Light targets one by one at uniform step tempo
+      for (const [index, tileId] of sequence.entries()) {
         if (token !== this.#playbackToken) return;
-        if (step.kind === 'target') {
-          shownTargets.push(step.tileId);
-          this.gameService.setLitTiles(buildUp ? shownTargets : [step.tileId]);
-          this.#soundService.playStepTone(targetIndex++, 'sequence');
-        } else {
-          this.gameService.setDecoyTiles([step.tileId]);
-          this.#soundService.playDecoyTone();
-        }
+        shownTargets.push(tileId);
+        this.gameService.setLitTiles(buildUp ? shownTargets : [tileId]);
+        this.#soundService.playStepTone(index, 'sequence');
         await this.#delay(timings.tileLitMs);
 
         if (token !== this.#playbackToken) return;
-        if (step.kind === 'decoy') {
-          this.gameService.clearDecoyTiles();
-        } else if (!buildUp) {
+        if (!buildUp) {
           this.gameService.clearLitTiles();
         }
         await this.#delay(timings.tileGapMs);
@@ -209,21 +200,14 @@ export class GameComponent {
       if (buildUp) {
         // Short hold on the completed board (the gap above already elapsed), replacing the final flash
         await this.#delay(Math.max(0, timings.allLitMs - timings.tileGapMs));
-      } else if (!this.gameService.isSpanTest() && !this.gameService.decoysActive()) {
+      } else if (!this.gameService.isSpanTest()) {
         // All target tiles light up together
         this.gameService.setLitTiles(sequence);
         await this.#delay(timings.allLitMs);
       }
     } else {
-      const decoys = this.gameService.decoysActive() ? this.gameService.getDecoys() : [];
       this.gameService.setLitTiles(sequence);
-      if (decoys.length > 0) {
-        this.gameService.setDecoyTiles(decoys);
-      }
       this.#soundService.playStepTone(0, 'sequence');
-      if (decoys.length > 0) {
-        this.#soundService.playDecoyTone();
-      }
       await this.#delay(timings.allLitMs);
     }
 

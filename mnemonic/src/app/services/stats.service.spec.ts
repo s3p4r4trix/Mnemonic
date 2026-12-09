@@ -44,7 +44,7 @@ describe("StatsService", () => {
     expect(service.recentRuns()).toEqual([]);
   });
 
-  it("should record runs, update personal bests, and persist usedReplay, usedDecoys, and recallMsPerTile to mnemonic:stats:v6", () => {
+  it("should record runs, update personal bests, and persist usedReplay and recallMsPerTile to mnemonic:stats:v6", () => {
     const service = TestBed.inject(StatsService);
 
     const first = service.recordRun({
@@ -55,7 +55,6 @@ describe("StatsService", () => {
       inSequenceTiles: 7,
       outOfSequenceTiles: 0,
       usedReplay: false,
-      usedDecoys: false,
       recallMsPerTile: 540.6,
     });
     expect(first.isNewBestScore).toBe(true);
@@ -66,7 +65,6 @@ describe("StatsService", () => {
     expect(service.orderAccuracyPercent()).toBe(100);
     expect(service.recentRuns().length).toBe(1);
     expect(service.recentRuns()[0].usedReplay).toBeFalse();
-    expect(service.recentRuns()[0].usedDecoys).toBeFalse();
     expect(service.recentRuns()[0].recallMsPerTile).toBe(541);
 
     const second = service.recordRun({
@@ -77,7 +75,6 @@ describe("StatsService", () => {
       inSequenceTiles: 1,
       outOfSequenceTiles: 2,
       usedReplay: true,
-      usedDecoys: true,
       recallMsPerTile: null,
     });
     expect(second.isNewBestScore).toBe(false);
@@ -88,7 +85,6 @@ describe("StatsService", () => {
     expect(service.spatialOnlyPercent()).toBe(20);
     expect(service.recentRuns()[0].score).toBe(10);
     expect(service.recentRuns()[0].usedReplay).toBeTrue();
-    expect(service.recentRuns()[0].usedDecoys).toBeTrue();
     expect(service.recentRuns()[0].recallMsPerTile).toBeNull();
 
     const rawV6 = localStorage.getItem(STATS_STORAGE_KEY_V6);
@@ -108,14 +104,12 @@ describe("StatsService", () => {
         inSequenceTiles: 3,
         outOfSequenceTiles: 0,
         usedReplay: i % 2 === 0,
-        usedDecoys: i % 3 === 0,
         recallMsPerTile: 400 + i * 5,
       });
     }
     expect(service.recentRuns().length).toBe(100);
     expect(service.recentRuns()[0].score).toBe(525);
     expect(service.recentRuns()[0].usedReplay).toBeFalse();
-    expect(service.recentRuns()[0].usedDecoys).toBeTrue();
     expect(service.recentRuns()[0].recallMsPerTile).toBe(925);
     expect(service.recentRuns()[99].score).toBe(30);
     expect(service.recentRuns()[99].recallMsPerTile).toBe(430);
@@ -198,10 +192,10 @@ describe("StatsService", () => {
     expect(service.orderAccuracyPercent()).toBe(70);
     expect(service.recentRuns().length).toBe(2);
     expect(service.recentRuns()[0].usedReplay).toBeTrue();
-    expect(service.recentRuns()[0].usedDecoys).toBeTrue();
+    // Legacy usedDecoys flags from the retired Decoys modifier are dropped on load
+    expect("usedDecoys" in service.recentRuns()[0]).toBeFalse();
     expect(service.recentRuns()[0].recallMsPerTile).toBeNull();
     expect(service.recentRuns()[1].usedReplay).toBeFalse();
-    expect(service.recentRuns()[1].usedDecoys).toBeFalse();
     expect(service.recentRuns()[1].recallMsPerTile).toBeNull();
 
     const migratedRaw = JSON.parse(localStorage.getItem(STATS_STORAGE_KEY_V6) || "{}");
@@ -216,7 +210,6 @@ describe("StatsService", () => {
       inSequenceTiles: 0,
       outOfSequenceTiles: 0,
       usedReplay: false,
-      usedDecoys: false,
       recallMsPerTile: -50,
     });
     expect(fractional.isNewBestScore).toBe(false);
@@ -230,7 +223,6 @@ describe("StatsService", () => {
       inSequenceTiles: 0,
       outOfSequenceTiles: 0,
       usedReplay: false,
-      usedDecoys: false,
       recallMsPerTile: Number.NaN,
     });
     expect(nanRun.isNewBestScore).toBe(false);
@@ -253,7 +245,6 @@ describe("StatsService", () => {
       inSequenceTiles: 10,
       outOfSequenceTiles: 0,
       usedReplay: false,
-      usedDecoys: true,
       recallMsPerTile: 610,
     });
 
@@ -382,11 +373,11 @@ describe("StatsService", () => {
   it("should partition recorded runs and resets by mode", () => {
     const service = TestBed.inject(StatsService);
     service.recordRun(
-      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false, usedDecoys: false },
+      { score: 12, level: 2, maxSpan: 3, bestStreak: 1, inSequenceTiles: 6, outOfSequenceTiles: 0, usedReplay: false },
       "classic"
     );
     service.recordRun(
-      { score: 24, level: 3, maxSpan: 4, bestStreak: 2, inSequenceTiles: 8, outOfSequenceTiles: 0, usedReplay: true, usedDecoys: true },
+      { score: 24, level: 3, maxSpan: 4, bestStreak: 2, inSequenceTiles: 8, outOfSequenceTiles: 0, usedReplay: true },
       "reverse"
     );
 

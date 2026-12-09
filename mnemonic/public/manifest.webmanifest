@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Mnemonic Trainer",
   "short_name": "Mnemonic",
-  "description": "Sequence working-memory trainer with Daily Challenge, Adaptive Span Test, Practice sandbox, and Decoys.",
+  "description": "Sequence working-memory trainer with Daily Challenge, Adaptive Span Test, and Practice sandbox.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

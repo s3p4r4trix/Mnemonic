@@ -63,7 +63,7 @@ describe('validation physics', () => {
     assert.equal(computeMaxScoreForLevel('classic', 2, false), 6);
     // Level 1 (6) + Level 2 (4 * 2 * 1.25 = 10) = 16
     assert.equal(computeMaxScoreForLevel('classic', 3, false), 16);
-    // Decoys +50%: Level 1 = round(6 * 1.5) = 9, Level 2 = round(10 * 1.5) = 15 -> 24
+    // Legacy Decoys +50%: Level 1 = round(6 * 1.5) = 9, Level 2 = round(10 * 1.5) = 15 -> 24
     assert.equal(computeMaxScoreForLevel('classic', 3, true), 24);
     // Speed x1.25: Level 1 = round(6 * 1.25) = 8, Level 2 = round(10 * 1.25) = 13 -> 21
     assert.equal(computeMaxScoreForLevel('classic', 3, false, 'speed'), 21);
@@ -122,6 +122,39 @@ describe('validation physics', () => {
     );
     assert.equal(staleDaily.ok, false);
     if (!staleDaily.ok) assert.equal(staleDaily.code, 'STALE_DAILY_DATE');
+  });
+
+  it('treats usedDecoys as an optional legacy flag', () => {
+    const base = {
+      runKind: 'ranked',
+      mode: 'classic',
+      dateKeyOrAll: 'all',
+      level: 3,
+      speedPreset: 'normal',
+      elapsedMs: 60000,
+    } as const;
+
+    // Current clients omit the flag (or send false) and are scored without the legacy multiplier
+    const omitted = validateRunSubmission({ ...base, score: 16 }, NOW);
+    assert.equal(omitted.ok, true);
+    const omittedOverMax = validateRunSubmission({ ...base, score: 17 }, NOW);
+    assert.equal(omittedOverMax.ok, false);
+    if (!omittedOverMax.ok) assert.equal(omittedOverMax.code, 'SCORE_EXCEEDS_MAX');
+
+    // Older cached clients that still played with Decoys keep validating against legacy +50% scoring
+    const legacy = validateRunSubmission({ ...base, score: 24, usedDecoys: true }, NOW);
+    assert.equal(legacy.ok, true);
+
+    const badFlag = validateRunSubmission({ ...base, score: 16, usedDecoys: 'yes' }, NOW);
+    assert.equal(badFlag.ok, false);
+    if (!badFlag.ok) assert.equal(badFlag.code, 'INVALID_DECOYS_FLAG');
+
+    const legacyDaily = validateRunSubmission(
+      { ...base, runKind: 'daily', dateKeyOrAll: '2026-12-03', score: 16, usedDecoys: true },
+      NOW
+    );
+    assert.equal(legacyDaily.ok, false);
+    if (!legacyDaily.ok) assert.equal(legacyDaily.code, 'INVALID_DAILY_MODIFIERS');
   });
 
   it('accepts valid Span Test submissions and validates 0.1 steps', () => {

@@ -2,7 +2,7 @@ import {provideZonelessChangeDetection} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialogRef} from '@angular/material/dialog';
 import {DAILY_STORAGE_KEY_V1, DailyChallengeService} from '../../services/daily-challenge.service';
-import {DECOYS_STORAGE_KEY, GameService} from '../../services/game.service';
+import {GameService} from '../../services/game.service';
 import {HAPTICS_STORAGE_KEY} from '../../services/haptics.service';
 import {
   PERCENTILE_API_BASE_URL_TOKEN,
@@ -30,7 +30,6 @@ describe('GameOverDialogComponent', () => {
   beforeEach(async () => {
     originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
-    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
@@ -63,7 +62,6 @@ describe('GameOverDialogComponent', () => {
       delete (navigator as unknown as Record<string, unknown>)['clipboard'];
     }
     localStorage.removeItem(DAILY_STORAGE_KEY_V1);
-    localStorage.removeItem(DECOYS_STORAGE_KEY);
     localStorage.removeItem(HAPTICS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY);
     localStorage.removeItem(STATS_STORAGE_KEY_V2);
@@ -222,37 +220,30 @@ describe('GameOverDialogComponent', () => {
     expect(host.querySelector('#copy-daily-result-button app-icon[data-icon="check"] svg')).not.toBeNull();
   });
 
-  it('shows Replay and Decoys status for ranked runs and hides them on unranked retry and Daily Challenge', () => {
+  it('shows Replay status for ranked runs and hides it on unranked retry and Daily Challenge', () => {
     const host = fixture.nativeElement as HTMLElement;
 
     gameService.startGame();
     gameService.gameState.set('over');
     fixture.detectChanges();
     expect(host.querySelector('#game-over-replay-status')?.textContent?.trim()).toBe('Replay lifeline: Unused');
-    expect(host.querySelector('#game-over-decoys-status')?.textContent?.trim()).toBe('Decoys: Off');
 
-    gameService.setDecoysEnabled(true);
     gameService.startGame();
     gameService.gameState.set('input');
     expect(gameService.replaySequence()).toBeTrue();
     gameService.gameState.set('over');
-    // Toggling Decoys after Game Over must not mutate the finished run's reported status
-    gameService.setDecoysEnabled(false);
     fixture.detectChanges();
     expect(host.querySelector('#game-over-replay-status')?.textContent?.trim()).toBe('Replay lifeline: Used');
-    expect(host.querySelector('#game-over-decoys-status')?.textContent?.trim()).toBe('Decoys: On (+50%)');
 
     gameService.retryLastLevel();
     gameService.gameState.set('over');
     fixture.detectChanges();
     expect(host.querySelector('#game-over-replay-status')).toBeNull();
-    expect(host.querySelector('#game-over-decoys-status')).toBeNull();
 
     gameService.startDailyChallenge(new Date(2026, 10, 26, 10, 0));
     gameService.gameState.set('over');
     fixture.detectChanges();
     expect(host.querySelector('#game-over-replay-status')).toBeNull();
-    expect(host.querySelector('#game-over-decoys-status')).toBeNull();
   });
 
   it('shows Avg recall pace only when lastRunRecallMsPerTile is non-null across ranked, Daily, and Retry runs', () => {
@@ -290,7 +281,6 @@ describe('GameOverDialogComponent', () => {
     try {
       gameService.setMode('reverse');
       gameService.setSpeedPreset('speed');
-      gameService.setDecoysEnabled(true);
       gameService.startGame();
       gameService.score.set(48);
       gameService.currentLevel.set(4);
@@ -309,10 +299,10 @@ describe('GameOverDialogComponent', () => {
 
       expect(clipboardSpy).toHaveBeenCalledTimes(1);
       const copiedText = clipboardSpy.calls.mostRecent().args[0] as string;
-      expect(copiedText).toContain('Mnemonic Reverse Recall · Speed · Decoys');
+      expect(copiedText).toContain('Mnemonic Reverse Recall · Speed\n');
       expect(copiedText).toContain('🟩🟨🟥');
       expect(copiedText).toContain('Score: 48 · Lvl 4 · Span 5');
-      expect(copiedText).toContain('?c=r.reverse.speed.1.48.4.5');
+      expect(copiedText).toContain('?c=r.reverse.speed.0.48.4.5');
       expect(btn?.textContent?.trim()).toBe('Copied!');
 
       // Unranked retry hides #copy-ranked-result-button
@@ -424,7 +414,6 @@ describe('GameOverDialogComponent', () => {
       score: 16,
       level: 3,
       speedPreset: 'normal',
-      usedDecoys: false,
       elapsedMs: 25000,
     });
     localFixture.detectChanges();

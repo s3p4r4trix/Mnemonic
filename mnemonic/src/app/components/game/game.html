@@ -62,7 +62,7 @@
       </div>
     </div>
 
-    @if (gameService.streak() > 0 || gameService.isUnrankedRetry() || gameService.isDailyChallenge() || gameService.isPractice() || gameService.isSpanTest() || gameService.showDecoysBadge() || gameService.showChallengeBadge()) {
+    @if (gameService.streak() > 0 || gameService.isUnrankedRetry() || gameService.isDailyChallenge() || gameService.isPractice() || gameService.isSpanTest() || gameService.showChallengeBadge()) {
       <div class="badges-row" role="group" aria-label="Active run badges">
         @if (gameService.isDailyChallenge()) {
           <span class="daily-badge">Daily {{ gameService.activeDailyDateKey() }}</span>
@@ -75,9 +75,6 @@
         }
         @if (gameService.isSpanTest()) {
           <span class="unranked-badge span-test-badge">Span Test &middot; Diagnostic</span>
-        }
-        @if (gameService.showDecoysBadge()) {
-          <span class="decoys-badge">{{ gameService.isPractice() ? 'Decoys' : 'Decoys · +50%' }}</span>
         }
         @if (gameService.streak() > 0) {
           <span class="streak-badge" [class.has-multiplier]="gameService.currentMultiplier() > 1">
@@ -114,11 +111,7 @@
       aria-live="polite"
       [class.is-empty]="gameService.gameState() === 'idle' || gameService.gameState() === 'over'">
       @if (gameService.gameState() === 'sequence') {
-        @if (gameService.decoysActive()) {
-          <span>{{ gameService.isReplayingSequence() ? 'Replaying targets, ignore decoys...' : 'Memorize targets, ignore decoys...' }}</span>
-        } @else {
-          <span>{{ gameService.isReplayingSequence() ? 'Replaying sequence...' : 'Memorize the sequence...' }}</span>
-        }
+        <span>{{ gameService.isReplayingSequence() ? 'Replaying sequence...' : 'Memorize the sequence...' }}</span>
       } @else if (gameService.gameState() === 'input') {
         <span>{{ gameService.modeConfig().inputHint }}</span>
       } @else if (gameService.gameState() === 'checking') {

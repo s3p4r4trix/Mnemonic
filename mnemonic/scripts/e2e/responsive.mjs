@@ -257,7 +257,6 @@ export async function verifyResponsiveGameOverReview(cdp, screenshotsDir) {
       'header button',
       '.mode-pill',
       'button.practice-toggle',
-      'button.decoys-toggle',
       'button.span-test-trigger',
       '#rules-guide-button',
       '.game-actions button',
@@ -269,12 +268,12 @@ export async function verifyResponsiveGameOverReview(cdp, screenshotsDir) {
         '.tile-badge-miss app-icon[data-icon="x"] svg',
         '#rules-guide-button app-icon[data-icon="help"] svg',
       ],
-      iconFreeSelectors: ['.app-title', '.stats', '.mode-pill', '.practice-badge', '.decoys-badge'],
+      iconFreeSelectors: ['.app-title', '.stats', '.mode-pill', '.practice-badge'],
     });
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `over@${vp.key}`,
-      '.practice-toggle, .decoys-toggle, .span-test-trigger, .game-actions button'
+      '.practice-toggle, .span-test-trigger, .game-actions button'
     );
     await cdp.screenshot(screenshotsDir, `over_${vp.key}.png`);
     results[vp.key] = { boardTop: Math.round(m.board.top), setupTop: Math.round(m.setup.top) };
@@ -353,7 +352,6 @@ export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light')
       'header button',
       '.mode-pill',
       'button.practice-toggle',
-      'button.decoys-toggle',
       'button.span-test-trigger',
       '#rules-guide-button',
       '.game-actions button',
@@ -368,13 +366,12 @@ export async function verifyResponsiveIdle(cdp, screenshotsDir, theme = 'light')
         '.daily-badge',
         '.unranked-badge',
         '.practice-badge',
-        '.decoys-badge',
       ],
     });
     await assertButtonsNoWrapOrOverflow(
       cdp,
       `idle-${theme}@${vp.key}`,
-      '.practice-toggle, .decoys-toggle, .span-test-trigger, .game-actions button'
+      '.practice-toggle, .span-test-trigger, .game-actions button'
     );
 
     const shotName = IDLE_SHOT_NAMES[theme]?.[vp.key];

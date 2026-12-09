@@ -32,7 +32,6 @@ import {
   withIsolatedChrome,
 } from './e2e/cdp.mjs';
 import { verifyDailyChallengeAndReducedMotion } from './e2e/daily.mjs';
-import { verifyDecoys } from './e2e/decoys.mjs';
 import { verifyDualFeature } from './e2e/dual-feature.mjs';
 import { assertButtonsNoWrapOrOverflow, verifyInlineIcons } from './e2e/icons.mjs';
 import { verifyPercentiles } from './e2e/percentiles.mjs';
@@ -220,7 +219,7 @@ async function runCoreAndDailyChecks(cdp, { targetUrl, screenshotsDir }) {
   await sleep(80);
   const overReducedMotion = await cdp.eval(`(() => {
     const rootStyle = getComputedStyle(document.documentElement);
-    const sels = ['body', '#theme-toggle-button', '#haptics-toggle-button', '.mode-pill', '.practice-toggle', '.decoys-toggle', '.switch-track', '.switch-thumb', '.tile'];
+    const sels = ['body', '#theme-toggle-button', '#haptics-toggle-button', '.mode-pill', '.practice-toggle', '.switch-track', '.switch-thumb', '.tile'];
     const out = {};
     for (const s of sels) {
       const el = document.querySelector(s);
@@ -399,8 +398,6 @@ const GROUP_RUNNERS = {
       const challenge = await verifyChallengeLinks(cdp, targetUrl, screenshotsDir);
       return { practice, replay, challenge };
     }),
-  decoys: ({ targetUrl, screenshotsDir }) =>
-    runWithBrowser(targetUrl, 'decoys', (cdp) => verifyDecoys(cdp, screenshotsDir)),
   'dual-feature': ({ targetUrl, screenshotsDir }) =>
     runWithBrowser(targetUrl, 'dual-feature', (cdp) => verifyDualFeature(cdp, screenshotsDir)),
   'analytics-haptics': ({ targetUrl, screenshotsDir }) =>

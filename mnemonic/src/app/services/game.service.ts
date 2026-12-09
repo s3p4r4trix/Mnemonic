@@ -52,65 +52,8 @@ export type GameState =
   | 'practice-review'
   | 'over';
 
-export interface PlaybackStep {
-  readonly kind: 'target' | 'decoy';
-  readonly tileId: number;
-}
-
-/**
- * Interleaves each decoy into a distinct interior target gap without adjacent or leading/trailing decoys.
- */
-export function interleaveDecoys(
-  sequence: readonly number[],
-  decoys: readonly number[],
-  rng: () => number = Math.random
-): PlaybackStep[] {
-  const gapCount = sequence.length - 1;
-  if (decoys.length === 0 || gapCount <= 0) {
-    return sequence.map(tileId => ({ kind: 'target', tileId }));
-  }
-
-  const availableGaps = Array.from({ length: gapCount }, (_, idx) => idx + 1);
-  const decoySlots = Math.min(decoys.length, gapCount);
-  const chosenGaps: number[] = [];
-
-  for (let i = 0; i < decoySlots; i++) {
-    const pick = Math.floor(rng() * availableGaps.length);
-    chosenGaps.push(availableGaps.splice(pick, 1)[0]);
-  }
-  chosenGaps.sort((a, b) => a - b);
-
-  const decoyByGap = new Map<number, number>();
-  for (let i = 0; i < chosenGaps.length; i++) {
-    decoyByGap.set(chosenGaps[i], decoys[i]);
-  }
-
-  const steps: PlaybackStep[] = [];
-  for (let i = 0; i < sequence.length; i++) {
-    const decoyId = decoyByGap.get(i);
-    if (decoyId !== undefined) {
-      steps.push({ kind: 'decoy', tileId: decoyId });
-    }
-    steps.push({ kind: 'target', tileId: sequence[i] });
-  }
-  return steps;
-}
-
 export const SPEED_PRESET_STORAGE_KEY = 'mnemonic:speed-preset';
-export const DECOYS_STORAGE_KEY = 'mnemonic:decoys';
-export const DECOYS_SCORE_MULTIPLIER = 1.5;
-export const DECOYS_BONUS_PERCENT = Math.round((DECOYS_SCORE_MULTIPLIER - 1) * 100);
 export const MAX_RECALL_MS_PER_TILE = 10_000;
-
-/**
- * Returns the number of decoy tiles to include per round for a level.
- */
-export function decoyCountForLevel(level: number): number {
-  const safeLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
-  if (safeLevel <= 2) return 1;
-  if (safeLevel <= 5) return 2;
-  return 3;
-}
 
 export function streakMultiplier(streak: number, maxMultiplier = 2): number {
   if (streak <= 1) return 1;
@@ -144,8 +87,6 @@ export class GameService {
   speedPreset = signal<SpeedPreset>(this.#loadSpeedPreset());
   runMode = signal<GameMode>('classic');
   runSpeedPreset = signal<SpeedPreset>(this.speedPreset());
-  decoysEnabled = signal<boolean>(this.#loadDecoysEnabled());
-  runUsedDecoys = signal<boolean>(false);
   activeChallenge = signal<ChallengeTarget | null>(null);
   lastRunChallengeOutcome = signal<ChallengeComparison | null>(null);
   readonly activeRunChallenge = computed<ChallengeTarget | null>(() => {
@@ -154,8 +95,7 @@ export class GameService {
     if (challenge.kind === 'ranked') {
       return this.runKind() === 'ranked' &&
         this.mode() === challenge.mode &&
-        this.speedPreset() === challenge.speed &&
-        this.decoysEnabled() === challenge.decoys
+        this.speedPreset() === challenge.speed
         ? challenge
         : null;
     }
@@ -166,10 +106,6 @@ export class GameService {
   readonly showChallengeBadge = computed(
     () => this.gameState() !== 'idle' && this.activeRunChallenge() !== null
   );
-  readonly decoysActive = computed(
-    () => (this.runKind() === 'ranked' || this.runKind() === 'practice') && this.runUsedDecoys()
-  );
-  readonly showDecoysBadge = computed(() => this.decoysActive() && this.gameState() !== 'idle');
   practiceEnabled = signal<boolean>(false);
   practiceLevel = signal<number>(this.#loadPracticeLevel());
   practiceOutcome = signal<PracticeOutcome>(null);
@@ -246,13 +182,11 @@ export class GameService {
   );
   lastRoundPoints = signal(0);
   lastRoundMultiplier = signal(1);
-  lastRoundUsedDecoys = signal(false);
   lastRoundSpeedMultiplier = signal(1);
-  /** Bonus breakdown for the last cleared round, e.g. "(1.5x streak · +50% decoys · x1.25 speed)". */
+  /** Bonus breakdown for the last cleared round, e.g. "(1.5x streak · x1.25 speed)". */
   readonly lastRoundBonusDetail = computed(() => {
     const parts: string[] = [];
     if (this.lastRoundMultiplier() > 1) parts.push(`${this.lastRoundMultiplier()}x streak`);
-    if (this.lastRoundUsedDecoys()) parts.push(`+${DECOYS_BONUS_PERCENT}% decoys`);
     if (this.lastRoundSpeedMultiplier() !== 1) parts.push(`x${this.lastRoundSpeedMultiplier()} speed`);
     return parts.length > 0 ? `(${parts.join(' \u00b7 ')})` : '';
   });
@@ -271,8 +205,6 @@ export class GameService {
   // Sequence and Player Input
   #sequence: number[] = [];
   #sequenceFeatures: TileFeatureId[] = [];
-  #decoys: number[] = [];
-  #playbackSteps: PlaybackStep[] = [];
   #playerInput: number[] = [];
   #playerInputFeatures: TileFeatureId[] = [];
   #rng: () => number = Math.random;
@@ -330,15 +262,6 @@ export class GameService {
     this.#saveStorageItem(SPEED_PRESET_STORAGE_KEY, preset);
   }
 
-  setDecoysEnabled(enabled: boolean): void {
-    const active = this.activeChallenge();
-    if (active && (active.kind !== 'ranked' || active.decoys !== enabled)) {
-      this.clearActiveChallenge();
-    }
-    this.decoysEnabled.set(enabled);
-    this.#saveStorageItem(DECOYS_STORAGE_KEY, String(enabled));
-  }
-
   setPracticeEnabled(enabled: boolean): void {
     if (enabled && this.activeChallenge()) {
       this.clearActiveChallenge();
@@ -358,7 +281,6 @@ export class GameService {
       this.#statsService.activeMode.set(target.mode);
       this.speedPreset.set(target.speed);
       this.runSpeedPreset.set(target.speed);
-      this.decoysEnabled.set(target.decoys);
     }
     this.activeChallenge.set(target);
     return target;
@@ -398,7 +320,6 @@ export class GameService {
     this.runMode.set(this.mode());
     this.runSpeedPreset.set(this.speedPreset());
     this.#runStartedAt = Date.now();
-    this.runUsedDecoys.set(this.decoysEnabled());
     this.replaysRemaining.set(1);
     this.nextRound();
   }
@@ -417,7 +338,6 @@ export class GameService {
     this.gridSize.set(cfg.gridSize);
     this.numTilesToLight.set(cfg.sequenceLength);
     this.initializeGrid();
-    this.runUsedDecoys.set(this.decoysEnabled());
     this.nextRound();
   }
 
@@ -494,10 +414,8 @@ export class GameService {
     this.replaysRemaining.set(0);
     this.usedReplay.set(false);
     this.isReplayingSequence.set(false);
-    this.runUsedDecoys.set(false);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
-    this.lastRoundUsedDecoys.set(false);
     this.lastRoundSpeedMultiplier.set(1);
     this.lastRunWasNewBest.set(false);
     this.lastRunChallengeOutcome.set(null);
@@ -513,8 +431,6 @@ export class GameService {
     this.lastSpanTestWasNewBest.set(false);
     this.#sequence = [];
     this.#sequenceFeatures = [];
-    this.#decoys = [];
-    this.#playbackSteps = [];
     this.activeFeature.set('circle');
     this.#runStartedAt = null;
     this.#roundInputStartedAt = null;
@@ -531,13 +447,11 @@ export class GameService {
     this.activeFeature.set('circle');
     this.selectedCount.set(0);
     this.isUnrankedRetry.set(true);
-    this.runUsedDecoys.set(this.decoysEnabled());
     this.replaysRemaining.set(0);
     this.isReplayingSequence.set(false);
     this.streak.set(0);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
-    this.lastRoundUsedDecoys.set(false);
     this.lastRoundSpeedMultiplier.set(1);
     this.lastRunWasNewBest.set(false);
     this.lastRunChallengeOutcome.set(null);
@@ -580,7 +494,6 @@ export class GameService {
     this.streak.set(0);
     this.#roundInputStartedAt = null;
     this.clearLitTiles();
-    this.clearDecoyTiles();
     this.gameState.set('sequence');
     return true;
   }
@@ -635,21 +548,9 @@ export class GameService {
     );
   }
 
-  setDecoyTiles(tileIds: ReadonlyArray<number>): void {
-    const decoySet = new Set(tileIds);
-    this.tiles.update(tiles =>
-      tiles.map(t => ({ ...t, decoy: decoySet.has(t.id) }))
-    );
-  }
-
-  clearDecoyTiles(): void {
-    this.tiles.update(tiles => tiles.map(t => (t.decoy ? { ...t, decoy: false } : t)));
-  }
-
   completeSequencePlayback(): void {
     if (this.gameState() === 'sequence') {
       this.clearLitTiles();
-      this.clearDecoyTiles();
       this.isReplayingSequence.set(false);
       this.#roundInputStartedAt = Date.now();
       this.gameState.set('input');
@@ -660,7 +561,6 @@ export class GameService {
     return {
       id,
       lit: false,
-      decoy: false,
       feature: undefined,
       selectedByPlayer: false,
       selectedFeature: undefined,
@@ -676,8 +576,6 @@ export class GameService {
     const availableTiles = this.tiles().map(t => t.id);
     this.#sequence = [];
     this.#sequenceFeatures = [];
-    this.#decoys = [];
-    this.#playbackSteps = [];
     const numToLight = this.numTilesToLight();
 
     for (let i = 0; i < numToLight; i++) {
@@ -702,16 +600,6 @@ export class GameService {
         this.#sequenceFeatures[changeIdx] = alternatives[altIdx];
       }
     }
-
-    if (this.decoysActive()) {
-      const decoyCount = Math.min(decoyCountForLevel(this.currentLevel()), availableTiles.length);
-      for (let i = 0; i < decoyCount; i++) {
-        const randomIndex = Math.floor(this.#rng() * availableTiles.length);
-        this.#decoys.push(availableTiles.splice(randomIndex, 1)[0]);
-      }
-    }
-
-    this.#playbackSteps = interleaveDecoys(this.#sequence, this.#decoys, this.#rng);
   }
 
   #expectedSequence(): readonly number[] {
@@ -863,11 +751,9 @@ export class GameService {
     const { inSequencePoints, maxStreakMultiplier } = this.modeConfig();
     const nextStreak = isPerfect ? this.streak() + 1 : 0;
     const multiplier = isPerfect ? streakMultiplier(nextStreak, maxStreakMultiplier) : 1;
-    const usedDecoys = this.decoysActive();
-    const decoyMultiplier = usedDecoys ? DECOYS_SCORE_MULTIPLIER : 1;
     const speedMultiplier = this.speedMultiplier();
     const basePoints = inSequenceCount * inSequencePoints + notInSequenceCount;
-    const roundPoints = Math.round(basePoints * multiplier * decoyMultiplier * speedMultiplier);
+    const roundPoints = Math.round(basePoints * multiplier * speedMultiplier);
 
     this.streak.set(nextStreak);
     if (nextStreak > this.bestRunStreak()) {
@@ -876,7 +762,6 @@ export class GameService {
     this.maxClearedSpan.set(Math.max(this.maxClearedSpan(), this.#sequence.length));
     this.lastRoundPoints.set(roundPoints);
     this.lastRoundMultiplier.set(multiplier);
-    this.lastRoundUsedDecoys.set(usedDecoys);
     this.lastRoundSpeedMultiplier.set(speedMultiplier);
 
     this.correctlyClickedTilesInSequence.update(s => s + inSequenceCount);
@@ -909,7 +794,6 @@ export class GameService {
     this.streak.set(0);
     this.lastRoundPoints.set(0);
     this.lastRoundMultiplier.set(1);
-    this.lastRoundUsedDecoys.set(false);
     this.lastRoundSpeedMultiplier.set(1);
     this.roundOutcomes.update(outcomes => [...outcomes, 'fail']);
 
@@ -945,7 +829,6 @@ export class GameService {
           score: this.score(),
           level: this.currentLevel(),
           speedPreset: 'normal',
-          usedDecoys: false,
           elapsedMs,
         });
       }
@@ -960,7 +843,6 @@ export class GameService {
           inSequenceTiles: this.correctlyClickedTilesInSequence(),
           outOfSequenceTiles: this.correctlyClickedTilesNotInSequence(),
           usedReplay: this.usedReplay(),
-          usedDecoys: this.runUsedDecoys(),
           recallMsPerTile: this.lastRunRecallMsPerTile(),
         },
         this.mode()
@@ -973,7 +855,6 @@ export class GameService {
         score: this.score(),
         level: this.currentLevel(),
         speedPreset: this.speedPreset(),
-        usedDecoys: this.runUsedDecoys(),
         elapsedMs,
       });
     } else {
@@ -1017,7 +898,6 @@ export class GameService {
         level: record.totalRounds,
         convergedSpan: record.convergedSpan,
         speedPreset: 'normal',
-        usedDecoys: false,
         elapsedMs: this.#consumeRunElapsedMs(),
       });
       if (passed) {
@@ -1095,14 +975,6 @@ export class GameService {
     return this.#sequenceFeatures;
   }
 
-  getDecoys(): ReadonlyArray<number> {
-    return this.#decoys;
-  }
-
-  getPlaybackSteps(): readonly PlaybackStep[] {
-    return this.#playbackSteps;
-  }
-
   #consumeRunElapsedMs(): number {
     const started = this.#runStartedAt;
     this.#runStartedAt = null;
@@ -1112,10 +984,6 @@ export class GameService {
   #loadSpeedPreset(): SpeedPreset {
     const raw = this.#readStorageItem(SPEED_PRESET_STORAGE_KEY);
     return isSpeedPreset(raw) ? raw : 'normal';
-  }
-
-  #loadDecoysEnabled(): boolean {
-    return this.#readStorageItem(DECOYS_STORAGE_KEY) === 'true';
   }
 
   #loadPracticeLevel(): number {

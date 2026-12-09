@@ -279,8 +279,7 @@
   white-space: nowrap;
 }
 
-.replay-tag,
-.decoys-tag {
+.replay-tag {
   display: inline-block;
   margin-left: 4px;
   padding: 1px 5px;
@@ -296,10 +295,6 @@
   color: var(--game-accent-text);
 }
 
-.decoys-tag {
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-}
 
 .stats-dialog-actions,
 .reset-confirm {

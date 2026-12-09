@@ -6,7 +6,7 @@ Mnemonic is an Angular 22 sequence memory game. The board flashes a sequence of 
 
 Each round plays a target sequence using your active mode and speed preset, then prompts you to repeat it.
 
-1. In sequential modes, each tile lights up one by one, then all target tiles light up together (omitted when **Decoys** are active). **Dual-Feature** instead builds the board up: each target stays lit with its symbol as the next one appears, then the full board holds for the preset's full-flash time minus one step gap before hiding (with or without **Decoys**, whose flashes never stay lit). In **Spatial Flash**, all target tiles light up together without the one-by-one step.
+1. In sequential modes, each tile lights up one by one, then all target tiles light up together. **Dual-Feature** instead builds the board up: each target stays lit with its symbol as the next one appears, then the full board holds for the preset's full-flash time minus one step gap before hiding. In **Spatial Flash**, all target tiles light up together without the one-by-one step.
 2. Select the target tiles according to the active mode's ordering rule.
 3. Level 1 starts on a `3x3` grid with `3` tiles. Each cleared round adds `1` tile until `8` tiles (Level `6`), then `1` tile every `2` levels. The grid grows by `1` only once the sequence would cover more than `60%` of its cells:
 
@@ -35,7 +35,7 @@ Each speed pill displays the active mode's flash hint and its score multiplier (
 
 ### Ranked modes
 
-All five ranked modes support consecutive-clear streaks, **1x Replay**, and **Interleaved Decoys**.
+All five ranked modes support consecutive-clear streaks and **1x Replay**.
 
 | Mode | Recall rule | Scoring | Miss ends round | Max streak |
 | :--- | :--- | :--- | :--- | :--- |
@@ -47,10 +47,9 @@ All five ranked modes support consecutive-clear streaks, **1x Replay**, and **In
 
 ### Run modifiers
 
-- **Round points.** Each cleared round earns `round(base points × streak × decoys × speed)`, where base points come from the mode table above.
+- **Round points.** Each cleared round earns `round(base points × streak × speed)`, where base points come from the mode table above.
 - **Consecutive streaks.** Clearing rounds in a row builds a score multiplier up to `2x` (`2.5x` in **Strict Order**).
-- **1x Replay.** Ranked runs include a one-time **Replay (1)** lifeline (button or `R` shortcut) usable during input before your first tap. Triggering it resets your active streak to `0`, replays the exact sequence (including decoys when active), and switches to **Replay Used** for the rest of the run (reported in **Game Over** and as an `R` tag in **Stats** under `mnemonic:stats:v6`). Excluded from **Daily Challenge**, **Practice**, **Span Test**, and unranked **Retry Level**.
-- **Interleaved Decoys.** Turn on **Decoys** in setup to mix non-target amber dashed decoy flashes (`zap` icon and `185 Hz` tone) to ignore across all five ranked modes and **Practice** (excluded from **Daily Challenge** and **Span Test**). Sequential modes insert `1` (Levels `1` to `2`), `2` (Levels `3` to `5`), or `3` (Level `6+`) decoys inside distinct interior gaps at your speed preset's step tempo without a final full-pattern flash, while **Spatial Flash** shows targets and decoys together during the flash burst. Ranked Decoys runs earn `+50%` round points, report `Decoys: On (+50%)` in **Game Over**, and tag runs with `D` in **Stats** under `mnemonic:stats:v6`.
+- **1x Replay.** Ranked runs include a one-time **Replay (1)** lifeline (button or `R` shortcut) usable during input before your first tap. Triggering it resets your active streak to `0`, replays the exact sequence, and switches to **Replay Used** for the rest of the run (reported in **Game Over** and as an `R` tag in **Stats** under `mnemonic:stats:v6`). Excluded from **Daily Challenge**, **Practice**, **Span Test**, and unranked **Retry Level**.
 
 ### Standalone modes
 
@@ -66,17 +65,17 @@ Cleared rounds track input recall pace (`ms/tile`, excluding playback and 1x Rep
 
 ### Anonymized global percentiles
 
-When `PERCENTILE_API_BASE_URL` is configured, completed ranked runs, official first-attempt **Daily Challenge** runs, and 10-round **Span Test** runs submit a zero-PII summary (`runKind`, `mode`, `dateKeyOrAll`, `score`/`convergedSpan`, `level`, `speedPreset`, `usedDecoys`, `elapsedMs`) through a fire-and-forget native `fetch()` boundary (`2.5 s` timeout) in `PercentileService`.
+When `PERCENTILE_API_BASE_URL` is configured, completed ranked runs, official first-attempt **Daily Challenge** runs, and 10-round **Span Test** runs submit a zero-PII summary (`runKind`, `mode`, `dateKeyOrAll`, `score`/`convergedSpan`, `level`, `speedPreset`, `elapsedMs`) through a fire-and-forget native `fetch()` boundary (`2.5 s` timeout) in `PercentileService`.
 
 - **No accounts or PII.** Practice runs and unranked retries are excluded, and offline or timed-out requests degrade silently without affecting local stats or gameplay. Players can toggle **Share anonymous scores** (`mnemonic:percentiles-enabled`) inside **Stats**.
-- **Bucketed D1 aggregation (`worker/`).** The Cloudflare Worker validates every submission against mathematical minimum and maximum scores for `(mode, level, usedDecoys, speedPreset)` (mirroring the app's level curve and score multipliers), minimum playback plus tap duration (`elapsedMs`), CORS origin allowlists, hashed-IP rate limits (`30 POST/hr`, `60 GET/min`), and a household-safe `5`-per-day IP cap on `daily` runs (extra hits return `200` without incrementing buckets). Accepted runs increment `(run_kind, mode, date_key_or_all, score_bucket, country)` counters (`5`-point score buckets for ranked/daily, `0.1`-tile tenths for Span Test, and ISO-2 country from `request.cf.country` defaulting to `'XX'`) and rotating period-scoped `usage_visitors` / `usage_summary` counters in D1 (`0002_usage_and_daily_dedup.sql`), summing across countries for global percentiles.
+- **Bucketed D1 aggregation (`worker/`).** The Cloudflare Worker validates every submission against mathematical minimum and maximum scores for `(mode, level, speedPreset)` (mirroring the app's level curve and score multipliers; the optional legacy `usedDecoys` flag from the retired Decoys modifier is still accepted and validated with its old `+50%` scoring so older cached clients keep submitting), minimum playback plus tap duration (`elapsedMs`), CORS origin allowlists, hashed-IP rate limits (`30 POST/hr`, `60 GET/min`), and a household-safe `5`-per-day IP cap on `daily` runs (extra hits return `200` without incrementing buckets). Accepted runs increment `(run_kind, mode, date_key_or_all, score_bucket, country)` counters (`5`-point score buckets for ranked/daily, `0.1`-tile tenths for Span Test, and ISO-2 country from `request.cf.country` defaulting to `'XX'`) and rotating period-scoped `usage_visitors` / `usage_summary` counters in D1 (`0002_usage_and_daily_dedup.sql`), summing across countries for global percentiles.
 - **10-run threshold.** Numeric global percentiles (`Top X%`) and **Stats** distribution histograms display once a mode or daily challenge reaches `10` global runs; smaller samples show baseline progress instead.
 
 ### Audio, haptics, and briefings
 
 - **Web Audio and haptics.** Pentatonic Web Audio tones include a header mute toggle. On devices supporting `navigator.vibrate()`, a header haptics toggle (`mnemonic:haptics`, defaulting on and suppressed under `prefers-reduced-motion: reduce`) vibrates on non-terminal taps (`12 ms`), cleared rounds (`[18, 35, 24]`), and misses (`[35, 45, 55]`), independently of sound mute.
 - **Mode briefings and rules guide.** First-time runs for each ranked mode, **Practice**, **Daily Challenge**, and **Span Test** open a briefing dialog explaining sequence rules and scoring with a `Don't show this briefing again` preference saved in `localStorage`. Click the `?` button in the header anytime to browse rules for all modes or re-enable dismissed briefings.
-- **Shareable score challenge links.** Ranked runs (excluding unranked **Retry Level**) and **Daily Challenge** runs include a **Copy Result** action in **Game Over** (switching automatically to **Share Result** with `navigator.share()` on coarse-pointer mobile devices) that shares the emoji round strip, score summary, and a compact `?c=` challenge URL (`r.<mode>.<speed>.<decoys>.<score>.<level>.<span>` or `d.<date>.<score>.<level>.<span>`). Opening a challenge link pre-selects the sender's mode, speed, and **Decoys** setting, shows a dismissible challenge banner with the target score, plays a fresh random sequence (or today's **Daily Challenge**), and compares your result against the friend's target in **Game Over** with a one-tap counter-challenge share button. Changing mode, speed, **Decoys**, or starting **Practice** or **Span Test** clears the active challenge target.
+- **Shareable score challenge links.** Ranked runs (excluding unranked **Retry Level**) and **Daily Challenge** runs include a **Copy Result** action in **Game Over** (switching automatically to **Share Result** with `navigator.share()` on coarse-pointer mobile devices) that shares the emoji round strip, score summary, and a compact `?c=` challenge URL (`r.<mode>.<speed>.0.<score>.<level>.<span>`, where the fixed `0` is the retired Decoys flag kept for compatibility, or `d.<date>.<score>.<level>.<span>`). Opening a challenge link pre-selects the sender's mode and speed, shows a dismissible challenge banner with the target score, plays a fresh random sequence (or today's **Daily Challenge**), and compares your result against the friend's target in **Game Over** with a one-tap counter-challenge share button. Changing mode, speed, or starting **Practice** or **Span Test** clears the active challenge target.
 
 ### Install and offline play
 
@@ -93,7 +92,7 @@ Mnemonic ships a relative-path web manifest (`manifest.webmanifest`) and `@angul
   - `ngsw-config.json`, `public/manifest.webmanifest`, `public/og-preview.png`, and `public/icons/` define offline asset caching, relative subpath PWA metadata, social link preview art, and Ink & Iris launcher icons.
   - `scripts/guardrails-check.mjs` runs static checks for CSS tokens, `documentElement` theme scoping, `@for` array literals, single-quoted TypeScript imports, relative PWA subpath links, web launch metadata, and `index.html` Content Security Policy script hashes.
   - `scripts/e2e-check.mjs` and `scripts/e2e/` run the zero-dependency Node 22 and Chrome DevTools Protocol E2E suite.
-- `worker/` holds the zero-dependency Cloudflare Worker (`mnemonic-api`) and D1 SQLite migrations (`0001_init.sql`, `0002_usage_and_daily_dedup.sql`) for anonymized score buckets, rate limits, daily deduplication, and aggregate usage counts. Run `npm test` from `worker/` for Worker unit tests, configure `RATE_LIMIT_SALT` via `npx wrangler secret put RATE_LIMIT_SALT` in production (never commit production salts; `ALLOW_LOCALHOST_ORIGINS="true"` is enabled only for local/E2E runs), and run `npm run db:migrate:remote` and `npm run deploy` with Wrangler when deploying schema or Worker changes.
+- `worker/` holds the runtime-dependency-free Cloudflare Worker (`mnemonic-api`, with Wrangler as its only dev dependency) and D1 SQLite migrations (`0001_init.sql`, `0002_usage_and_daily_dedup.sql`) for anonymized score buckets, rate limits, daily deduplication, and aggregate usage counts. Run `npm test` from `worker/` for Worker unit tests, configure `RATE_LIMIT_SALT` via `npx wrangler secret put RATE_LIMIT_SALT` in production (never commit production salts; `ALLOW_LOCALHOST_ORIGINS="true"` is enabled only for local/E2E runs), and run `npm ci`, then `npm run db:migrate:remote` and `npm run deploy`, when deploying schema or Worker changes.
 - `docs/` is git-ignored build output generated locally by `npm run build` and built in CI for GitHub Pages.
 - `.github/workflows/ci-deploy.yml` defines the CI and GitHub Pages deployment workflow.
 - [AGENTS.md](AGENTS.md) defines repository rules for coding agents.
@@ -149,7 +148,7 @@ npm run verify
 
 ## CI and deployment
 
-On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails` and `npm run build` in parallel with `npm run test:ci`, runs the live-browser E2E suite across two parallel shards (`--groups core-daily,briefings-span,pwa` and `--groups practice-replay,decoys,dual-feature,analytics-haptics` with `--workers 2`), and reports the `test-and-build` summary status check. Pushes to `main` deploy the built `docs/` artifact to GitHub Pages after `test-and-build` succeeds.
+On every push and pull request to `main`, `.github/workflows/ci-deploy.yml` runs `npm run check:guardrails` and `npm run build` in parallel with `npm run test:ci`, runs the live-browser E2E suite across two parallel shards (`--groups core-daily,briefings-span,pwa` and `--groups practice-replay,dual-feature,analytics-haptics,percentiles` with `--workers 2`), and reports the `test-and-build` summary status check. Pushes to `main` deploy the built `docs/` artifact to GitHub Pages after `test-and-build` succeeds.
 
 ## License
 

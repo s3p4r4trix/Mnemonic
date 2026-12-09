@@ -58,7 +58,6 @@ export class GameOverDialogComponent {
       return buildRankedShareText({
         mode: this.gameService.runMode(),
         speed: this.gameService.runSpeedPreset(),
-        decoys: this.gameService.runUsedDecoys(),
         score: this.gameService.score(),
         level: this.gameService.currentLevel(),
         maxSpan: this.gameService.maxClearedSpan(),

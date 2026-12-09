@@ -475,14 +475,12 @@ describe('App', () => {
         kind: 'ranked',
         mode: 'strict',
         speed: 'speed',
-        decoys: true,
         score: 30,
         level: 4,
         maxSpan: 5,
       });
       expect(gameService.mode()).toBe('strict');
       expect(gameService.speedPreset()).toBe('speed');
-      expect(gameService.decoysEnabled()).toBeTrue();
       expect(host.querySelector('#pwa-install-banner')).toBeNull();
 
       gameService.clearActiveChallenge();
