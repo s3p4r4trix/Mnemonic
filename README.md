@@ -6,21 +6,30 @@ Mnemonic is an Angular 22 sequence memory game. The board flashes a sequence of 
 
 Each round plays a target sequence using your active mode and speed preset, then prompts you to repeat it.
 
-1. In sequential modes, each tile lights up one by one, then all target tiles light up together (omitted when **Decoys** are active). In **Spatial Flash**, all target tiles light up together without the one-by-one step.
+1. In sequential modes, each tile lights up one by one, then all target tiles light up together (omitted when **Decoys** are active). **Dual-Feature** instead builds the board up: each target stays lit with its symbol as the next one appears, then the full board holds for the preset's full-flash time minus one step gap before hiding (with or without **Decoys**, whose flashes never stay lit). In **Spatial Flash**, all target tiles light up together without the one-by-one step.
 2. Select the target tiles according to the active mode's ordering rule.
-3. Level 1 starts on a `3x3` grid with `3` tiles. Clearing a round increases the level by `1` and adds `1` tile. When sequence length exceeds half of the tiles on the grid, the grid size increases by `1`.
+3. Level 1 starts on a `3x3` grid with `3` tiles. Each cleared round adds `1` tile until `8` tiles (Level `6`), then `1` tile every `2` levels. The grid grows by `1` only once the sequence would cover more than `60%` of its cells:
+
+   | Grid | Levels | Tiles |
+   | :--- | :--- | :--- |
+   | `3x3` | `1`–`3` | `3`–`5` |
+   | `4x4` | `4`–`9` | `6`–`9` |
+   | `5x5` | `10`–`21` | `10`–`15` |
+   | `6x6` | `22`–`33` | `16`–`21` |
+   | `7x7` | `34`–`49` | `22`–`29` |
+   | `8x8` | `50`+ | `30`+ |
 4. Picking a tile outside the sequence ends the round once your selection count reaches the sequence length, or immediately in **Strict Order**. After **Game Over**, start a new game at level 1 or retry the failed level unranked with a new sequence.
 5. Review boards layer always-on colorblind-safe CSS patterns behind sequence numbers and badges, strengthened automatically under `prefers-contrast: more`. Hits show dots, missed targets show `45deg` diagonal stripes, and wrong taps show a crosshatch.
 
 ### Speed presets
 
-Each speed pill displays the active mode's flash hint in parentheses.
+Each speed pill displays the active mode's flash hint and its score multiplier (for example `450 ms · x1.25`). Ranked and **Practice** round points scale with the preset, while **Daily Challenge** and **Span Test** always play and score at `Normal`.
 
-| Preset | Step lit | Step gap | Full flash | Sequential hint | Spatial Flash hint |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `Relaxed` | `950 ms` | `400 ms` | `1300 ms` | `950 ms` | `1300 ms` |
-| `Normal` | `700 ms` | `300 ms` | `1000 ms` | `700 ms` | `1000 ms` |
-| `Speed` | `450 ms` | `180 ms` | `650 ms` | `450 ms` | `650 ms` |
+| Preset | Step lit | Step gap | Full flash | Sequential hint | Spatial Flash hint | Score multiplier |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `Relaxed` | `950 ms` | `400 ms` | `1300 ms` | `950 ms` | `1300 ms` | `x0.8` |
+| `Normal` | `700 ms` | `300 ms` | `1000 ms` | `700 ms` | `1000 ms` | `x1` |
+| `Speed` | `450 ms` | `180 ms` | `650 ms` | `450 ms` | `650 ms` | `x1.25` |
 
 ## Modes and modifiers
 
@@ -38,14 +47,15 @@ All five ranked modes support consecutive-clear streaks, **1x Replay**, and **In
 
 ### Run modifiers
 
+- **Round points.** Each cleared round earns `round(base points × streak × decoys × speed)`, where base points come from the mode table above.
 - **Consecutive streaks.** Clearing rounds in a row builds a score multiplier up to `2x` (`2.5x` in **Strict Order**).
 - **1x Replay.** Ranked runs include a one-time **Replay (1)** lifeline (button or `R` shortcut) usable during input before your first tap. Triggering it resets your active streak to `0`, replays the exact sequence (including decoys when active), and switches to **Replay Used** for the rest of the run (reported in **Game Over** and as an `R` tag in **Stats** under `mnemonic:stats:v6`). Excluded from **Daily Challenge**, **Practice**, **Span Test**, and unranked **Retry Level**.
-- **Interleaved Decoys.** Turn on **Decoys** in setup to mix non-target amber dashed decoy flashes (`zap` icon and `185 Hz` tone) to ignore across all five ranked modes and **Practice** (excluded from **Daily Challenge** and **Span Test**). Sequential modes insert `1` (Levels `1` to `2`), `2` (Levels `3` to `5`), or `3` (Level `6+`) decoys inside distinct interior gaps at your speed preset's step tempo without a final full-pattern flash, while **Spatial Flash** shows targets and decoys together during the flash burst. Ranked Decoys runs earn `+25%` round points, report `Decoys: On (+25%)` in **Game Over**, and tag runs with `D` in **Stats** under `mnemonic:stats:v6`.
+- **Interleaved Decoys.** Turn on **Decoys** in setup to mix non-target amber dashed decoy flashes (`zap` icon and `185 Hz` tone) to ignore across all five ranked modes and **Practice** (excluded from **Daily Challenge** and **Span Test**). Sequential modes insert `1` (Levels `1` to `2`), `2` (Levels `3` to `5`), or `3` (Level `6+`) decoys inside distinct interior gaps at your speed preset's step tempo without a final full-pattern flash, while **Spatial Flash** shows targets and decoys together during the flash burst. Ranked Decoys runs earn `+50%` round points, report `Decoys: On (+50%)` in **Game Over**, and tag runs with `D` in **Stats** under `mnemonic:stats:v6`.
 
 ### Standalone modes
 
 - **Daily Challenge.** Plays a deterministic **Classic** run at `Normal` speed seeded by the local `YYYY-MM-DD` date. Your first completed attempt locks the day's official score and updates your daily streak and 12-week tap-inspectable heatmap in **Stats**, while later attempts play unranked with a shareable official summary card and challenge link.
-- **Practice sandbox.** Turn on **Practice** in setup to drill any fixed level from `1` (`3x3`, `3` tiles) to `30` (`8x8`, `32` tiles) with any game mode and speed preset. Each cleared or missed round pauses on the review board so you can repeat with **Practice Same Level** or return to setup with **Change Level / Mode**. Practice runs are unranked, never update **Stats** or **Daily Challenge**, and save your chosen Practice level in `localStorage`.
+- **Practice sandbox.** Turn on **Practice** in setup to drill any fixed level from `1` (`3x3`, `3` tiles) to `50` (`8x8`, `30` tiles) with any game mode and speed preset. Each cleared or missed round pauses on the review board so you can repeat with **Practice Same Level** or return to setup with **Change Level / Mode**. Practice runs are unranked, never update **Stats** or **Daily Challenge**, and save your chosen Practice level in `localStorage`.
 - **Adaptive span test.** Click **Span Test** in setup to run a 10-round diagnostic on a fixed `4x4` grid starting at span `4`. Playback uses `Normal` sequential timing (`700 ms` lit, `300 ms` gap) without the final simultaneous flash, requires exact forward order, and ends each round on the first wrong tap. Rounds step 1-up until the first miss, then follow 2-up/1-down across spans `2` to `12`. Rounds `1` to `9` pause on a between-round dialog (**Start Round N** or **End Test**) after a `450 ms` review beat so you can reset before the next sequence. Round `10` opens a results dialog plotting the staircase trace and an optional age-bracketed Corsi reference curve (educational benchmark, not a clinical score). Span Test results persist in `localStorage` under **Stats > Span**, isolated from ranked stats and **Daily Challenge**.
 
 ## App features
@@ -59,7 +69,7 @@ Cleared rounds track input recall pace (`ms/tile`, excluding playback and 1x Rep
 When `PERCENTILE_API_BASE_URL` is configured, completed ranked runs, official first-attempt **Daily Challenge** runs, and 10-round **Span Test** runs submit a zero-PII summary (`runKind`, `mode`, `dateKeyOrAll`, `score`/`convergedSpan`, `level`, `speedPreset`, `usedDecoys`, `elapsedMs`) through a fire-and-forget native `fetch()` boundary (`2.5 s` timeout) in `PercentileService`.
 
 - **No accounts or PII.** Practice runs and unranked retries are excluded, and offline or timed-out requests degrade silently without affecting local stats or gameplay. Players can toggle **Share anonymous scores** (`mnemonic:percentiles-enabled`) inside **Stats**.
-- **Bucketed D1 aggregation (`worker/`).** The Cloudflare Worker validates every submission against mathematical minimum and maximum scores for `(mode, level, usedDecoys)`, minimum playback plus tap duration (`elapsedMs`), CORS origin allowlists, hashed-IP rate limits (`30 POST/hr`, `60 GET/min`), and a household-safe `5`-per-day IP cap on `daily` runs (extra hits return `200` without incrementing buckets). Accepted runs increment `(run_kind, mode, date_key_or_all, score_bucket, country)` counters (`5`-point score buckets for ranked/daily, `0.1`-tile tenths for Span Test, and ISO-2 country from `request.cf.country` defaulting to `'XX'`) and rotating period-scoped `usage_visitors` / `usage_summary` counters in D1 (`0002_usage_and_daily_dedup.sql`), summing across countries for global percentiles.
+- **Bucketed D1 aggregation (`worker/`).** The Cloudflare Worker validates every submission against mathematical minimum and maximum scores for `(mode, level, usedDecoys, speedPreset)` (mirroring the app's level curve and score multipliers), minimum playback plus tap duration (`elapsedMs`), CORS origin allowlists, hashed-IP rate limits (`30 POST/hr`, `60 GET/min`), and a household-safe `5`-per-day IP cap on `daily` runs (extra hits return `200` without incrementing buckets). Accepted runs increment `(run_kind, mode, date_key_or_all, score_bucket, country)` counters (`5`-point score buckets for ranked/daily, `0.1`-tile tenths for Span Test, and ISO-2 country from `request.cf.country` defaulting to `'XX'`) and rotating period-scoped `usage_visitors` / `usage_summary` counters in D1 (`0002_usage_and_daily_dedup.sql`), summing across countries for global percentiles.
 - **10-run threshold.** Numeric global percentiles (`Top X%`) and **Stats** distribution histograms display once a mode or daily challenge reaches `10` global runs; smaller samples show baseline progress instead.
 
 ### Audio, haptics, and briefings

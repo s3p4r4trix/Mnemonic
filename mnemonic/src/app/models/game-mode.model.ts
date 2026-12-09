@@ -69,7 +69,7 @@ export const GAME_MODE_CONFIGS: Record<GameMode, GameModeConfig> = {
     id: "dual-feature",
     label: "Dual-Feature",
     shortLabel: "Dual",
-    description: "Tiles flash with color and symbol. Recall both tile and feature.",
+    description: "Tiles build up with color and symbol. Recall both tile and feature.",
     inputHint: "Pick a feature, then tap each flashed tile.",
     playback: "sequential",
     orderMatters: true,

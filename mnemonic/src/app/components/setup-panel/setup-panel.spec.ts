@@ -90,7 +90,7 @@ describe('SetupPanelComponent', () => {
     expect(host.querySelector('.practice-controls')).not.toBeNull();
     expect(primaryBtn.textContent?.trim()).toBe('Start Practice');
     expect(host.querySelector('.stepper-readout')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Level 3 4×4 · 5 tiles'
+      'Level 3 3×3 · 5 tiles'
     );
   });
 
@@ -99,18 +99,18 @@ describe('SetupPanelComponent', () => {
     const readHints = () =>
       Array.from(host.querySelectorAll('.speed-pill-hint')).map(el => el.textContent?.trim());
 
-    expect(readHints()).toEqual(['950 ms', '700 ms', '450 ms']);
+    expect(readHints()).toEqual(['950 ms · x0.8', '700 ms · x1', '450 ms · x1.25']);
 
     // Switch to Flash (spatial-flash) mode -> hints show full-flash durations
     const modePills = host.querySelectorAll<HTMLButtonElement>('.mode-selector .mode-pill');
     modePills[3].click();
     fixture.detectChanges();
-    expect(readHints()).toEqual(['1300 ms', '1000 ms', '650 ms']);
+    expect(readHints()).toEqual(['1300 ms · x0.8', '1000 ms · x1', '650 ms · x1.25']);
 
     // Switch back to Reverse (sequential) -> hints restore per-tile durations
     modePills[1].click();
     fixture.detectChanges();
-    expect(readHints()).toEqual(['950 ms', '700 ms', '450 ms']);
+    expect(readHints()).toEqual(['950 ms · x0.8', '700 ms · x1', '450 ms · x1.25']);
   });
 
   it('steps practice level within bounds, disables limit buttons, and preserves config on mode change', () => {
@@ -148,7 +148,7 @@ describe('SetupPanelComponent', () => {
     fixture.detectChanges();
     expect(upBtn.disabled).toBeTrue();
     expect(host.querySelector('.stepper-readout')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Level 30 8×8 · 32 tiles'
+      'Level 50 8×8 · 30 tiles'
     );
   });
 

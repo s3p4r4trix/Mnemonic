@@ -240,7 +240,7 @@ describe('GameOverDialogComponent', () => {
     gameService.setDecoysEnabled(false);
     fixture.detectChanges();
     expect(host.querySelector('#game-over-replay-status')?.textContent?.trim()).toBe('Replay lifeline: Used');
-    expect(host.querySelector('#game-over-decoys-status')?.textContent?.trim()).toBe('Decoys: On (+25%)');
+    expect(host.querySelector('#game-over-decoys-status')?.textContent?.trim()).toBe('Decoys: On (+50%)');
 
     gameService.retryLastLevel();
     gameService.gameState.set('over');

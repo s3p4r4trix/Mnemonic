@@ -269,21 +269,63 @@ describe("GameService", () => {
   });
 
   describe("Grid Growth", () => {
-    it("should grow grid from 3x3 to 4x4 when numTilesToLight becomes 5", () => {
-      // Level 1: 3 tiles. Complete round. Next: 4 tiles. Grid 3x3.
+    it("should keep 5 tiles on 3x3 and grow to 4x4 once tiles exceed 60% of the grid", () => {
+      // Levels 1-2: 3 and 4 tiles on 3x3. Clear both.
+      service.startGame();
+      for (let i = 0; i < 2; i++) {
+        service.gameState.set("input");
+        service.getSequence().forEach(id => service.handlePlayerTileClick(id));
+        service.advanceToNextRound();
+      }
+
+      // Level 3: 5 tiles still fit within 60% of 3x3 (floor(9 * 0.6) = 5)
+      expect(service.gridSize()).toBe(3);
+      expect(service.numTilesToLight()).toBe(5);
+
+      service.gameState.set("input");
+      service.getSequence().forEach(id => service.handlePlayerTileClick(id));
+      service.advanceToNextRound();
+
+      // Level 4: 6 tiles -> grid grows to 4x4
+      expect(service.gridSize()).toBe(4);
+      expect(service.tiles().length).toBe(16);
+      expect(service.numTilesToLight()).toBe(6);
+    });
+  });
+
+  describe("Speed score multiplier", () => {
+    it("scales ranked round points by speed preset and keeps Daily Challenge at Normal", () => {
+      // Relaxed x0.8: Level 1 perfect Classic -> round(6 * 0.8) = 5 pts
+      service.setSpeedPreset("relaxed");
+      service.startGame();
+      expect(service.speedMultiplier()).toBe(0.8);
+      service.gameState.set("input");
+      service.getSequence().forEach(id => service.handlePlayerTileClick(id));
+      expect(service.lastRoundPoints()).toBe(5);
+      expect(service.lastRoundSpeedMultiplier()).toBe(0.8);
+      expect(service.lastRoundBonusDetail()).toBe("(x0.8 speed)");
+
+      // Speed x1.25: Level 1 perfect Classic -> round(6 * 1.25) = 8 pts
+      service.setSpeedPreset("speed");
       service.startGame();
       service.gameState.set("input");
       service.getSequence().forEach(id => service.handlePlayerTileClick(id));
-      service.advanceToNextRound();
+      expect(service.lastRoundPoints()).toBe(8);
 
-      // Level 2: 4 tiles. Complete round. Next: 5 tiles. Grid should grow.
+      // Level 2 adds the streak: round(8 * 1.25 * 1.25) = 13 pts
+      service.advanceToNextRound();
       service.gameState.set("input");
       service.getSequence().forEach(id => service.handlePlayerTileClick(id));
-      service.advanceToNextRound();
+      expect(service.lastRoundPoints()).toBe(13);
+      expect(service.lastRoundBonusDetail()).toBe("(1.25x streak \u00b7 x1.25 speed)");
 
-      expect(service.gridSize()).toBe(4);
-      expect(service.tiles().length).toBe(16);
-      expect(service.numTilesToLight()).toBe(5);
+      // Daily Challenge always plays and scores at Normal
+      service.startDailyChallenge(new Date(2026, 10, 26, 9, 0));
+      expect(service.speedMultiplier()).toBe(1);
+      service.gameState.set("input");
+      service.getSequence().forEach(id => service.handlePlayerTileClick(id));
+      expect(service.lastRoundPoints()).toBe(6);
+      expect(service.lastRoundBonusDetail()).toBe("");
     });
   });
 
@@ -447,13 +489,13 @@ describe("GameService", () => {
       expect(service.streak()).toBe(6);
       expect(service.currentMultiplier()).toBe(2);
 
-      // L7 (9 tiles): click out of order (0 exact reverse slots: rotate by 1) -> 9 * 1 = 9 pts, streak resets
+      // L7 (8 tiles, growth slows after 8): click out of order (rotate by 1) -> 8 * 1 = 8 pts, streak resets
       service.gameState.set("input");
       const rev7 = [...service.getSequence()].reverse();
       [...rev7.slice(1), rev7[0]].forEach(id => service.handlePlayerTileClick(id));
       expect(service.gameState()).toBe("round-cleared");
-      expect(service.lastRoundPoints()).toBe(9);
-      expect(service.score()).toBe(178);
+      expect(service.lastRoundPoints()).toBe(8);
+      expect(service.score()).toBe(177);
       expect(service.streak()).toBe(0);
     });
 
@@ -484,7 +526,7 @@ describe("GameService", () => {
         service.advanceToNextRound();
       });
       expect(service.streak()).toBe(8);
-      expect(service.lastRoundPoints()).toBe(50); // Level 8 has 10 tiles: 10 * 2 * 2.5 = 50
+      expect(service.lastRoundPoints()).toBe(45); // Level 8 has 9 tiles: 9 * 2 * 2.5 = 45
     });
 
     it("should clear Spatial Flash in any order and increment streak", () => {
@@ -710,11 +752,11 @@ describe("GameService", () => {
     it("defaults practiceEnabled to false and persists clamped practiceLevel in localStorage", () => {
       expect(service.practiceEnabled()).toBeFalse();
       expect(service.practiceLevel()).toBe(DEFAULT_PRACTICE_LEVEL);
-      expect(service.practiceLevelConfig()).toEqual({ level: 3, gridSize: 4, sequenceLength: 5 });
+      expect(service.practiceLevelConfig()).toEqual({ level: 3, gridSize: 3, sequenceLength: 5 });
 
       service.stepPracticeLevel(4);
       expect(service.practiceLevel()).toBe(7);
-      expect(service.practiceLevelConfig()).toEqual({ level: 7, gridSize: 5, sequenceLength: 9 });
+      expect(service.practiceLevelConfig()).toEqual({ level: 7, gridSize: 4, sequenceLength: 8 });
       expect(localStorage.getItem(PRACTICE_LEVEL_STORAGE_KEY)).toBe("7");
 
       service.setPracticeLevel(999);
@@ -784,7 +826,7 @@ describe("GameService", () => {
       service.practiceSameLevel();
       expect(service.gameState()).toBe("sequence");
       expect(service.currentLevel()).toBe(3);
-      expect(service.gridSize()).toBe(4);
+      expect(service.gridSize()).toBe(3);
       expect(service.numTilesToLight()).toBe(5);
       expect(service.score()).toBe(15);
       expect(service.streak()).toBe(1);
@@ -836,8 +878,8 @@ describe("GameService", () => {
       expect(service.practiceLevel()).toBe(8);
       expect(service.showPracticeHud()).toBeTrue();
       expect(service.displayLevel()).toBe(8);
-      expect(service.displayGridSize()).toBe(5);
-      expect(service.displayTargetTiles()).toBe(10);
+      expect(service.displayGridSize()).toBe(4);
+      expect(service.displayTargetTiles()).toBe(9);
 
       service.startDailyChallenge(new Date(2026, 10, 26, 9, 0));
       expect(service.isDailyChallenge()).toBeTrue();
@@ -1123,8 +1165,8 @@ describe("GameService", () => {
       }
     });
 
-    it("generates interleaved steps, clears lit/decoy tiles on sequence -> input, repeats steps on Replay, and scales +25% bonus", () => {
-      expect(DECOYS_SCORE_MULTIPLIER).toBe(1.25);
+    it("generates interleaved steps, clears lit/decoy tiles on sequence -> input, repeats steps on Replay, and scales +50% bonus", () => {
+      expect(DECOYS_SCORE_MULTIPLIER).toBe(1.5);
       service.setDecoysEnabled(true);
       service.startGame();
 
@@ -1160,23 +1202,23 @@ describe("GameService", () => {
       service.completeSequencePlayback();
       expect(service.gameState()).toBe("input");
 
-      // Level 1 perfect Classic clear: round(6 * 1 * 1.25) = 8 pts
+      // Level 1 perfect Classic clear: round(6 * 1 * 1.5) = 9 pts
       seq1.forEach(id => service.handlePlayerTileClick(id));
       expect(service.gameState()).toBe("round-cleared");
       expect(service.lastRoundUsedDecoys()).toBeTrue();
-      expect(service.lastRoundPoints()).toBe(8);
-      expect(service.score()).toBe(8);
+      expect(service.lastRoundPoints()).toBe(9);
+      expect(service.score()).toBe(9);
 
-      // Level 2 perfect Classic clear: streak 2 (1.25x), base 8 -> round(8 * 1.25 * 1.25) = 13 pts (total 21)
+      // Level 2 perfect Classic clear: streak 2 (1.25x), base 8 -> round(8 * 1.25 * 1.5) = 15 pts (total 24)
       service.advanceToNextRound();
       const seq2 = [...service.getSequence()];
       service.completeSequencePlayback();
       seq2.forEach(id => service.handlePlayerTileClick(id));
       expect(service.lastRoundMultiplier()).toBe(1.25);
-      expect(service.lastRoundPoints()).toBe(13);
-      expect(service.score()).toBe(21);
+      expect(service.lastRoundPoints()).toBe(15);
+      expect(service.score()).toBe(24);
 
-      // Level 3 out-of-order Classic clear: 5 out-of-order * 1x * 1.25 = round(6.25) = 6 pts
+      // Level 3 out-of-order Classic clear: 5 out-of-order * 1x * 1.5 = round(7.5) = 8 pts
       service.advanceToNextRound();
       expect(service.getDecoys().length).toBe(2);
       expectValidInterleaving(service.getPlaybackSteps(), service.getSequence(), service.getDecoys());
@@ -1185,7 +1227,7 @@ describe("GameService", () => {
       service.completeSequencePlayback();
       rotatedSeq3.forEach(id => service.handlePlayerTileClick(id));
       expect(service.lastRoundMultiplier()).toBe(1);
-      expect(service.lastRoundPoints()).toBe(6);
+      expect(service.lastRoundPoints()).toBe(8);
 
       // Level 4 failure records usedDecoys: true even if user toggles Decoys off after Game Over
       service.advanceToNextRound();
@@ -1469,7 +1511,7 @@ describe("GameService", () => {
       expect(dualStats.recentRuns.length).toBe(1);
     });
 
-    it("supports 1x Replay, Decoys +25% bonus, Practice review, and retryLastLevel in dual-feature", () => {
+    it("supports 1x Replay, Decoys +50% bonus, Practice review, and retryLastLevel in dual-feature", () => {
       service.setMode("dual-feature");
       service.setDecoysEnabled(true);
       service.startGame();
@@ -1488,9 +1530,9 @@ describe("GameService", () => {
         service.selectFeature(features1[idx]);
         service.handlePlayerTileClick(tileId);
       });
-      // Base 9 * 1x streak * 1.25 decoys = 11.25 -> 11 pts
+      // Base 9 * 1x streak * 1.5 decoys = 13.5 -> 14 pts
       expect(service.gameState()).toBe("round-cleared");
-      expect(service.lastRoundPoints()).toBe(11);
+      expect(service.lastRoundPoints()).toBe(14);
       expect(service.lastRoundUsedDecoys()).toBeTrue();
 
       // Advance and fail to verify retryLastLevel resets activeFeature
@@ -1547,7 +1589,7 @@ describe("GameService", () => {
       expect(service.practiceEnabled()).toBeFalse();
       expect(service.activeChallenge()).toEqual(parsed);
 
-      // Start challenged run and beat target score (3 tiles * 3 pts * 1.25 decoys = 11 pts > 10)
+      // Start challenged run and beat target score (3 tiles * 3 pts * 1.5 decoys * 1.25 speed = 17 pts > 10)
       service.startGame();
       expect(service.showChallengeBadge()).toBeTrue();
       const seq1 = [...service.getSequence()];
@@ -1565,7 +1607,7 @@ describe("GameService", () => {
       expect(service.gameState()).toBe("over");
       expect(service.lastRunChallengeOutcome()).toEqual({
         status: "beat",
-        delta: 1,
+        delta: 7,
         targetScore: 10,
       });
 
@@ -1654,7 +1696,7 @@ describe("GameService", () => {
           runKind: "ranked",
           mode: "classic",
           dateKeyOrAll: "all",
-          score: 6,
+          score: 8, // round(6 * 1.25 Speed)
           level: 2,
           speedPreset: "speed",
           usedDecoys: false,

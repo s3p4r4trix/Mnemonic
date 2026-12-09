@@ -77,7 +77,7 @@
           <span class="unranked-badge span-test-badge">Span Test &middot; Diagnostic</span>
         }
         @if (gameService.showDecoysBadge()) {
-          <span class="decoys-badge">{{ gameService.isPractice() ? 'Decoys' : 'Decoys · +25%' }}</span>
+          <span class="decoys-badge">{{ gameService.isPractice() ? 'Decoys' : 'Decoys · +50%' }}</span>
         }
         @if (gameService.streak() > 0) {
           <span class="streak-badge" [class.has-multiplier]="gameService.currentMultiplier() > 1">
@@ -134,12 +134,8 @@
           @if (gameService.lastRoundPoints() > 0) {
             <span class="round-bonus-detail">
               +{{ gameService.lastRoundPoints() }} pts
-              @if (gameService.lastRoundMultiplier() > 1 && gameService.lastRoundUsedDecoys()) {
-                <span>({{ gameService.lastRoundMultiplier() }}x streak &middot; +25% decoys)</span>
-              } @else if (gameService.lastRoundMultiplier() > 1) {
-                <span>({{ gameService.lastRoundMultiplier() }}x streak)</span>
-              } @else if (gameService.lastRoundUsedDecoys()) {
-                <span>(+25% decoys)</span>
+              @if (gameService.lastRoundBonusDetail(); as detail) {
+                <span>{{ detail }}</span>
               }
             </span>
           }
@@ -155,12 +151,8 @@
           @if (gameService.lastRoundPoints() > 0) {
             <span class="round-bonus-detail">
               +{{ gameService.lastRoundPoints() }} pts
-              @if (gameService.lastRoundMultiplier() > 1 && gameService.lastRoundUsedDecoys()) {
-                <span>({{ gameService.lastRoundMultiplier() }}x streak &middot; +25% decoys)</span>
-              } @else if (gameService.lastRoundMultiplier() > 1) {
-                <span>({{ gameService.lastRoundMultiplier() }}x streak)</span>
-              } @else if (gameService.lastRoundUsedDecoys()) {
-                <span>(+25% decoys)</span>
+              @if (gameService.lastRoundBonusDetail(); as detail) {
+                <span>{{ detail }}</span>
               }
             </span>
           }

@@ -247,7 +247,7 @@ export async function verifyReplayLifeline(cdp, screenshotsDir) {
   const hudLevel3 = await cdp.eval(
     `document.querySelector('.stats')?.innerText?.replace(/\\s+/g, ' ').trim() || ''`
   );
-  assert.match(hudLevel3, /LEVEL 3.*SCORE 14/i);
+  assert.match(hudLevel3, /LEVEL 3.*SCORE 18/i);
   assert.equal(
     await cdp.eval(`document.querySelector('#replay-sequence-button')?.disabled`),
     true,

@@ -92,7 +92,7 @@
     }
     @if (gameService.runKind() === 'ranked' && !gameService.isUnrankedRetry()) {
       <p id="game-over-replay-status">Replay lifeline: {{ gameService.usedReplay() ? 'Used' : 'Unused' }}</p>
-      <p id="game-over-decoys-status">Decoys: {{ gameService.runUsedDecoys() ? 'On (+25%)' : 'Off' }}</p>
+      <p id="game-over-decoys-status">Decoys: {{ gameService.runUsedDecoys() ? 'On (+50%)' : 'Off' }}</p>
     }
     <p>Correctly clicked in sequence: {{ correctlyClickedTilesInSequence() }}</p>
     <p>Correctly clicked not in sequence: {{ correctlyClickedTilesNotInSequence() }}</p>

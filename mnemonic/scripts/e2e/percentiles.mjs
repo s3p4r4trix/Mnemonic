@@ -283,7 +283,7 @@ export async function verifyPercentiles(cdp, screenshotsDir) {
     assert.ok(distSvgInfo.pathCount >= 2);
     assert.equal(distSvgInfo.emptyPaths, 0);
     assert.equal(distSvgInfo.hasHighlight, true);
-    assert.match(distSvgInfo.caption, /Your score \(6 pts\): Top \d+% \(\d+(?:st|nd|rd|th) percentile · 13 runs\)/);
+    assert.match(distSvgInfo.caption, /Your score \(8 pts\): Top \d+% \(\d+(?:st|nd|rd|th) percentile · 13 runs\)/);
 
     await verifyInlineIcons(cdp, 'stats-percentiles-light', {
       scope: 'app-stats-dialog',

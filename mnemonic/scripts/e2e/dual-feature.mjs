@@ -235,7 +235,7 @@ async function verifyDualGridSizesAndWrongTile(cdp) {
 
   // Verify 3x3 through 8x8 fit across 320x568, 390x664, 412x915, 667x375
   const gridFits = {};
-  for (const [lvl, expectedSize] of [[1, '3'], [3, '4'], [7, '5'], [11, '6'], [17, '7'], [30, '8']]) {
+  for (const [lvl, expectedSize] of [[1, '3'], [4, '4'], [10, '5'], [22, '6'], [34, '7'], [50, '8']]) {
     await cdp.eval(`localStorage.setItem('mnemonic:practice-level', '${lvl}')`);
     await reloadAndWait(cdp, '.mode-selector');
     await cdp.eval(`document.querySelector('.mode-selector .mode-pill:nth-child(5)')?.click()`);

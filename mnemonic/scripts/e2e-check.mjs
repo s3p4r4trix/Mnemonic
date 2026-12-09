@@ -104,7 +104,7 @@ async function runCoreAndDailyChecks(cdp, { targetUrl, screenshotsDir }) {
     presetChecked: document.querySelector('[aria-label="Speed preset"] button:nth-child(3)')?.getAttribute('aria-checked'),
     hint: document.querySelector('[aria-label="Speed preset"] button:nth-child(3) .speed-pill-hint')?.textContent?.trim(),
   })`);
-  assert.deepEqual(speedSelected, { presetChecked: 'true', hint: '450 ms' });
+  assert.deepEqual(speedSelected, { presetChecked: 'true', hint: '450 ms · x1.25' });
 
   // 3. Start game (confirm first-time Classic briefing) and record the flashed sequence via MutationObserver
   await installSequenceRecorder(cdp);
@@ -169,7 +169,7 @@ async function runCoreAndDailyChecks(cdp, { targetUrl, screenshotsDir }) {
   await disconnectSequenceRecorder(cdp);
 
   const hudLevel2 = await cdp.eval(`document.querySelector('.stats')?.innerText?.replace(/\\s+/g, ' ').trim()`);
-  assert.match(hudLevel2, /LEVEL 2.*SCORE 6.*BEST 0.*TILES 0 \/ 4/i);
+  assert.match(hudLevel2, /LEVEL 2.*SCORE 8.*BEST 0.*TILES 0 \/ 4/i);
 
   const wrongTiles = await cdp.eval(`
     [...document.querySelectorAll('button[data-tile-id]')]
@@ -252,7 +252,7 @@ async function runCoreAndDailyChecks(cdp, { targetUrl, screenshotsDir }) {
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
 
   const hudAfterGameOver = await cdp.eval(`document.querySelector('.stats')?.innerText?.replace(/\\s+/g, ' ').trim()`);
-  assert.match(hudAfterGameOver, /BEST 6/i);
+  assert.match(hudAfterGameOver, /BEST 8/i);
 
   const review = await cdp.eval(`({
     hits: document.querySelectorAll('button.tile.correct-clicked').length,
@@ -275,7 +275,7 @@ async function runCoreAndDailyChecks(cdp, { targetUrl, screenshotsDir }) {
     'Reload must not request external Material Icons font'
   );
   const hudAfterReload = await cdp.eval(`document.querySelector('.stats')?.innerText?.replace(/\\s+/g, ' ').trim()`);
-  assert.match(hudAfterReload, /BEST 6/i, 'Personal best should persist across page reload');
+  assert.match(hudAfterReload, /BEST 8/i, 'Personal best should persist across page reload');
 
   const speedAfterReload = await cdp.eval(`({
     presetChecked: document.querySelector('[aria-label="Speed preset"] button:nth-child(3)')?.getAttribute('aria-checked'),
@@ -287,7 +287,7 @@ async function runCoreAndDailyChecks(cdp, { targetUrl, screenshotsDir }) {
   const statsDialogText = await cdp.eval(
     `document.querySelector('app-stats-dialog')?.innerText?.replace(/\\s+/g, ' ').trim() || ''`
   );
-  assert.match(statsDialogText, /BEST SCORE 6/i);
+  assert.match(statsDialogText, /BEST SCORE 8/i);
   assert.match(statsDialogText, /MAX SPAN 3/i);
   assert.match(statsDialogText, /ORDER ACCURACY 100%/i);
   await verifyInlineIcons(cdp, 'stats-dialog-classic', {
